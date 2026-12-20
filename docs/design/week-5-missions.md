@@ -338,8 +338,9 @@ interface Seeded {
   seed: number
   /** Seeded names and values the goal and Show me use: culprit, file names, error code. */
   facts: Record<string, string | number>
-  /** shell: the files to create. linux: the snapshot and the script the agent runs after restore. */
-  setup: { files: Record<string, string> } | { snapshot: string; script: string }
+  /** shell: the files to create, and which of them to gzip in place.
+   * linux: the snapshot and the script the agent runs after restore. */
+  setup: { files: Record<string, string>; gzip?: string[] } | { snapshot: string; script: string }
 }
 
 interface GoalPart {
@@ -352,7 +353,8 @@ interface Mission {
   id: string // permanent, kebab-case
   runtime: RuntimeKind
   title: string
-  situation: { from: 'Morgan' | 'Kai' | 'Alex' | 'Taylor' | 'PagerDoody'; text: string }
+  // One or more messages; `{{fact}}` placeholders are filled from the seed (situationOf).
+  situation: Array<{ from: 'Morgan' | 'Kai' | 'Alex' | 'Taylor' | 'PagerDoody'; text: string }>
   seed(seed: number): Seeded
   probes(seeded: Seeded): Record<string, Probe>
   goal(seeded: Seeded, observed: Observed): GoalPart[] // done when every part is met
@@ -361,6 +363,7 @@ interface Mission {
     look: (s: Seeded, o: Observed) => string
     act?: (s: Seeded, o: Observed) => string
     done: (s: Seeded, o: Observed) => boolean
+    why: { look: string; act?: string } // the dimmed comment Show me prints above each command
   }>
 }
 
@@ -369,7 +372,8 @@ interface MissionRuntime {
   start(seeded: Seeded): Promise<void> // build the shell, or restore the snapshot and seed
   reset(): Promise<void> // the same, from the same Seeded
   probe(probes: Record<string, Probe>): Promise<Observed>
-  attach(term: Terminal): void // xterm.js; the learner's keystrokes go to the shell or ttyS0
+  attach(term: TerminalLike): void // xterm.js; the learner's keystrokes go to the shell or ttyS0
+  suggest(comment: string, command: string): void // Show me: type at the prompt, don't press Enter
   destroy(): void
 }
 ```
@@ -378,9 +382,12 @@ interface MissionRuntime {
 over `ttyS0`. For `shell`, a small line editor in the front end handles typing, history and
 Ctrl-C, and passes each line to `bash.exec`. `just-bash` resets the working directory and
 environment on every `exec` call (its README says so), so the wrapper passes the `env` returned by
-the previous call (`BashExecResult.env`) and its `PWD` as `cwd` into the next. Whether `cd` updates
-`PWD` in that returned `env` is unverified; #24's first test should confirm it. `xterm.js` has a
-`screenReaderMode` option, which the terminal turns on for the axe and screen-reader checks.
+the previous call (`BashExecResult.env`) and its `PWD` as `cwd` into the next. `cd` does update
+`PWD` in that returned `env` (#24's `shellRuntime.node.test.ts` confirms it). `just-bash`'s
+browser build imports `node:zlib` for `gzip`, `gunzip` and `zcat`, which a browser doesn't have,
+so the shell runtime replaces those three with versions on `CompressionStream` that behave the
+same in Node. `xterm.js` has a `screenReaderMode` option, which the terminal turns on for the axe
+and screen-reader checks.
 
 ### Lessons
 
@@ -464,7 +471,7 @@ numbers for each snapshot, as it already says.
 | Component                    | Claim (#3)   | Checked against                                                                                                                           | Result                                                                                                                                                                               |
 | ---------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `just-bash`                  | Apache-2.0   | [vercel-labs/just-bash](https://github.com/vercel-labs/just-bash): `packages/just-bash/LICENSE` and `package.json`; npm `just-bash` 3.6.1 | **Confirmed.** The repository has no top-level license file, so GitHub shows no license; the package directory carries the Apache 2.0 text and `"license": "Apache-2.0"`.            |
-| `just-bash` dependencies     | —            | npm `just-bash` 3.6.1 dependency list                                                                                                     | **Not checked** one by one. #24 runs a license check over what the browser bundle actually pulls in.                                                                                 |
+| `just-bash` dependencies     | —            | `make check/licenses` (#24): every package in the built site, plus everything those depend on, from each `package.json`                   | **Permissive.** MIT, ISC, Apache-2.0, BSD-2-Clause and BSD-3-Clause only, with `just-bash` 3.6.5. CI runs the check on every pull request.                                           |
 | `v86`                        | BSD-2-Clause | [copy/v86](https://github.com/copy/v86): `LICENSE` and Readme "License"; npm `v86` 0.5.476                                                | **Confirmed.** Simplified BSD; the Readme lists third-party files under their own licenses (softfloat, zstd, test suites, MIT parts of `floppy.js`).                                 |
 | SeaBIOS and VGABIOS binaries | —            | `copy/v86` `bios/COPYING.LESSER`                                                                                                          | **LGPL-3.0.** The BIOS files `v86` boots with are in its repository, not its npm package, so we would ship them ourselves.                                                           |
 | Linux kernel, BusyBox, Git   | —            | `COPYING` in torvalds/linux and git/git, `LICENSE` in the BusyBox GitHub mirror                                                           | **GPL-2.0** (the kernel with the syscall note). The Alpine image ships their binaries from our site, which carries GPL source obligations. Needs the maintainer; see open questions. |

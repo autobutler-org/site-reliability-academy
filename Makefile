@@ -101,7 +101,7 @@ test/check/fast: node_modules ## Prove check/fast reads the index and names the 
 ##@ Code quality
 
 .PHONY: check
-check: check/format check/lint check/types check/spelling check/audit check/workflows test/coverage ## The whole gate except e2e
+check: check/format check/lint check/types check/spelling check/audit check/licenses check/workflows test/coverage ## The whole gate except e2e
 
 # The pre-commit hook runs this and stops. CI runs the pieces of `check` above;
 # this one only looks at what is staged. GIT_INDEX_FILE is unexported at the top
@@ -131,6 +131,10 @@ check/types: node_modules ## Type-check every project
 .PHONY: check/audit
 check/audit: node_modules ## Check the dependencies the site ships for known vulnerabilities
 	npm audit --omit=dev --audit-level=moderate
+
+.PHONY: check/licenses
+check/licenses: node_modules ## Check every package the built site ships is under an allowed license
+	./scripts/check-bundle-licenses.mjs
 
 # Pinned; bumped by hand (or Renovate, via the comment below).
 # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$

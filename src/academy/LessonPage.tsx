@@ -1,7 +1,8 @@
-import { useEffect, useId } from 'react'
+import { lazy, Suspense, useEffect, useId } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { findScenario } from '@sra/engine/decision/scenarios'
+import { findMission } from '@sra/engine/terminal/missions'
 import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
 import { NinesGame } from '../features/nines'
 import { target } from '../features/nines/format'
@@ -18,6 +19,12 @@ import { lessonHref, playHref } from './links'
 import { NotFound } from './NotFound'
 import { TierBadges } from './parts'
 import { useProgress, useProgressStore } from '../progress/react'
+
+const TerminalMissions = lazy(() =>
+  import('../features/terminal').then((module) => ({ default: module.TerminalMissions }))
+)
+
+const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
 
 /** `#/lesson/:lessonId`: Watch, Do, Check, Keep (#41). */
 export function LessonPage() {
@@ -165,6 +172,17 @@ function Watch({ lesson }: { lesson: Lesson }) {
 
 function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
   if (lesson.do.kind === 'text') return <p>{lesson.do.summary}</p>
+  if (lesson.do.kind === 'terminal') {
+    const missions = lesson.do.missions.flatMap((id) => findMission(id) ?? [])
+    return (
+      <>
+        <Markdown source={lesson.do.summary} />
+        <Suspense fallback={<p>Loading the terminal…</p>}>
+          <TerminalMissions missions={missions} newSeed={randomSeed} />
+        </Suspense>
+      </>
+    )
+  }
   if (lesson.do.kind === 'simulation') {
     return (
       <SimulationPart

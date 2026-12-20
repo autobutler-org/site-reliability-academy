@@ -6,20 +6,22 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
  * Checks the course data for mistakes that would break navigation or progress. Returns a list of
  * problems; empty means valid. Run as a test (`course.test.ts`), so a bad edit fails CI.
  *
- * `chapterIds` are the game's chapter IDs (`src/content/chapters`) and `scenarioIds` the decision
- * simulations' (`@sra/engine/decision/scenarios`), passed in so this stays a pure function of its
- * inputs.
+ * `chapterIds` are the game's chapter IDs (`src/content/chapters`), `scenarioIds` the decision
+ * simulations' (`@sra/engine/decision/scenarios`) and `missionIds` the terminal missions'
+ * (`@sra/engine/terminal/missions`), passed in so this stays a pure function of its inputs.
  */
 export function validateCourse(
   course: Course,
   chapterIds: readonly string[],
-  scenarioIds: readonly string[]
+  scenarioIds: readonly string[],
+  missionIds: readonly string[]
 ): string[] {
   const problems: string[] = []
   const lessonsById = new Map<string, Lesson>()
   const otherIds = new Map<string, string>()
   const knownChapters = new Set(chapterIds)
   const knownScenarios = new Set(scenarioIds)
+  const knownMissions = new Set(missionIds)
 
   const claim = (id: string, what: string) => {
     if (!KEBAB.test(id)) problems.push(`${what} id "${id}" is not kebab-case`)
@@ -55,13 +57,18 @@ export function validateCourse(
             checkIds.add(item.id)
           }
 
-          if (lesson.do.kind === 'game') {
-            if (lesson.do.chapters.length === 0) {
-              problems.push(`lesson "${lesson.id}" plays the game but lists no chapters`)
-            }
-            for (const chapter of lesson.do.chapters) {
-              if (!knownChapters.has(chapter)) {
-                problems.push(`lesson "${lesson.id}" refers to unknown chapter "${chapter}"`)
+          const listed =
+            lesson.do.kind === 'game'
+              ? { ids: lesson.do.chapters, known: knownChapters, what: 'chapter' }
+              : lesson.do.kind === 'terminal'
+                ? { ids: lesson.do.missions, known: knownMissions, what: 'mission' }
+                : undefined
+          if (listed) {
+            if (listed.ids.length === 0)
+              problems.push(`lesson "${lesson.id}" lists no ${listed.what}s`)
+            for (const id of listed.ids) {
+              if (!listed.known.has(id)) {
+                problems.push(`lesson "${lesson.id}" refers to unknown ${listed.what} "${id}"`)
               }
             }
           }

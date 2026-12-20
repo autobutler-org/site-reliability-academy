@@ -1,0 +1,115 @@
+.missions {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.missionList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.missionTab {
+  font: inherit;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.missionTab[aria-current='step'] {
+  border-color: var(--border-strong);
+  font-weight: 700;
+}
+
+.solvedMark {
+  color: var(--text-muted);
+}
+
+.mission {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.mission h3,
+.mission h4 {
+  margin: 0;
+}
+
+.situation {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.message {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.messageText {
+  display: block;
+  margin-top: 0.15rem;
+}
+
+.terminal {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0.5rem;
+  background: #1e1e1e;
+  border-radius: 6px;
+}
+
+.terminalHint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.goal {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.goalParts {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.goalPart {
+  color: var(--text);
+}
+
+.hints {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

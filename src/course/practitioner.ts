@@ -5,6 +5,7 @@ import {
   INKWELL_MEASURE,
   INKWELL_NINES,
 } from './lessons/phase1'
+import { LINUX_FILES_AND_LOGS } from './lessons/phase2'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -101,7 +102,9 @@ export const PRACTITIONER: Track = {
           5,
           'Linux for on-call, and Git beyond commit',
           "Simulated shell missions: find what's eating the disk, who's holding the port",
-          ['browser']
+          ['browser'],
+          undefined,
+          [LINUX_FILES_AND_LOGS]
         ),
         week(
           6,

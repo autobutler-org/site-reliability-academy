@@ -66,6 +66,8 @@ jobs:
         run: make check/spelling
       - name: Audit the shipped dependencies
         run: make check/audit
+      - name: Check the shipped dependencies' licenses
+        run: make check/licenses
       # A broken workflow fails silently or only on main (the deploy job never runs on a PR), so
       # lint every workflow on every pull request.
       - name: Lint the workflows
