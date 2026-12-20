@@ -18,6 +18,16 @@ export function findTrack(course: Course, id: string): Track | undefined {
   return course.tracks.find((track) => track.id === id)
 }
 
+export function findUnit(course: Course, unitId: string): Unit | undefined {
+  for (const track of course.tracks) {
+    for (const phase of track.phases) {
+      const unit = phase.units.find((candidate) => candidate.id === unitId)
+      if (unit) return unit
+    }
+  }
+  return undefined
+}
+
 export function placementsOf(course: Course, lessonId: string): Placement[] {
   const found: Placement[] = []
   for (const track of course.tracks) {

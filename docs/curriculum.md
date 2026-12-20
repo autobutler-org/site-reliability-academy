@@ -452,7 +452,7 @@ traffic · Release and platform engineering · Incident analysis and human facto
 | *The Site Reliability Workbook* (free at sre.google) | Phases 3–6 | CC BY-NC-ND, as above |
 | SRE Classroom: Art of SLOs, ImageServer, PubSub | Weeks 11 and 25; non-technical modules 3–5 | CC BY 4.0: may be adapted with credit to Google |
 | *Building Secure and Reliable Systems* (free online) | Week 26 | Check before reuse |
-| LinkedIn School of SRE | Shape of Phase 2 | Check before reuse |
+| LinkedIn School of SRE (`linkedin/school-of-sre`) | Shape of Phase 2; reading in weeks 5–7 | CC BY 4.0: may be adapted with credit to LinkedIn Corporation (linked only for Phase 2 reading) |
 | PagerDuty Incident Response and Howie guides | Phase 4 | Check before reuse |
 
 The non-commercial, no-derivatives terms on the two Google books matter once the academy takes payment:

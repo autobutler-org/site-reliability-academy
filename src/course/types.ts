@@ -42,6 +42,14 @@ export type LessonDo =
   /** Anything without a dedicated player yet: described in text. */
   | { kind: 'text'; summary: string }
 
+/** One further-reading link. Linked only, never reproduced (see docs/authoring.md on licensing). */
+export interface ReadingItem {
+  readonly title: string
+  readonly href: string
+  /** One line on why to read it now. */
+  readonly note?: string
+}
+
 export interface Lesson {
   /** Permanent, kebab-case, unique across the whole course. See the note at the top of this file. */
   id: string
@@ -56,7 +64,7 @@ export interface Lesson {
   /** Keep: the artifact the lesson produces, if it has one. */
   keep?: { title: string; description: string }
   /** Further reading, linked, never reproduced (see docs/authoring.md on licensing). */
-  reading?: Array<{ title: string; href: string; note?: string }>
+  reading?: ReadingItem[]
 }
 
 /** A lesson whose Do step is game chapters. */
@@ -80,6 +88,8 @@ export interface Unit {
   /** The artifact the unit produces, from the spec's tables. */
   artifact?: string
   tiers: Tier[]
+  /** Further reading for the unit, linked, never reproduced (see docs/authoring.md on licensing). */
+  reading?: ReadingItem[]
   /** Empty until the unit's content is written: shown as "coming soon". */
   lessons: Lesson[]
 }

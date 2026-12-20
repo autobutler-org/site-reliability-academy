@@ -10,6 +10,7 @@ import {
   COURSE,
   findLesson,
   findTrack,
+  findUnit,
   lessonsOf,
   neighbors,
   placementFor,
@@ -163,6 +164,32 @@ describe('Phase 1 reading (#21)', () => {
   it('says why to read each one now', () => {
     for (const id of ['inkwell-boxes', 'inkwell-measure']) {
       expect(findLesson(COURSE, id)?.reading?.every((item) => item.note)).toBe(true)
+    }
+  })
+})
+
+describe('Phase 2 reading (#36)', () => {
+  const linksOn = (unitId: string) =>
+    findUnit(COURSE, unitId)?.reading?.map((item) => item.href) ?? []
+
+  it('assigns School of SRE on weeks 5–7 and SRE book chapter 2 on week 8', () => {
+    expect(linksOn('week-05')).toEqual([
+      'https://linkedin.github.io/school-of-sre/level101/linux_basics/intro/',
+      'https://linkedin.github.io/school-of-sre/level101/git/git-basics/',
+    ])
+    expect(linksOn('week-06')).toEqual([
+      'https://linkedin.github.io/school-of-sre/level101/linux_networking/intro/',
+    ])
+    expect(linksOn('week-07')).toEqual([
+      'https://linkedin.github.io/school-of-sre/level102/containerization_and_orchestration/intro/',
+    ])
+    expect(linksOn('week-08')).toEqual(['https://sre.google/sre-book/production-environment/'])
+    expect(findUnit(COURSE, 'nope')).toBeUndefined()
+  })
+
+  it('says why to read each one now', () => {
+    for (const id of ['week-05', 'week-06', 'week-07', 'week-08']) {
+      expect(findUnit(COURSE, id)?.reading?.every((item) => item.note)).toBe(true)
     }
   })
 })

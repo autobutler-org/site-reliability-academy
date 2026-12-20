@@ -93,6 +93,7 @@ the DOM, and lint enforces that.
 | --- | --- |
 | _Site Reliability Engineering_ and _The Site Reliability Workbook_ (sre.google) | **Link only.** Assign chapters as reading. Never quote at length, reproduce or adapt them: they're CC BY-NC-ND. Write original lessons. |
 | SRE Classroom: The Art of SLOs, ImageServer, PubSub | **May be adapted, with credit to Google** (CC BY 4.0). Say what was adapted and link the original. |
+| LinkedIn School of SRE (`linkedin/school-of-sre`) | **May be adapted, with credit to LinkedIn Corporation** (CC BY 4.0). Phase 2 links to it as reading. |
 | Anything marked "check before reuse" in [`curriculum.md`](./curriculum.md) section 9 | Check the license first and record the result in that table before using it. Until then, link only. |
 
 The same applies to images and diagrams: draw your own, or use ones whose license allows it and

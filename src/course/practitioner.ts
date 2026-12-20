@@ -15,7 +15,8 @@ function week(
   activity: string,
   tiers: Unit['tiers'],
   artifact?: string,
-  lessons: Unit['lessons'] = []
+  lessons: Unit['lessons'] = [],
+  reading?: Unit['reading']
 ): Unit {
   return {
     id: `week-${String(number).padStart(2, '0')}`,
@@ -25,6 +26,7 @@ function week(
     activity,
     artifact,
     tiers,
+    ...(reading ? { reading } : {}),
     lessons,
   }
 }
@@ -104,28 +106,65 @@ export const PRACTITIONER: Track = {
           "Simulated shell missions: find what's eating the disk, who's holding the port",
           ['browser'],
           undefined,
-          [LINUX_FILES_AND_LOGS]
+          [LINUX_FILES_AND_LOGS],
+          [
+            {
+              title: 'LinkedIn School of SRE: Linux Basics',
+              href: 'https://linkedin.github.io/school-of-sre/level101/linux_basics/intro/',
+              note: 'the shell, files, permissions and processes behind every on-call terminal session',
+            },
+            {
+              title: 'LinkedIn School of SRE: Git',
+              href: 'https://linkedin.github.io/school-of-sre/level101/git/git-basics/',
+              note: 'branches, history and recovery beyond everyday commits, for when a deploy goes sideways',
+            },
+          ]
         ),
         week(
           6,
           'Networking as a request sees it',
           '"Follow the packet": place the failure on the path from a set of symptoms',
           ['browser'],
-          'A request-path diagram'
+          'A request-path diagram',
+          [],
+          [
+            {
+              title: 'LinkedIn School of SRE: Linux Networking',
+              href: 'https://linkedin.github.io/school-of-sre/level101/linux_networking/intro/',
+              note: 'DNS, TCP, HTTP and routing in the order a user request actually hits them',
+            },
+          ]
         ),
         week(
           7,
           'Containers and Kubernetes at working depth',
           'Install the lab. Deploy the storefront product. Break and fix probes and limits',
           ['local'],
-          'Lab installed and verified'
+          'Lab installed and verified',
+          [],
+          [
+            {
+              title: 'LinkedIn School of SRE: Containers and Orchestration',
+              href: 'https://linkedin.github.io/school-of-sre/level102/containerization_and_orchestration/intro/',
+              note: 'what containers isolate, how images run, and how Kubernetes schedules and checks them',
+            },
+          ]
         ),
         week(
           8,
           'Reverse-engineer a service',
           'Trace one request end to end through the ledger product',
           ['local'],
-          'A system diagram, presented'
+          'A system diagram, presented',
+          [],
+          [
+            {
+              title:
+                'Site Reliability Engineering, chapter 2: The Production Environment at Google, from the Viewpoint of an SRE',
+              href: 'https://sre.google/sre-book/production-environment/',
+              note: 'how machines, clusters and services fit together in production, while you map an unfamiliar service end to end',
+            },
+          ]
         ),
       ],
     },
