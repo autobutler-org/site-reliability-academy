@@ -19,10 +19,12 @@ src/academy/         the academy pages (index.html)
 src/play/            the game page's lesson bar and start logic (play.html)
 src/features/        the game's UI, one directory per in-game tool
 src/content/         the game's chapters and world
-src/store/           the game's zustand store
+src/store/           the game's zustand store (the game's imperative shell)
+packages/domain/     pure domain types, reducers and shared API schemas
+packages/content/    course-content schemas and loaders
 packages/engine/     @sra/engine, the simulation: no React, no DOM (lint enforces it)
 e2e/                 Playwright suites
-docs/                the spec (curriculum.md), the authoring guide, the game's design notes
+docs/                the spec (curriculum.md), the authoring guide, ADRs (decisions/), game notes
 scripts/             the commit-hook scripts and their test
 git/hooks/           the hooks `make setup/hooks` installs
 ```
@@ -36,6 +38,76 @@ git/hooks/           the hooks `make setup/hooks` installs
   the functional conventions new code follows.
 - [`docs/feauxbernetes-planning.md`](docs/feauxbernetes-planning.md) — the game's world, characters
   and style. Code comments that say "planning.md" mean that file.
+
+## Architecture and functional conventions
+
+[`docs/decisions/0001-architecture-and-functional-conventions.md`](docs/decisions/0001-architecture-and-functional-conventions.md)
+is the source of truth for the stack, existing-code boundaries and ESLint rules. Follow this summary
+for all new code in `packages/domain`, `packages/content` and the new pages built on them; apply the
+same rules to existing code when you touch it, without rewriting working modules wholesale.
+
+### Where things go
+
+- **`packages/domain`** — pure domain types, reducers and the wire-contract schemas copied by
+  `graupel-api`. No React, no DOM, no side effects; Zod is its only runtime dependency.
+- **`packages/content`** — Zod schemas and loaders for course content. Pure; no React, no DOM and no
+  imports from `src/`.
+- **`packages/engine`** — `@sra/engine`, the game simulation
+  (`reduce(config, state, action) => { state, effects }`). Every game rule lives here as an `Action`
+  and stays pure and deterministic. Existing mutable interfaces and local `let`s stay as-is; prefer
+  `readonly` in new engine code.
+- **The site (`src/`)** — the imperative shell: React pages, named hooks (`useApi`, `useProgress`),
+  `localStorage` adapters and the game UI. `src/store/` stays on zustand as a recorded exception for
+  game shell state only (timers, scheduled effects, pause, notices); never put game rules there and
+  never add another zustand store. New non-game state lives in a `packages/domain` reducer wired up
+  with `useReducer` or a small hook.
+
+### Functional conventions
+
+1. **Functional core, imperative shell.** Keep domain logic pure over plain data; pass storage,
+   network, clock and randomness in from the edge.
+   - Good: `createProgressStore(storage)` or `saveAttempt(api, attempt)`
+   - Bad: calling `fetch` or `localStorage.setItem` inside `packages/domain`
+2. **Data, not objects.** No `class`, no `this`, no `let` in core packages and no parameter
+   mutation; mark fields and arrays `readonly` and return new values.
+   - Good: `const addPoints = (s: Score, n: number) => ({ ...s, points: s.points + n })`
+   - Bad: `class Score { add(n: number) { this.points += n } }` or `items.push(next)` on an input
+3. **Illegal states cannot be written.** Represent stateful values as a discriminated union on one
+   tag field and end every `switch` with an exhaustiveness check.
+   - Good: `{ readonly status: 'idle' } | { readonly status: 'loaded'; readonly data: T }`
+   - Bad: `{ loading: boolean; data?: T; error?: string }`
+4. **Errors are values.** Return a `Result` for expected failures; reserve `throw` for bugs and
+   broken invariants the caller had to guard against.
+   - Good: `parseLesson(raw): Result<Lesson, ParseError>`
+   - Bad: `throw new Error('invalid lesson')` on untrusted input
+5. **Parse at the boundary.** Validate outside data (API responses, content files, storage, URL
+   parameters) once with Zod `safeParse`; never call throwing `.parse()`, hold `unknown` inside the
+   core or cast with `as`.
+   - Good: `LessonSchema.safeParse(raw)` converted to a `Result` at the boundary
+   - Bad: `raw as Lesson` or `LessonSchema.parse(raw)`
+6. **State changes are reducers.** Write transitions as `(state, event) => state`, or
+   `(state, event) => { state, effects }` when the shell must act.
+   - Good: `reduce(state, { type: 'submit', answer })` returning `{ state, effects }`
+   - Bad: mutating store or component fields across scattered event handlers
+7. **Time and randomness are arguments.** Take `now` and a seed or generator as parameters so tests
+   stay deterministic; never call `Date.now()`, `new Date()` or `Math.random()` in pure code.
+   - Good: `isExpired(token, now)`
+   - Bad: `token.expiresAt < Date.now()`
+8. **Components are functions of their props.** Keep fetching, storage, timers and subscriptions in
+   named hooks (`useApi`, `useProgress`), not in `useEffect` scattered through components; pass the
+   API client via props or context.
+   - Good: `function LessonView({ api }: Props)` reading state from `useProgress()`
+   - Bad: `useEffect(() => { fetch('/api/lessons') }, [])` inside a page component
+9. **Exceptions to these rules.** Break a convention only where React APIs, third-party libraries
+   (zustand's `set`, `Error`, `URLSearchParams`) or a measured hot loop require it, and explain why
+   on that line.
+   - Good: `// eslint-disable-next-line ... -- URLSearchParams requires mutation`
+   - Bad: disabling a lint rule or adding `class` or `as` without stating why
+
+### Comments and emojis
+
+Write self-explanatory code with no code comments and no emojis unless asked. The only comment you
+write unasked is a short reason on a line that breaks a lint rule or a convention from ADR 0001.
 
 ## Working in this repository
 
