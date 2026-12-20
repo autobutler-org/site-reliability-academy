@@ -40,7 +40,7 @@ Rejected: handwritten validators, which duplicate constraints and inferred types
 7. Validate untrusted serialized or external values at ingress and handle invalid data without crashing. Persisted save shapes and permanent course identifiers require compatibility care.
 8. Keep dependencies flowing inward: engine and course/progress domain logic do not depend on UI modules; UI and adapters may depend on domain modules.
 
-## Lintable rules for #79
+## Rules lint can enforce for #79
 
 - Ban imports of React, Zustand, DOM/browser APIs, and `src/**` from `packages/engine/**`.
 - Ban imports from `src/**` in `src/course/**` and `src/progress/progress.ts`; keep these modules framework-free.
