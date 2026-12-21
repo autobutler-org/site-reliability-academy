@@ -17,6 +17,7 @@ src/course/          the course as data: tracks, phases, units, lessons, the AI 
 src/progress/        learner progress, in localStorage, keyed by lesson ID
 src/academy/         the academy pages (index.html)
 src/play/            the game page's lesson bar and start logic (play.html)
+src/ui/              the base components and their styles (ADR 0003)
 src/features/        the game's UI, one directory per in-game tool
 src/content/         the game's chapters and world
 src/store/           the game's zustand store (the game's imperative shell)
@@ -36,7 +37,8 @@ git/hooks/           the hooks `make setup/hooks` installs
   rules for outside material.
 - [`docs/decisions/`](docs/decisions/) — architecture decision records. 0001 fixes the stack and
   the functional conventions new code follows. 0002 keeps the tracks in `src/course` beside the
-  acts and modules in `packages/domain`.
+  acts and modules in `packages/domain`. 0003 fixes how the site is styled: CSS modules over the
+  tokens in `src/index.css`, and the base components in `src/ui/`.
 - [`docs/feauxbernetes-planning.md`](docs/feauxbernetes-planning.md) — the game's world, characters
   and style. Code comments that say "planning.md" mean that file.
 

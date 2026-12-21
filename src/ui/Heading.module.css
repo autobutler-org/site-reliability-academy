@@ -1,0 +1,22 @@
+.heading {
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
+  line-height: var(--leading-tight);
+}
+
+.xl {
+  font-size: var(--text-2xl);
+}
+
+.lg {
+  font-size: var(--text-xl);
+}
+
+.md {
+  font-size: var(--text-lg);
+}
+
+.sm {
+  font-size: var(--text-md);
+}
