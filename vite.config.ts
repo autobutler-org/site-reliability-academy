@@ -67,6 +67,14 @@ export default defineConfig(({ command, isPreview }) => ({
       {
         extends: true,
         test: {
+          name: 'lint',
+          environment: 'node',
+          include: ['eslint.config.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: 'ui',
           environment: 'jsdom',
           setupFiles: ['./src/test/setup.ts'],

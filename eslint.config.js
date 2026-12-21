@@ -13,6 +13,76 @@ const enginePurityMessage =
 const corePurityMessage =
   'packages/domain and packages/content are the pure core: they may not import React, Zustand or anything from src/.'
 
+const dataNotObjects = [
+  {
+    selector: 'ClassDeclaration, ClassExpression',
+    message:
+      'No classes (ADR 0001, convention 2): write plain data and functions. A file that needs one opts out with a comment saying why.',
+  },
+  {
+    selector: 'ThisExpression',
+    message:
+      'No `this` (ADR 0001, convention 2): pass the value in as an argument. A file that needs it opts out with a comment saying why.',
+  },
+]
+
+const noBareNewDate = {
+  selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+  message: 'Time is an argument (ADR 0001, convention 7): take `now` as a parameter.',
+}
+
+const coreSyntax = [
+  ...dataNotObjects,
+  noBareNewDate,
+  {
+    selector: "VariableDeclaration[kind='let']",
+    message: 'No `let` in the core (ADR 0001, convention 2): use `const` and return new values.',
+  },
+  {
+    selector: 'TSPropertySignature:not([readonly=true])',
+    message: 'Fields in the core are `readonly` (ADR 0001, convention 2).',
+  },
+  {
+    selector: ":not(TSTypeOperator[operator='readonly']) > TSArrayType",
+    message: 'Arrays in the core are `readonly T[]` (ADR 0001, convention 2).',
+  },
+  {
+    selector: 'ThrowStatement',
+    message:
+      'Errors are values (ADR 0001, convention 4): return a `Result`. An invariant check opts out on its line with a reason.',
+  },
+  {
+    selector: "CallExpression[callee.property.name='parse']:not([callee.object.name='JSON'])",
+    message: 'Parse at the boundary with `safeParse` (ADR 0001, convention 5): `parse` throws.',
+  },
+]
+
+const edgeMessage =
+  'The network, storage and the DOM live at the edge and are passed in (ADR 0001, convention 1).'
+
+const noEdgeGlobals = [
+  'error',
+  ...['fetch', 'localStorage', 'sessionStorage', 'window', 'document'].map((name) => ({
+    name,
+    message: edgeMessage,
+  })),
+]
+
+const noAmbientTimeOrRandomness = [
+  'error',
+  {
+    object: 'Date',
+    property: 'now',
+    message: 'Time is an argument (ADR 0001, convention 7): take `now` as a parameter.',
+  },
+  {
+    object: 'Math',
+    property: 'random',
+    message:
+      'Randomness is an argument (ADR 0001, convention 7): take a seed or a generator as a parameter.',
+  },
+]
+
 export default tseslint.config(
   { ignores: ['dist', 'coverage', 'node_modules', 'playwright-report', 'test-results', '.claude'] },
 
@@ -22,6 +92,9 @@ export default tseslint.config(
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.browser,
+    },
+    rules: {
+      'no-restricted-syntax': ['error', ...dataNotObjects],
     },
   },
 
@@ -92,7 +165,41 @@ export default tseslint.config(
   },
 
   {
-    files: ['vite.config.ts', 'e2e/**/*.ts'],
+    files: [
+      'packages/engine/**/*.{ts,tsx}',
+      'src/course/**/*.{ts,tsx}',
+      'src/progress/progress.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...dataNotObjects, noBareNewDate],
+      'no-restricted-globals': noEdgeGlobals,
+      'no-restricted-properties': noAmbientTimeOrRandomness,
+    },
+  },
+
+  {
+    files: ['packages/engine/**/*.{ts,tsx}'],
+    rules: {
+      'no-param-reassign': ['error', { props: true }],
+    },
+  },
+
+  {
+    files: ['packages/domain/**/*.{ts,tsx}', 'packages/content/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      'no-restricted-syntax': ['error', ...coreSyntax],
+      'no-restricted-globals': noEdgeGlobals,
+      'no-restricted-properties': noAmbientTimeOrRandomness,
+      'no-param-reassign': ['error', { props: true }],
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
+    },
+  },
+
+  {
+    files: ['vite.config.ts', 'eslint.config.test.ts', 'e2e/**/*.ts'],
     languageOptions: { globals: globals.node },
   }
 )
