@@ -35,7 +35,8 @@ git/hooks/           the hooks `make setup/hooks` installs
 - [`docs/authoring.md`](docs/authoring.md) — adding a lesson or a game chapter, and the licensing
   rules for outside material.
 - [`docs/decisions/`](docs/decisions/) — architecture decision records. 0001 fixes the stack and
-  the functional conventions new code follows.
+  the functional conventions new code follows. 0002 keeps the tracks in `src/course` beside the
+  acts and modules in `packages/domain`.
 - [`docs/feauxbernetes-planning.md`](docs/feauxbernetes-planning.md) — the game's world, characters
   and style. Code comments that say "planning.md" mean that file.
 
