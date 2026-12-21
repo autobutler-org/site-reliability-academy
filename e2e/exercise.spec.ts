@@ -1,6 +1,44 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
+test('renders the acts-and-modules course map with all acts, runs-in badges, navigation, and zero axe violations', async ({
+  page,
+}) => {
+  await page.goto('./#/acts')
+  await expect(page.getByRole('heading', { level: 1, name: 'Course map' })).toBeVisible()
+  await expect(page.getByRole('note')).toContainText('Preview')
+
+  for (const act of [
+    'Act 1: Foundations',
+    'Act 2: On call',
+    'Act 3: Change',
+    'Act 4: Seeing',
+    'Act 5: Resilience',
+    'Act 6: AI',
+    'Act 7: The loop',
+  ]) {
+    await expect(page.getByRole('region', { name: act })).toBeVisible()
+  }
+
+  for (const label of ['Browser', 'Cluster', 'Browser and cluster']) {
+    await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
+  }
+
+  const courseMapAxe = await new AxeBuilder({ page }).analyze()
+  expect(courseMapAxe.violations, 'acts course map').toEqual([])
+
+  await page.getByRole('link', { name: 'Module 1.1 outage' }).click()
+  await expect(page).toHaveURL(/#\/exercise\/outage-1-1$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Module 1.1 outage' })).toBeVisible()
+
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Course map' })
+    .click()
+  await expect(page).toHaveURL(/#\/acts$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Course map' })).toBeVisible()
+})
+
 test('starts, restarts with confirmation preserving notes, and submits a sample exercise with zero axe violations', async ({
   page,
 }) => {

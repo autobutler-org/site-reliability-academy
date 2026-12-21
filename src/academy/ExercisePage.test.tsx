@@ -245,8 +245,10 @@ describe('ExercisePage', () => {
   })
 
   it('shows a ticking clock on a module final, supports untimed opt-in for the same grade, and preserves notes on restart', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    vi.setSystemTime(new Date('2026-12-21T12:00:00.000Z'))
+    vi.useFakeTimers({
+      now: new Date('2026-12-21T12:00:00.000Z'),
+      shouldAdvanceTime: true,
+    })
 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const api = createMemoryApiClient({

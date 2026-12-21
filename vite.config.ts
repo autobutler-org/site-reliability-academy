@@ -32,12 +32,13 @@ export default defineConfig(({ command, isPreview }) => ({
       exclude: ['**/*.test.*', '**/__fixtures__/**', 'src/test/**', '**/*.d.ts'],
       reporter: ['text-summary', 'html'],
       thresholds: {
-        statements: 90,
-        branches: 83,
-        functions: 91,
-        lines: 91,
-        // Pure code is cheap to test, so the domain package is held to all of it.
+        statements: 92,
+        branches: 86,
+        functions: 94,
+        lines: 93,
+        // Pure code is cheap to test, so the pure packages are held to all of it.
         'packages/domain/**': { statements: 100, branches: 100, functions: 100, lines: 100 },
+        'packages/content/**': { statements: 100, branches: 100, functions: 100, lines: 100 },
       },
     },
     // No test reaches the real network. The pure packages may not read the real clock or real
