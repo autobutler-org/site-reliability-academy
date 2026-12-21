@@ -2,13 +2,19 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import { integers } from './__fixtures__/samples'
 import {
+  parseActId,
   parseAttemptId,
   parseExerciseId,
   parseLearnerId,
+  parseLectureId,
+  parseModuleId,
   parseSeed,
+  type ActId,
   type AttemptId,
   type ExerciseId,
   type LearnerId,
+  type LectureId,
+  type ModuleId,
   type Seed,
 } from './ids'
 import type { ParseIssue } from './parse'
@@ -21,6 +27,9 @@ describe('branded identifiers', () => {
     ['LearnerId', parseLearnerId],
     ['ExerciseId', parseExerciseId],
     ['AttemptId', parseAttemptId],
+    ['ActId', parseActId],
+    ['ModuleId', parseModuleId],
+    ['LectureId', parseLectureId],
   ]
 
   it.each(stringIds)('%s parses a non-empty string and nothing else', (_name, parse) => {
@@ -52,6 +61,13 @@ describe('branded identifiers', () => {
     expectTypeOf<LearnerId>().not.toExtend<ExerciseId>()
     expectTypeOf<ExerciseId>().not.toExtend<AttemptId>()
     expectTypeOf<AttemptId>().not.toExtend<LearnerId>()
+    expectTypeOf<ActId>().not.toExtend<ModuleId>()
+    expectTypeOf<ModuleId>().not.toExtend<LectureId>()
+    expectTypeOf<LectureId>().not.toExtend<ExerciseId>()
+    expectTypeOf<ExerciseId>().not.toExtend<ActId>()
+    expectTypeOf<string>().not.toExtend<ActId>()
+    expectTypeOf<string>().not.toExtend<ModuleId>()
+    expectTypeOf<string>().not.toExtend<LectureId>()
     expectTypeOf<string>().not.toExtend<LearnerId>()
     expectTypeOf<string>().not.toExtend<ExerciseId>()
     expectTypeOf<string>().not.toExtend<AttemptId>()
