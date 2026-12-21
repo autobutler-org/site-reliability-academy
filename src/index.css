@@ -18,6 +18,29 @@
   --success: #2b8a3e;
   --overlay-backdrop: rgb(15 17 21 / 55%);
 
+  /* For src/ui. --border-control is a form control's edge (3:1 on every background);
+     --danger-text and --success-text are the two status colors at text contrast (4.5:1). */
+  --border-control: #7b838e;
+  --danger-text: #c2255c;
+  --success-text: #237032;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --leading-tight: 1.25;
+
+  --radius: 6px;
+  --radius-pill: 999px;
+
   --font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, monospace;
 
   font-family:
@@ -27,6 +50,54 @@
     sans-serif;
   line-height: 1.5;
   color: var(--text);
+}
+
+/* The dark theme is opt-in: a page that is ready for it sets data-theme on <html> to "dark", or to
+   "auto" to follow the operating system. CSS cannot share one block between a selector and a media
+   query, so the two blocks below hold the same values and src/ui/tokens.test.ts fails when they
+   drift. See docs/decisions/0003-styling-approach.md. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #14161a;
+  --surface: #1c1f25;
+  --chrome: #262a31;
+  --chrome-hover: #30353e;
+  --border: #3a404a;
+  --border-strong: #596170;
+  --border-control: #7d8693;
+  --text: #e6e8eb;
+  --text-muted: #a4acb8;
+  --accent: #91a7ff;
+  --accent-text: #14161a;
+  --focus: #91a7ff;
+  --danger: #ff8fab;
+  --danger-text: #ff8fab;
+  --success: #69db7c;
+  --success-text: #69db7c;
+  --overlay-backdrop: rgb(0 0 0 / 65%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'] {
+    color-scheme: dark;
+    --paper: #14161a;
+    --surface: #1c1f25;
+    --chrome: #262a31;
+    --chrome-hover: #30353e;
+    --border: #3a404a;
+    --border-strong: #596170;
+    --border-control: #7d8693;
+    --text: #e6e8eb;
+    --text-muted: #a4acb8;
+    --accent: #91a7ff;
+    --accent-text: #14161a;
+    --focus: #91a7ff;
+    --danger: #ff8fab;
+    --danger-text: #ff8fab;
+    --success: #69db7c;
+    --success-text: #69db7c;
+    --overlay-backdrop: rgb(0 0 0 / 65%);
+  }
 }
 
 * {

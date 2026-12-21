@@ -1,0 +1,23 @@
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.accent {
+  color: var(--accent);
+}
+
+.success {
+  color: var(--success-text);
+}
+
+.danger {
+  color: var(--danger-text);
+}

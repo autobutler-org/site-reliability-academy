@@ -99,7 +99,10 @@ export default defineConfig(({ command, isPreview }) => ({
           name: 'ui',
           environment: 'jsdom',
           setupFiles: ['./src/test/setup.ts'],
-          include: ['src/{features,store,academy,play}/**/*.test.{ts,tsx}'],
+          include: ['src/{features,store,academy,play,ui}/**/*.test.{ts,tsx}'],
+          // Vitest empties every stylesheet a test imports. src/ui/tokens.test.ts reads the tokens
+          // as text, so this one import keeps its content.
+          css: { include: [/src\/index\.css\?raw$/] },
           exclude: [...configDefaults.exclude, '**/*.node.test.ts'],
         },
       },

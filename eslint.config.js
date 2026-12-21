@@ -99,7 +99,12 @@ export default tseslint.config(
   },
 
   {
-    files: ['src/features/**/*.{ts,tsx}', 'src/academy/**/*.{ts,tsx}', 'src/play/**/*.{ts,tsx}'],
+    files: [
+      'src/features/**/*.{ts,tsx}',
+      'src/academy/**/*.{ts,tsx}',
+      'src/play/**/*.{ts,tsx}',
+      'src/ui/**/*.{ts,tsx}',
+    ],
     extends: [reactHooks.configs.flat['recommended-latest'], reactRefresh.configs.vite],
   },
 
