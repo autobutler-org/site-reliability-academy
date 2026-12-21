@@ -17,7 +17,7 @@ import {
 import { browserStorage } from '../progress/store'
 import { lessonHref, playHref } from './links'
 import { NotFound } from './NotFound'
-import { TierBadges } from './parts'
+import { ReadingList, TierBadges } from './parts'
 import { useProgress, useProgressStore } from '../progress/react'
 
 const TerminalMissions = lazy(() =>
@@ -46,6 +46,7 @@ export function LessonPage() {
 
   const { track, phase, unit } = placement
   const { previous, next } = neighbors(track, lesson.id)
+  const reading = [...(lesson.reading ?? []), ...(unit.reading ?? [])]
   const record = progress.lessons[lesson.id]
   const checked = new Set(record?.checked ?? [])
   const complete = Boolean(record?.completedAt)
@@ -123,19 +124,10 @@ export function LessonPage() {
         </section>
       )}
 
-      {lesson.reading && lesson.reading.length > 0 && (
+      {reading.length > 0 && (
         <section aria-labelledby="reading">
           <h2 id="reading">Reading</h2>
-          <ul>
-            {lesson.reading.map((item) => (
-              <li key={item.href}>
-                <a href={item.href} target="_blank" rel="noreferrer">
-                  {item.title}
-                </a>
-                {item.note && <> — {item.note}</>}
-              </li>
-            ))}
-          </ul>
+          <ReadingList items={reading} />
         </section>
       )}
 

@@ -1,4 +1,4 @@
-import type { Tier } from '../course'
+import type { ReadingItem, Tier } from '../course'
 import type { LessonStatus } from '../progress/progress'
 import { TIER_LABELS } from './links'
 
@@ -33,5 +33,20 @@ export function TierBadges({ tiers }: { tiers: readonly Tier[] }) {
         </span>
       ))}
     </span>
+  )
+}
+
+export function ReadingList({ items }: { items: readonly ReadingItem[] }) {
+  return (
+    <ul>
+      {items.map((item) => (
+        <li key={item.href}>
+          <a href={item.href} target="_blank" rel="noreferrer">
+            {item.title}
+          </a>
+          {item.note && <> — {item.note}</>}
+        </li>
+      ))}
+    </ul>
   )
 }

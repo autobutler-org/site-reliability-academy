@@ -103,6 +103,38 @@ describe('the course map', () => {
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
+  it('shows Phase 2 reading links on weeks 5–8', () => {
+    renderAt('#/course/practitioner')
+    const expected = [
+      [
+        'LinkedIn School of SRE: Linux Basics',
+        'https://linkedin.github.io/school-of-sre/level101/linux_basics/intro/',
+      ],
+      [
+        'LinkedIn School of SRE: Git',
+        'https://linkedin.github.io/school-of-sre/level101/git/git-basics/',
+      ],
+      [
+        'LinkedIn School of SRE: Linux Networking',
+        'https://linkedin.github.io/school-of-sre/level101/linux_networking/intro/',
+      ],
+      [
+        'LinkedIn School of SRE: Containers and Orchestration',
+        'https://linkedin.github.io/school-of-sre/level102/containerization_and_orchestration/intro/',
+      ],
+      [
+        'Site Reliability Engineering, chapter 2: The Production Environment at Google, from the Viewpoint of an SRE',
+        'https://sre.google/sre-book/production-environment/',
+      ],
+    ] as const
+    for (const [name, href] of expected) {
+      const link = screen.getByRole('link', { name })
+      expect(link).toHaveAttribute('href', href)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noreferrer')
+    }
+  })
+
   it('switches to Reliability for Everyone, which shares the first week', async () => {
     renderAt('#/course/practitioner')
     const tracks = screen.getByRole('navigation', { name: 'Tracks' })
@@ -242,6 +274,16 @@ describe('the week 5 terminal lesson (#24)', () => {
       '4. Fix the one bad line',
     ])
     expect(screen.getByRole('heading', { level: 3, name: 'Find the real config' })).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'LinkedIn School of SRE: Linux Basics' })
+    ).toHaveAttribute(
+      'href',
+      'https://linkedin.github.io/school-of-sre/level101/linux_basics/intro/'
+    )
+    expect(screen.getByRole('link', { name: 'LinkedIn School of SRE: Git' })).toHaveAttribute(
+      'href',
+      'https://linkedin.github.io/school-of-sre/level101/git/git-basics/'
+    )
   })
 })
 

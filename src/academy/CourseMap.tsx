@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, useParams } from 'react-router'
 import { COURSE, findTrack, type Unit } from '../course'
 import { groupStatus, lessonStatus } from '../progress/progress'
 import { lessonHref } from './links'
-import { StatusMark, TierBadges } from './parts'
+import { ReadingList, StatusMark, TierBadges } from './parts'
 import { PolicyNotice } from './PolicyNotice'
 import { useProgress } from '../progress/react'
 
@@ -93,6 +93,14 @@ export function CourseMap() {
                     <p className="unit-meta">
                       <strong>You keep:</strong> {unit.artifact}
                     </p>
+                  )}
+                  {unit.reading && unit.reading.length > 0 && (
+                    <div className="unit-reading">
+                      <p className="unit-meta">
+                        <strong>Reading:</strong>
+                      </p>
+                      <ReadingList items={unit.reading} />
+                    </div>
                   )}
                   {unit.lessons.length === 0 ? (
                     <p className="coming-soon">Coming soon</p>

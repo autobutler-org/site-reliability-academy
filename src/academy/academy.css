@@ -292,6 +292,16 @@ a {
   font-size: 0.95rem;
 }
 
+.unit-reading ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.95rem;
+}
+
+.unit-reading li + li {
+  margin-top: 0.2rem;
+}
+
 .lessons {
   list-style: none;
   margin: 0.5rem 0 0;
