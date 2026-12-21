@@ -64,11 +64,17 @@ Every lesson page has the same four parts:
   diagram each needs, and the line that hands off to the exercise. **Videos carry concepts,
   stories and judgment. Never tool walkthroughs or the academy's own screens.** Those go in the
   lesson text, where they can be edited when a tool changes.
+- **Notes:** the lesson's own text, in `notes`, shown above the Do step. Tool walkthroughs go
+  here (`src/course/lessons/notes/follow-the-packet.md` walks through `dig`, `curl -v` and
+  `openssl s_client`).
 - **Do:** the interactive part. `kind: 'game'` plays feauxbernetes chapters on `play.html`.
-  `kind: 'simulation'` runs a decision simulation from `@sra/engine/decision/scenarios` on the
-  lesson page itself (the nines game, `docs/design/nines-game.md`); its checklist's `from` names a
-  card (`nines-half-year/buyNine`) or the Keep (`nines-half-year/keep`). `kind: 'text'` describes
-  an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
+  `kind: 'simulation'` runs on the lesson page itself, and its `tool` says which player:
+  `'decision'` runs a decision simulation from `@sra/engine/decision/scenarios` (the nines game,
+  `docs/design/nines-game.md`), whose checklist's `from` names a card (`nines-half-year/buyNine`)
+  or the Keep (`nines-half-year/keep`); `'path'` runs a scenario set from
+  `@sra/engine/netpath/scenarios` (`docs/design/week-6-follow-the-packet.md`), whose `from` names
+  a scenario (`follow-the-packet/not-private`) or the Keep (`follow-the-packet/keep`).
+  `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on
   ("Explain why a copy comes back after you unplug it, without the word 'reconcile'"), not "Understand X".

@@ -840,6 +840,38 @@ Everything about Inkwell (its path, addresses, timeouts, latencies and traffic) 
 The `curl`, `dig` and `openssl` outputs are written to match the real tools' formats; #29 should
 check each against a real run before shipping.
 
+## As built (#29)
+
+The engine is `packages/engine/netpath`, the player `src/features/netpath`, the lesson
+`follow-the-packet` in `src/course/lessons/phase2.ts`. The maintainer's answers to the open
+questions below: one lesson (2), a `tool` field on `simulation` (3), menus (7) and TLS as its own
+hop (8). Where the build differs from this note:
+
+- **Nothing new is saved** (questions 4 and 5). `sra:path-runs:v1` was not approved, and #4's
+  artifact flow does not exist, so solved scenarios, attempts and the Keep's rubric score live in
+  memory and start over when the page is left. The scenario list is not locked, so a learner picks
+  up from any scenario. The checklist ticks are saved as on every lesson.
+- **Show me appears once the three hints are used**, as in the week 5 missions, without waiting
+  for one more wrong placement. The third wrong placement still gives the next hint unprompted.
+- **`act` takes no seed**: it is in `CaseState`. A disallowed action returns the same state.
+- **The candidate faults start at the scenario's own minute.** Findings carry the shape of a change
+  (all at once, or sliding) and not its minute, so the search does not try every start time.
+- **Reports name who is hit by plan, device and network**, the things a user knows. `Segment` gains
+  `plan`, and a `tool` device stands for `curl` and `openssl`, which are stricter than browsers.
+- **`Scope` gains `oneUser`** (a wrong clock), and a `segment` scope may name requests (one plan
+  on one page).
+- **Scenario 6** asks a copy of `web` directly, not the load balancer, and the `na` probe gets a
+  cache hit made after the deploy (`age` about half an hour), not a miss: the pricing page is
+  always served from the edge's cache in this model.
+- **Scenario 9** adds 3.8 s to every query, so checkout's p95 reads about 4.1 s where this note
+  says 4.2 s.
+- **`curl` shows the timing line through `-w '@timing'`**, and the lesson notes give the file. The
+  formats were checked against real runs of `dig` 9.20, `curl` 8.23 and `openssl` 4.1 on
+  2026-12-21 and are shortened (no `OPT` section, no key details); the certificate error keeps the
+  wording of curl 8.5 and earlier, which the notes say.
+- **Not built:** the `status.inkwell.example` lookup by `dig`, typing commands, and the placement
+  check (question 9).
+
 ## Open questions for the maintainer
 
 1. **Whose request path is the Keep?** #28 says "storefront"; #29 says "Inkwell's storefront". This

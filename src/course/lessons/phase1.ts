@@ -165,6 +165,7 @@ export const INKWELL_NINES: SimulationLesson = {
     "Run Inkwell's checkout for six months. Buy nines, ship features, or promise 100%, and see what each costs. Then choose the SLO you will keep.",
   do: {
     kind: 'simulation',
+    tool: 'decision',
     scenario: 'nines-half-year',
     summary:
       'Each month, pick what the team works on. A report card shows money, features, downtime and the people who noticed. It takes five to ten minutes, and you can play it again with a different plan.',

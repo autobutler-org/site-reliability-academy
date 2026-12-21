@@ -1,4 +1,4 @@
-import type { Course, Lesson } from './types'
+import type { Course, Lesson, SimulationTool } from './types'
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
@@ -6,21 +6,21 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
  * Checks the course data for mistakes that would break navigation or progress. Returns a list of
  * problems; empty means valid. Run as a test (`course.test.ts`), so a bad edit fails CI.
  *
- * `chapterIds` are the game's chapter IDs (`src/content/chapters`), `scenarioIds` the decision
- * simulations' (`@sra/engine/decision/scenarios`) and `missionIds` the terminal missions'
- * (`@sra/engine/terminal/missions`), passed in so this stays a pure function of its inputs.
+ * `chapterIds` are the game's chapter IDs (`src/content/chapters`), `scenarioIds` each simulation
+ * tool's registry (`@sra/engine/decision/scenarios`, `@sra/engine/netpath/scenarios`) and
+ * `missionIds` the terminal missions' (`@sra/engine/terminal/missions`), passed in so this stays a
+ * pure function of its inputs.
  */
 export function validateCourse(
   course: Course,
   chapterIds: readonly string[],
-  scenarioIds: readonly string[],
+  scenarioIds: Readonly<Record<SimulationTool, readonly string[]>>,
   missionIds: readonly string[]
 ): string[] {
   const problems: string[] = []
   const lessonsById = new Map<string, Lesson>()
   const otherIds = new Map<string, string>()
   const knownChapters = new Set(chapterIds)
-  const knownScenarios = new Set(scenarioIds)
   const knownMissions = new Set(missionIds)
 
   const claim = (id: string, what: string) => {
@@ -72,9 +72,12 @@ export function validateCourse(
               }
             }
           }
-          if (lesson.do.kind === 'simulation' && !knownScenarios.has(lesson.do.scenario)) {
+          if (
+            lesson.do.kind === 'simulation' &&
+            !scenarioIds[lesson.do.tool].includes(lesson.do.scenario)
+          ) {
             problems.push(
-              `lesson "${lesson.id}" refers to unknown scenario "${lesson.do.scenario}"`
+              `lesson "${lesson.id}" refers to unknown ${lesson.do.tool} scenario "${lesson.do.scenario}"`
             )
           }
         }

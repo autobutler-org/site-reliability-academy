@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
+import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
 import { MISSIONS } from '@sra/engine/terminal/missions'
 import { CHAPTERS } from '../content/chapters'
 import { PHASE_1_LESSONS } from './lessons/phase1'
@@ -21,7 +22,10 @@ import {
 } from '.'
 
 const CHAPTER_IDS = CHAPTERS.map((chapter) => chapter.id)
-const SCENARIO_IDS = SCENARIOS.map((scenario) => scenario.id)
+const SCENARIO_IDS = {
+  decision: SCENARIOS.map((scenario) => scenario.id),
+  path: PATH_SETS.map((set) => set.id),
+}
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 
 function lesson(id: string, extra: Partial<Lesson> = {}): Lesson {
@@ -116,10 +120,23 @@ describe('validateCourse', () => {
 
   it('rejects a dangling scenario reference', () => {
     const { course } = withLesson(
-      lesson('missing-scenario', { do: { kind: 'simulation', scenario: 'nope', summary: '' } })
+      lesson('missing-scenario', {
+        do: { kind: 'simulation', tool: 'decision', scenario: 'nope', summary: '' },
+      })
     )
     expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "missing-scenario" refers to unknown scenario "nope"'
+      'lesson "missing-scenario" refers to unknown decision scenario "nope"'
+    )
+  })
+
+  it('looks a simulation up in its own tool’s registry', () => {
+    const wrongTool = withLesson(
+      lesson('wrong-tool', {
+        do: { kind: 'simulation', tool: 'path', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(validateCourse(wrongTool, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
+      'lesson "wrong-tool" refers to unknown path scenario "nines-half-year"'
     )
   })
 
@@ -206,6 +223,10 @@ describe('lesson checklists (#19, #24)', () => {
       const chapters = lesson.do.chapters
       return new Set([...steps].filter((step) => chapters.includes(step.split('/')[0])))
     }
+    if (lesson.do.kind === 'simulation' && lesson.do.tool === 'path') {
+      const set = findPathSet(lesson.do.scenario)!
+      return new Set([...set.scenarios.map((s) => s.id), 'keep'].map((part) => `${set.id}/${part}`))
+    }
     if (lesson.do.kind === 'simulation') {
       const scenario = findScenario(lesson.do.scenario)!
       const moments = [...DECISION_TYPES, ...(scenario.keep ? ['keep'] : [])]
@@ -279,5 +300,41 @@ describe('week 5 (#24)', () => {
     ])
     expect(placementFor(COURSE, 'linux-files-and-logs')?.unit.id).toBe('week-05')
     expect(placementsOf(COURSE, 'linux-files-and-logs')).toHaveLength(1)
+  })
+})
+
+describe('week 6 (#29)', () => {
+  const lesson = findLesson(COURSE, 'follow-the-packet')!
+
+  it('is one Practitioner lesson that plays the path scenario set', () => {
+    expect(placementFor(COURSE, 'follow-the-packet')?.unit.id).toBe('week-06')
+    expect(placementsOf(COURSE, 'follow-the-packet')).toHaveLength(1)
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'path',
+      scenario: 'follow-the-packet',
+    })
+    expect(findPathSet('follow-the-packet')?.scenarios).toHaveLength(10)
+  })
+
+  it('carries the tool walkthroughs in its own text', () => {
+    for (const tool of ['dig', 'curl -v', 'openssl s_client']) {
+      expect(lesson.notes).toContain(`\`${tool}\``)
+    }
+  })
+
+  it('keeps a request-path diagram, scored against the rubric’s nine checks', () => {
+    expect(lesson.keep?.title).toBe('A request-path diagram')
+    expect(lesson.keep?.rubric?.map((item) => item.id)).toEqual([
+      'every-hop',
+      'protocol-port',
+      'tls-ends',
+      'timeouts',
+      'health-check',
+      'shared-by',
+      'failure-per-hop',
+      'how-to-look',
+      'one-request-traced',
+    ])
   })
 })
