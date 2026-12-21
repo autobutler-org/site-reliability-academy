@@ -11,21 +11,34 @@ import {
   module4,
   sampleCourse,
 } from './__fixtures__/sampleCourse'
+import { integers, shuffle, uint32s } from './__fixtures__/samples'
 import {
   actProgress,
   isModuleUnlocked,
   nextModule,
   outageNeedsNewVariant,
   standing,
+  type Act,
+  type Course,
   type Exercise,
   type Grade,
   type Lecture,
   type Module,
   type Pressure,
+  type RunsIn,
 } from './course'
-import { parseModuleId } from './ids'
-import { none, some } from './option'
-import { isOk } from './result'
+import { pipe } from './fn'
+import {
+  parseActId,
+  parseLectureId,
+  parseModuleId,
+  type ActId,
+  type ExerciseId,
+  type LectureId,
+  type ModuleId,
+} from './ids'
+import { isSome, none, some, type Option } from './option'
+import { getOrElse, isOk, type Result } from './result'
 
 const passed = (exercise: Exercise): Grade => ({ exerciseId: exercise.id, outcome: 'passed' })
 const failed = (exercise: Exercise): Grade => ({ exerciseId: exercise.id, outcome: 'failed' })
@@ -205,6 +218,232 @@ describe('actProgress', () => {
       modulesPassed: 0,
       moduleCount: 0,
       final: { status: 'unattempted' },
+    })
+  })
+})
+
+describe('course laws, over many generated courses and grade logs', () => {
+  const must = <T>(parsed: Result<T, unknown>): T =>
+    pipe(
+      parsed,
+      getOrElse((): T => {
+        // eslint-disable-next-line no-restricted-syntax -- generated test ids are always non-empty
+        throw new Error('Unexpected parse failure in generated course fixture')
+      })
+    )
+
+  const actId = (raw: string): ActId => must(parseActId(raw))
+  const moduleId = (raw: string): ModuleId => must(parseModuleId(raw))
+  const lectureId = (raw: string): LectureId => must(parseLectureId(raw))
+  const runsInValues: readonly RunsIn[] = ['browser', 'cluster', 'both']
+
+  const buildCourse = (seed: number): Course => {
+    const raw = uint32s(seed)
+    const actCount = 1 + ((raw[0] ?? 0) % 4)
+    const acts: readonly Act[] = Array.from({ length: actCount }, (_, actIndex) => {
+      const moduleCount = (raw[actIndex + 1] ?? 0) % 4
+      const modules: readonly Module[] = Array.from({ length: moduleCount }, (_, moduleIndex) => {
+        const key = `${seed}-${actIndex}-${moduleIndex}`
+        const lectureCount = (raw[actIndex * 4 + moduleIndex + 5] ?? 0) % 3
+        const lectures: readonly Lecture[] = Array.from(
+          { length: lectureCount },
+          (_, lectureIndex) => ({
+            id: lectureId(`lecture-${key}-${lectureIndex}`),
+            title: `Lecture ${lectureIndex + 1}`,
+            exercise: {
+              pressure: 'practice',
+              id: exerciseId(`practice-${key}-${lectureIndex}`),
+              title: `Practice ${lectureIndex + 1}`,
+            },
+          })
+        )
+        return {
+          id: moduleId(`module-${key}`),
+          number: moduleIndex + 1,
+          title: `Module ${moduleIndex + 1}`,
+          runsIn: runsInValues[(actIndex + moduleIndex + seed) % runsInValues.length] ?? 'browser',
+          lectures,
+          outage: {
+            pressure: 'module_final',
+            id: exerciseId(`outage-${key}`),
+            title: `Outage ${key}`,
+            summary: `Summary ${key}`,
+          },
+        }
+      })
+      return {
+        id: actId(`act-${seed}-${actIndex}`),
+        number: actIndex + 1,
+        title: `Act ${actIndex + 1}`,
+        modules,
+        final: {
+          pressure: 'act_final',
+          id: exerciseId(`final-${seed}-${actIndex}`),
+          title: `Final ${actIndex + 1}`,
+        },
+      }
+    })
+    return { acts }
+  }
+
+  const allExercises = (course: Course): readonly ExerciseId[] =>
+    course.acts.flatMap((act) => [
+      ...act.modules.flatMap((module) => [
+        ...module.lectures.map((lecture) => lecture.exercise.id),
+        module.outage.id,
+      ]),
+      act.final.id,
+    ])
+
+  const practiceExercises = (course: Course): readonly ExerciseId[] =>
+    course.acts.flatMap((act) =>
+      act.modules.flatMap((module) => module.lectures.map((lecture) => lecture.exercise.id))
+    )
+
+  const buildGrades = (seed: number, pool: readonly ExerciseId[]): readonly Grade[] => {
+    const extra = exerciseId(`unrelated-${seed}`)
+    const candidates: readonly ExerciseId[] = [...pool, extra]
+    const picks = integers(seed + 100)
+    const length = Math.abs(picks[0] ?? 0) % 18
+    return Array.from({ length }, (_, index) => {
+      const n = picks[index + 1] ?? 0
+      const target = candidates[Math.abs(n) % candidates.length] ?? extra
+      return {
+        exerciseId: target,
+        outcome: n % 3 === 0 ? 'passed' : 'failed',
+      }
+    })
+  }
+
+  const scenarios = Array.from({ length: 200 }, (_, seed) => {
+    const course = buildCourse(seed + 1)
+    const exercises = allExercises(course)
+    const grades = buildGrades(seed + 1, exercises)
+    return { seed: seed + 1, course, exercises, grades }
+  })
+
+  it('standing is order-invariant, monotone once passed, and counts failures accurately', () => {
+    scenarios.forEach(({ seed, exercises, grades }) => {
+      const permuted = shuffle(seed + 7, grades)
+      const unrelated: Grade = { exerciseId: exerciseId(`alien-${seed}`), outcome: 'passed' }
+
+      exercises.forEach((id) => {
+        const result = standing(grades, id)
+        expect(standing(permuted, id)).toEqual(result)
+        expect(standing([...grades, unrelated], id)).toEqual(result)
+
+        const own = grades.filter((grade) => grade.exerciseId === id)
+        const hasPass = own.some((grade) => grade.outcome === 'passed')
+        const failCount = own.filter((grade) => grade.outcome === 'failed').length
+
+        if (hasPass) {
+          expect(result).toEqual({ status: 'passed' })
+          expect(standing([...grades, { exerciseId: id, outcome: 'failed' }], id)).toEqual({
+            status: 'passed',
+          })
+        } else if (failCount > 0) {
+          expect(result).toEqual({ status: 'failed', failures: failCount })
+        } else {
+          expect(result).toEqual({ status: 'unattempted' })
+        }
+
+        expect(standing([...grades, { exerciseId: id, outcome: 'passed' }], id)).toEqual({
+          status: 'passed',
+        })
+      })
+    })
+  })
+
+  it('nextModule walks every module in flat order across acts and stops at none', () => {
+    const walk = (course: Course, current: Module): readonly ModuleId[] => {
+      const step = (cursor: Option<Module>, visited: readonly ModuleId[]): readonly ModuleId[] =>
+        isSome(cursor)
+          ? step(nextModule(course, cursor.value.id), [...visited, cursor.value.id])
+          : visited
+      return step(some(current), [])
+    }
+
+    scenarios.forEach(({ seed, course }) => {
+      const flat = course.acts.flatMap((act) => act.modules)
+      const first = flat[0]
+      if (first !== undefined) {
+        expect(walk(course, first)).toEqual(flat.map((module) => module.id))
+      }
+      expect(nextModule(course, moduleId(`missing-${seed}`))).toEqual(none)
+    })
+  })
+
+  it('isModuleUnlocked is order-invariant, monotone under passes, unaffected by practice or failures, and matches the gate', () => {
+    scenarios.forEach(({ seed, course, grades }) => {
+      const permuted = shuffle(seed + 13, grades)
+      const extraPractice: readonly Grade[] = practiceExercises(course).map((id) => ({
+        exerciseId: id,
+        outcome: 'passed',
+      }))
+
+      course.acts.forEach((act, actIndex) => {
+        act.modules.forEach((module, moduleIndex) => {
+          const unlockedNow = isModuleUnlocked(course, grades, module.id)
+          expect(isModuleUnlocked(course, permuted, module.id)).toBe(unlockedNow)
+          expect(isModuleUnlocked(course, [...grades, ...extraPractice], module.id)).toBe(
+            unlockedNow
+          )
+          expect(
+            isModuleUnlocked(
+              course,
+              [...grades, { exerciseId: module.outage.id, outcome: 'failed' }],
+              module.id
+            )
+          ).toBe(unlockedNow)
+
+          const gateId =
+            act.modules[moduleIndex - 1]?.outage.id ?? course.acts[actIndex - 1]?.final.id
+          const expectedUnlocked =
+            gateId === undefined ? true : standing(grades, gateId).status === 'passed'
+          expect(unlockedNow).toBe(expectedUnlocked)
+
+          if (unlockedNow && gateId !== undefined) {
+            expect(
+              isModuleUnlocked(
+                course,
+                [...grades, { exerciseId: gateId, outcome: 'passed' }],
+                module.id
+              )
+            ).toBe(true)
+          }
+        })
+      })
+
+      expect(isModuleUnlocked(course, grades, moduleId(`missing-${seed}`))).toBe(false)
+    })
+  })
+
+  it('outageNeedsNewVariant and actProgress obey monotonicity, bounds, and order invariance', () => {
+    scenarios.forEach(({ seed, course, grades }) => {
+      const permuted = shuffle(seed + 19, grades)
+      const unrelated: Grade = { exerciseId: exerciseId(`alien-${seed}`), outcome: 'passed' }
+
+      course.acts.forEach((act) => {
+        const progress = actProgress(grades, act)
+        expect(actProgress(permuted, act)).toEqual(progress)
+        expect(actProgress([...grades, unrelated], act)).toEqual(progress)
+        expect(progress.moduleCount).toBe(act.modules.length)
+        expect(progress.modulesPassed).toBeGreaterThanOrEqual(0)
+        expect(progress.modulesPassed).toBeLessThanOrEqual(progress.moduleCount)
+        expect(progress.final).toEqual(standing(grades, act.final.id))
+
+        act.modules.forEach((module) => {
+          const needsNew = outageNeedsNewVariant(grades, module)
+          expect(outageNeedsNewVariant(permuted, module)).toBe(needsNew)
+          expect(needsNew).toBe(standing(grades, module.outage.id).status === 'failed')
+
+          const afterPass = actProgress(
+            [...grades, { exerciseId: module.outage.id, outcome: 'passed' }],
+            act
+          )
+          expect(afterPass.modulesPassed).toBeGreaterThanOrEqual(progress.modulesPassed)
+        })
+      })
     })
   })
 })

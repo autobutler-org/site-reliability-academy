@@ -10,14 +10,18 @@ import {
   type LectureId,
   type ModuleId,
 } from '@sra/domain/ids'
-import { err, isOk, type Result } from '@sra/domain/result'
-import { render, screen, within } from '@testing-library/react'
+import { err, isOk, ok, type Result } from '@sra/domain/result'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
+import { ApiProvider, createMemoryApiClient } from '../api'
+import { AppStateProvider } from '../state'
 import { axeViolations } from '../test/axe'
 import { ActsCourseMap, ActsCourseMapPage } from './ActsCourseMap'
+import { ExercisePage } from './ExercisePage'
 
 function must<T>(result: Result<T, unknown>): T {
   if (!isOk(result)) {
@@ -321,5 +325,131 @@ describe('ActsCourseMap', () => {
     expect(within(moduleCard(CUSTOM_MODULE_3)).getByText('Unlocked')).toBeInTheDocument()
 
     expect(await axeViolations()).toEqual([])
+  })
+})
+
+describe('ActsCourseMapPage with the in-memory ApiClient', () => {
+  it('reflects passed, unlocked, locked, and failed-retry states from grades returned by createMemoryApiClient', async () => {
+    const outline = must(loadOutline())
+    const act1 = outline.acts[0]
+    const first = act1?.modules[0]
+    const second = act1?.modules[1]
+    const third = act1?.modules[2]
+    if (!act1 || !first || !second || !third) {
+      throw new Error('Expected at least 3 modules in Act 1 of the outline')
+    }
+
+    const act1Outline = ok({ acts: [act1] })
+    const passingApi = createMemoryApiClient()
+    const initialMe = must(await passingApi.getMe())
+
+    const { rerender } = renderInRouter(
+      <ActsCourseMapPage
+        outline={act1Outline}
+        learner={{ status: 'signed_in', grades: initialMe.grades }}
+      />
+    )
+
+    expect(within(moduleCard(first)).getByText('Unlocked')).toBeInTheDocument()
+    expect(within(moduleCard(second)).getByText('Locked')).toBeInTheDocument()
+
+    const started = must(await passingApi.startAttempt(first.outage.id))
+    must(await passingApi.submitAttempt(started.id, { note: 'Fixed the outage' }))
+    const updatedMe = must(await passingApi.getMe())
+
+    rerender(
+      <ActsCourseMapPage
+        outline={act1Outline}
+        learner={{ status: 'signed_in', grades: updatedMe.grades }}
+      />
+    )
+
+    expect(within(moduleCard(first)).getByText('Passed')).toBeInTheDocument()
+    expect(within(moduleCard(second)).getByText('Unlocked')).toBeInTheDocument()
+    expect(within(moduleCard(third)).getByText('Locked')).toBeInTheDocument()
+
+    const act1Section = screen.getByRole('region', { name: `Act ${act1.number}: ${act1.title}` })
+    expect(
+      within(act1Section).getByText(`1 of ${act1.modules.length} modules passed`)
+    ).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    const failingApi = createMemoryApiClient({ gradeAttempt: () => 'failed' })
+    const failedStart = must(await failingApi.startAttempt(first.outage.id))
+    must(await failingApi.submitAttempt(failedStart.id, { note: 'Still broken' }))
+    const failedMe = must(await failingApi.getMe())
+
+    rerender(
+      <ActsCourseMapPage
+        outline={act1Outline}
+        learner={{ status: 'signed_in', grades: failedMe.grades }}
+      />
+    )
+
+    expect(within(moduleCard(first)).getByText('Unlocked')).toBeInTheDocument()
+    expect(
+      within(moduleCard(first)).getByText(/Next attempt uses a new variant/)
+    ).toBeInTheDocument()
+    expect(within(moduleCard(second)).getByText('Locked')).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('navigates from the course map into an exercise and runs start, restart, and submit against the in-memory ApiClient', async () => {
+    const user = userEvent.setup()
+    const outline = must(loadOutline())
+    const firstOutage = outline.acts[0]?.modules[0]?.outage
+    if (!firstOutage) throw new Error('Expected first outage in outline')
+
+    let currentTime = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      now: () => {
+        currentTime += 1_000
+        return currentTime
+      },
+    })
+
+    render(
+      <ApiProvider client={api}>
+        <AppStateProvider>
+          <MemoryRouter initialEntries={['/acts']}>
+            <Routes>
+              <Route path="/acts" element={<ActsCourseMapPage />} />
+              <Route
+                path="/exercise/:exerciseId"
+                element={<ExercisePage now={() => currentTime} />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </AppStateProvider>
+      </ApiProvider>
+    )
+
+    await user.click(screen.getByRole('link', { name: firstOutage.title }))
+    expect(screen.getByRole('heading', { level: 1, name: firstOutage.title })).toBeInTheDocument()
+
+    const notes = screen.getByRole('textbox', { name: 'Investigation notes' })
+    await user.type(notes, 'Diagnosed broken readiness probe')
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Submit attempt' })).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Attempt history' })).toBeInTheDocument()
+    })
+    expect(notes).toHaveValue('Diagnosed broken readiness probe')
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Attempt passed' })).toBeInTheDocument()
+    })
+
+    const me = must(await api.getMe())
+    expect(me.grades).toEqual([{ exerciseId: firstOutage.id, outcome: 'passed' }])
   })
 })

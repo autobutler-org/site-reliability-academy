@@ -1,22 +1,37 @@
-import { describe, expectTypeOf, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import type {
-  Alert as DomainAlert,
-  AttemptState as DomainAttemptState,
-  Message as DomainMessage,
-  RestartPolicy as DomainRestartPolicy,
+import { exerciseId } from './__fixtures__/sampleCourse'
+import { integers, strings, uint32s } from './__fixtures__/samples'
+import {
+  notStarted,
+  replay,
+  transition,
+  type Alert as DomainAlert,
+  type AttemptEvent,
+  type AttemptState as DomainAttemptState,
+  type Message as DomainMessage,
+  type RestartPolicy as DomainRestartPolicy,
 } from './attempt'
-import type {
-  Alert as ContractAlert,
-  AttemptId as ContractAttemptId,
-  AttemptState as ContractAttemptState,
-  ExerciseId as ContractExerciseId,
-  Grade as ContractGrade,
-  LearnerId as ContractLearnerId,
-  Message as ContractMessage,
-  Pressure as ContractPressure,
-  RestartPolicy as ContractRestartPolicy,
-  Seed as ContractSeed,
+import {
+  ApiErrorSchema,
+  AttemptSchema,
+  AttemptStateSchema,
+  MeResponseSchema,
+  StartAttemptRequestSchema,
+  SubmitAttemptRequestSchema,
+  WireErrorSchema,
+  type Alert as ContractAlert,
+  type ApiError,
+  type AttemptId as ContractAttemptId,
+  type AttemptState as ContractAttemptState,
+  type ExerciseId as ContractExerciseId,
+  type Grade as ContractGrade,
+  type LearnerId as ContractLearnerId,
+  type Message as ContractMessage,
+  type Pressure as ContractPressure,
+  type RestartPolicy as ContractRestartPolicy,
+  type Seed as ContractSeed,
+  type WireError,
 } from './contract'
 import type { Grade as DomainGrade, Pressure as DomainPressure } from './course'
 import type {
@@ -25,6 +40,7 @@ import type {
   LearnerId as DomainLearnerId,
   Seed as DomainSeed,
 } from './ids'
+import { getOrElse } from './result'
 
 describe('wire contract compatibility with domain types', () => {
   it('matches the domain ids, course grades, and attempt state types', () => {
@@ -40,5 +56,182 @@ describe('wire contract compatibility with domain types', () => {
     expectTypeOf<ContractMessage>().toEqualTypeOf<DomainMessage>()
     expectTypeOf<ContractAttemptState>().toExtend<DomainAttemptState>()
     expectTypeOf<DomainAttemptState>().toExtend<ContractAttemptState>()
+  })
+})
+
+describe('wire contract laws, over many inputs', () => {
+  const jsonRoundTrip = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
+
+  const policies: readonly DomainRestartPolicy[] = [
+    { pressure: 'practice' },
+    { pressure: 'module_final' },
+    { pressure: 'act_final', restartLimit: 2 },
+  ]
+
+  const pick = <T>(first: T, rest: readonly T[], n: number): T =>
+    [first, ...rest][Math.abs(n) % (rest.length + 1)] ?? first
+
+  const eventFrom = (n: number, at: number): AttemptEvent => {
+    const variant = pick('variant-a', ['variant-b', 'variant-c'], n >> 3)
+    return pick<AttemptEvent>(
+      { type: 'started', at },
+      [
+        { type: 'restarted', at, variant },
+        { type: 'alert_fired', at, name: `alert-${Math.abs(n)}` },
+        { type: 'message_posted', at, body: `note ${n}` },
+        { type: 'submitted', at },
+        { type: 'graded', at, outcome: n % 2 === 0 ? 'passed' : 'failed' },
+      ],
+      n
+    )
+  }
+
+  const generatedStates: readonly DomainAttemptState[] = Array.from({ length: 200 }, (_, seed) => {
+    const policy = policies[seed % policies.length] ?? { pressure: 'practice' }
+    const initial: DomainAttemptState = {
+      ...notStarted(exerciseId(`ex-${seed}`), policy, 'variant-a'),
+      restarts: seed % 4,
+    }
+    if (seed % 10 === 0) return initial
+    const offered = integers(seed)
+      .slice(0, 1 + (seed % 25))
+      .map((n, index) => eventFrom(n, index + 1))
+    return [{ type: 'started', at: 0 } as const, ...offered].reduce<DomainAttemptState>(
+      (current, event) => getOrElse(() => current)(transition(current, event)),
+      initial
+    )
+  })
+
+  it('round-trips every generated attempt state across all statuses and policies through JSON', () => {
+    const statuses = new Set(generatedStates.map((state) => state.status))
+    expect(statuses).toEqual(
+      new Set(['not_started', 'running', 'submitted', 'graded', 'abandoned'])
+    )
+
+    generatedStates.forEach((state, index) => {
+      const parsedState = AttemptStateSchema.safeParse(jsonRoundTrip(state))
+      expect(parsedState.success).toBe(true)
+      if (parsedState.success) {
+        expect(parsedState.data).toEqual(state)
+      }
+
+      const attempt = { id: `attempt-${index + 1}`, state }
+      const parsedAttempt = AttemptSchema.safeParse(jsonRoundTrip(attempt))
+      expect(parsedAttempt.success).toBe(true)
+      if (parsedAttempt.success) {
+        expect(parsedAttempt.data).toEqual(attempt)
+      }
+
+      const replayed = replay(state, [])
+      expect(replayed.kind).toBe('ok')
+    })
+  })
+
+  it('round-trips generated /me responses and request payloads through JSON', () => {
+    const ids = strings(41)
+    const names = strings(42)
+    const seeds = uint32s(43)
+    const notes = strings(44)
+
+    ids.forEach((id, index) => {
+      const gradeCount = index % 5
+      const grades = Array.from({ length: gradeCount }, (_, offset) => ({
+        exerciseId: `ex-${index}-${offset}`,
+        outcome: (index + offset) % 2 === 0 ? ('passed' as const) : ('failed' as const),
+      }))
+      const payload = {
+        learner: {
+          id,
+          displayName: names[index] ?? 'Ada',
+          seed: seeds[index] ?? 0,
+        },
+        grades,
+      }
+      const parsedMe = MeResponseSchema.safeParse(jsonRoundTrip(payload))
+      expect(parsedMe.success).toBe(true)
+      if (parsedMe.success) expect(parsedMe.data).toEqual(payload)
+
+      const startRequest = { mode: index % 2 === 0 ? ('start' as const) : ('restart' as const) }
+      expect(StartAttemptRequestSchema.safeParse(jsonRoundTrip(startRequest))).toMatchObject({
+        success: true,
+        data: startRequest,
+      })
+
+      const submitRequest = { note: index % 3 === 0 ? '' : (notes[index] ?? '') }
+      expect(SubmitAttemptRequestSchema.safeParse(jsonRoundTrip(submitRequest))).toMatchObject({
+        success: true,
+        data: submitRequest,
+      })
+    })
+  })
+
+  it('accepts every generated wire error in both WireErrorSchema and ApiErrorSchema, and isolates client errors', () => {
+    const messages = strings(45)
+    const numbers = uint32s(46)
+
+    messages.forEach((message, index) => {
+      const limit = (numbers[index] ?? 0) % 10
+      const wireError: WireError = pick<WireError>(
+        { code: 'unauthorized', message },
+        [
+          { code: 'forbidden', message },
+          { code: 'not_found', message },
+          { code: 'bad_request', message },
+          { code: 'conflict', message },
+          { code: 'restart_limit_reached', message, restartLimit: limit },
+          { code: 'server_error', message },
+        ],
+        index
+      )
+
+      const parsedWire = WireErrorSchema.safeParse(jsonRoundTrip(wireError))
+      expect(parsedWire.success).toBe(true)
+      if (parsedWire.success) expect(parsedWire.data).toEqual(wireError)
+
+      const parsedApi = ApiErrorSchema.safeParse(jsonRoundTrip(wireError))
+      expect(parsedApi.success).toBe(true)
+      if (parsedApi.success) expect(parsedApi.data).toEqual(wireError)
+
+      const clientError: ApiError =
+        index % 2 === 0
+          ? { code: 'network', message }
+          : { code: 'invalid_response', status: 400 + (index % 200), message }
+
+      expect(WireErrorSchema.safeParse(jsonRoundTrip(clientError)).success).toBe(false)
+      const parsedClient = ApiErrorSchema.safeParse(jsonRoundTrip(clientError))
+      expect(parsedClient.success).toBe(true)
+      if (parsedClient.success) expect(parsedClient.data).toEqual(clientError)
+    })
+  })
+
+  it('rejects malformed generated payloads without throwing', () => {
+    integers(47).forEach((n, index) => {
+      const negative = -Math.abs(n) - 1
+      expect(
+        AttemptStateSchema.safeParse({
+          ...generatedStates[index],
+          restarts: negative,
+        }).success
+      ).toBe(false)
+      expect(
+        AttemptStateSchema.safeParse({
+          ...generatedStates[index],
+          status: `bogus-${index}`,
+        }).success
+      ).toBe(false)
+      expect(
+        MeResponseSchema.safeParse({
+          learner: { id: `l-${index}`, displayName: 'Ada', seed: negative },
+          grades: [],
+        }).success
+      ).toBe(false)
+      expect(
+        WireErrorSchema.safeParse({
+          code: 'restart_limit_reached',
+          message: 'limit',
+          restartLimit: negative,
+        }).success
+      ).toBe(false)
+    })
   })
 })

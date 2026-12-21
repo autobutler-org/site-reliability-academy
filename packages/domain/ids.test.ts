@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import { integers } from './__fixtures__/samples'
+import { integers, strings, uint32s } from './__fixtures__/samples'
 import {
   parseActId,
   parseAttemptId,
@@ -40,6 +40,19 @@ describe('branded identifiers', () => {
     expect(isErr(parse(undefined))).toBe(true)
   })
 
+  it.each(stringIds)(
+    '%s accepts every generated non-empty string and rejects generated non-strings',
+    (_name, parse) => {
+      strings(11).forEach((raw) => {
+        expect(parse(raw)).toEqual(ok(raw))
+      })
+      integers(12).forEach((n) => {
+        expect(isErr(parse(n))).toBe(true)
+        expect(isErr(parse({ id: n }))).toBe(true)
+      })
+    }
+  )
+
   it('Seed parses an unsigned 32-bit integer and nothing else', () => {
     expect(parseSeed(0)).toEqual(ok(0))
     expect(parseSeed(0xffffffff)).toEqual(ok(0xffffffff))
@@ -50,10 +63,15 @@ describe('branded identifiers', () => {
     expect(isErr(parseSeed('1'))).toBe(true)
   })
 
-  it('Seed accepts every unsigned 32-bit integer and rejects every negative one, over many inputs', () => {
+  it('Seed accepts every generated uint32 and rejects negatives, overflows, fractions, and strings', () => {
+    uint32s(6).forEach((n) => {
+      expect(parseSeed(n)).toEqual(ok(n))
+      expect(isOk(parseSeed(0x100000000 + n))).toBe(false)
+    })
     integers(6).forEach((n) => {
-      expect(parseSeed(n >>> 0)).toEqual(ok(n >>> 0))
       expect(isOk(parseSeed(-Math.abs(n) - 1))).toBe(false)
+      expect(isOk(parseSeed(Math.abs(n) + 0.5))).toBe(false)
+      expect(isOk(parseSeed(String(n >>> 0)))).toBe(false)
     })
   })
 

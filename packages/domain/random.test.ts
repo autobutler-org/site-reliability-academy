@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { exerciseId, seed } from './__fixtures__/sampleCourse'
+import { strings, uint32s } from './__fixtures__/samples'
 import { parseSeed, type Seed } from './ids'
 import { hash01, next, seedFromKey, variantFor, type NonEmpty, type VariantPool } from './random'
 import { isOk } from './result'
@@ -108,5 +109,56 @@ describe('variantFor', () => {
   it('returns the only variant of a pool of one', () => {
     const only: VariantPool<string> = { exerciseId: exerciseId('outage-1'), variants: ['dns'] }
     expect(seeds.every((s) => variantFor(s, only) === 'dns')).toBe(true)
+  })
+})
+
+describe('random laws, over many inputs', () => {
+  const generatedSeeds: readonly Seed[] = uint32s(31).map(seed)
+  const generatedKeys: readonly string[] = ['', ...strings(32)]
+  const bases: readonly number[] = uint32s(33)
+
+  it('next is deterministic, stays in [0, 1), returns a valid uint32 seed, and always advances', () => {
+    generatedSeeds.forEach((current) => {
+      const first = next(current)
+      expect(next(current)).toEqual(first)
+      const [value, following] = first
+      expect(Number.isFinite(value)).toBe(true)
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThan(1)
+      expect(isOk(parseSeed(following))).toBe(true)
+      expect(following).not.toBe(current)
+    })
+  })
+
+  it('seedFromKey and hash01 are deterministic and stay in range for every generated key and basis', () => {
+    generatedKeys.forEach((key, index) => {
+      const basis = bases[index % bases.length] ?? 0
+      const derived = seedFromKey(key, basis)
+      expect(seedFromKey(key, basis)).toBe(derived)
+      expect(isOk(parseSeed(derived))).toBe(true)
+
+      const unit = hash01(key)
+      expect(hash01(key)).toBe(unit)
+      expect(unit).toBe(next(seedFromKey(key))[0])
+      expect(Number.isFinite(unit)).toBe(true)
+      expect(unit).toBeGreaterThanOrEqual(0)
+      expect(unit).toBeLessThan(1)
+    })
+  })
+
+  it('variantFor always selects a member of pools of any non-empty size deterministically', () => {
+    generatedSeeds.forEach((current, index) => {
+      const size = 1 + (index % 8)
+      const first = `variant-${index}-0`
+      const rest = Array.from({ length: size - 1 }, (_, offset) => `variant-${index}-${offset + 1}`)
+      const variants: NonEmpty<string> = [first, ...rest]
+      const target: VariantPool<string> = {
+        exerciseId: exerciseId(`exercise-${index}`),
+        variants,
+      }
+      const chosen = variantFor(current, target)
+      expect(variantFor(current, target)).toBe(chosen)
+      expect(variants).toContain(chosen)
+    })
   })
 })
