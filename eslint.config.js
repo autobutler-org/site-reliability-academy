@@ -13,6 +13,9 @@ const enginePurityMessage =
 const corePurityMessage =
   'packages/domain and packages/content are the pure core: they may not import React, Zustand or anything from src/.'
 
+const contractPurityMessage =
+  'packages/domain/contract is copied byte-for-byte into graupel-api: files here may import only from this directory and from zod (ADR 0001, decision 3).'
+
 const dataNotObjects = [
   {
     selector: 'ClassDeclaration, ClassExpression',
@@ -104,6 +107,7 @@ export default tseslint.config(
       'src/academy/**/*.{ts,tsx}',
       'src/play/**/*.{ts,tsx}',
       'src/ui/**/*.{ts,tsx}',
+      'src/api/**/*.{ts,tsx}',
     ],
     extends: [reactHooks.configs.flat['recommended-latest'], reactRefresh.configs.vite],
   },
@@ -145,6 +149,27 @@ export default tseslint.config(
           ],
           patterns: [
             { group: ['**/src/**', '**/features/**', '**/store/**'], message: corePurityMessage },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    files: ['packages/domain/contract/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: corePurityMessage },
+            { name: 'react-dom', message: corePurityMessage },
+            { name: 'react-dom/client', message: corePurityMessage },
+            { name: 'zustand', message: corePurityMessage },
+          ],
+          patterns: [
+            { group: ['**/src/**', '**/features/**', '**/store/**'], message: corePurityMessage },
+            { group: ['..', '../*', '../**', '@sra/*'], message: contractPurityMessage },
           ],
         },
       ],

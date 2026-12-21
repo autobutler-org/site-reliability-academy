@@ -1,0 +1,123 @@
+import { z } from 'zod'
+
+import { AttemptIdSchema, ExerciseIdSchema } from './ids'
+
+export const OutcomeSchema = z.enum(['passed', 'failed'])
+export type Outcome = z.infer<typeof OutcomeSchema>
+
+export const PressureSchema = z.enum(['practice', 'module_final', 'act_final'])
+export type Pressure = z.infer<typeof PressureSchema>
+
+export const RestartPolicySchema = z.discriminatedUnion('pressure', [
+  z.object({ pressure: z.literal('practice') }).readonly(),
+  z.object({ pressure: z.literal('module_final') }).readonly(),
+  z
+    .object({
+      pressure: z.literal('act_final'),
+      restartLimit: z.int().nonnegative(),
+    })
+    .readonly(),
+])
+export type RestartPolicy = z.infer<typeof RestartPolicySchema>
+
+export const AlertSchema = z
+  .object({
+    at: z.number(),
+    name: z.string().min(1),
+  })
+  .readonly()
+export type Alert = z.infer<typeof AlertSchema>
+
+export const MessageSchema = z
+  .object({
+    at: z.number(),
+    body: z.string(),
+  })
+  .readonly()
+export type Message = z.infer<typeof MessageSchema>
+
+const assignedFields = {
+  exerciseId: ExerciseIdSchema,
+  policy: RestartPolicySchema,
+  variant: z.string().min(1),
+  restarts: z.int().nonnegative(),
+}
+
+const begunFields = {
+  ...assignedFields,
+  startedAt: z.number(),
+  alerts: z.array(AlertSchema).readonly(),
+  messages: z.array(MessageSchema).readonly(),
+}
+
+export const NotStartedAttemptStateSchema = z
+  .object({
+    ...assignedFields,
+    status: z.literal('not_started'),
+  })
+  .readonly()
+
+export const RunningAttemptStateSchema = z
+  .object({
+    ...begunFields,
+    status: z.literal('running'),
+  })
+  .readonly()
+
+export const SubmittedAttemptStateSchema = z
+  .object({
+    ...begunFields,
+    status: z.literal('submitted'),
+    submittedAt: z.number(),
+  })
+  .readonly()
+
+export const GradedAttemptStateSchema = z
+  .object({
+    ...begunFields,
+    status: z.literal('graded'),
+    submittedAt: z.number(),
+    gradedAt: z.number(),
+    outcome: OutcomeSchema,
+  })
+  .readonly()
+
+export const AbandonedAttemptStateSchema = z
+  .object({
+    ...begunFields,
+    status: z.literal('abandoned'),
+    abandonedAt: z.number(),
+    replacementVariant: z.string().min(1),
+  })
+  .readonly()
+
+export const AttemptStateSchema = z.discriminatedUnion('status', [
+  NotStartedAttemptStateSchema,
+  RunningAttemptStateSchema,
+  SubmittedAttemptStateSchema,
+  GradedAttemptStateSchema,
+  AbandonedAttemptStateSchema,
+])
+export type AttemptState = z.infer<typeof AttemptStateSchema>
+
+export const AttemptSchema = z
+  .object({
+    id: AttemptIdSchema,
+    state: AttemptStateSchema,
+  })
+  .readonly()
+export type Attempt = z.infer<typeof AttemptSchema>
+
+export const StartAttemptRequestSchema = z
+  .object({
+    mode: z.enum(['start', 'restart']),
+  })
+  .readonly()
+export type StartAttemptRequest = z.infer<typeof StartAttemptRequestSchema>
+
+export const SubmitAttemptRequestSchema = z
+  .object({
+    note: z.string(),
+  })
+  .readonly()
+export type SubmitAttemptRequest = z.infer<typeof SubmitAttemptRequestSchema>

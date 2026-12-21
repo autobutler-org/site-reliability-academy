@@ -125,6 +125,13 @@ const violations = [
     message: 'src/',
   },
   {
+    rule: 'no import from outside packages/domain/contract',
+    files: ['packages/domain/contract/ids.ts'],
+    code: "import { parseExerciseId } from '../ids'\n\nexport const used = parseExerciseId\n",
+    ruleId: 'no-restricted-imports',
+    message: 'graupel-api',
+  },
+  {
     rule: 'exhaustive switch',
     files: core,
     code: [
