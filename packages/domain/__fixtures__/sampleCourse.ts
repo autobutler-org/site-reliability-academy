@@ -1,6 +1,14 @@
 import type { Act, ActFinal, Course, Lecture, Module, Outage, RunsIn } from '../course'
 import { pipe } from '../fn'
-import { parseActId, parseExerciseId, parseLectureId, parseModuleId, type ExerciseId } from '../ids'
+import {
+  parseActId,
+  parseExerciseId,
+  parseLectureId,
+  parseModuleId,
+  parseSeed,
+  type ExerciseId,
+  type Seed,
+} from '../ids'
 import type { ParseIssue } from '../parse'
 import { getOrElse, type Result } from '../result'
 
@@ -14,6 +22,8 @@ const valid = <T>(parsed: Result<T, readonly ParseIssue[]>): T =>
   )
 
 export const exerciseId = (raw: string): ExerciseId => valid(parseExerciseId(raw))
+
+export const seed = (raw: number): Seed => valid(parseSeed(raw))
 
 const lecture = (slug: string): Lecture => ({
   id: valid(parseLectureId(`lecture-${slug}`)),
