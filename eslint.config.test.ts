@@ -13,10 +13,11 @@ const content = 'packages/content/__fixtures__/lint-target.ts'
 const engine = 'packages/engine/bad.ts'
 const course = 'src/course/bad.ts'
 const progress = 'src/progress/progress.ts'
+const stateCore = 'src/state/reducer.ts'
 const page = 'src/academy/bad.ts'
 
-const pure = [domain, content, engine, course, progress]
-const core = [domain, content]
+const pure = [domain, content, engine, course, progress, stateCore]
+const core = [domain, content, stateCore]
 
 const violations = [
   {
@@ -119,10 +120,17 @@ const violations = [
   })),
   {
     rule: 'no import from src/',
-    files: [...core, engine],
+    files: [domain, content, engine],
     code: "import { tracks } from '../../../src/course/course'\n\nexport const used = tracks\n",
     ruleId: 'no-restricted-imports',
     message: 'src/',
+  },
+  {
+    rule: 'no zustand in src/state',
+    files: ['src/state/AppStateProvider.tsx'],
+    code: "import { create } from 'zustand'\n\nexport const used = create\n",
+    ruleId: 'no-restricted-imports',
+    message: 'zustand',
   },
   {
     rule: 'no import from outside packages/domain/contract',
@@ -133,7 +141,7 @@ const violations = [
   },
   {
     rule: 'exhaustive switch',
-    files: core,
+    files: [domain, content],
     code: [
       "type Attempt = { readonly status: 'idle' } | { readonly status: 'graded' }",
       '',

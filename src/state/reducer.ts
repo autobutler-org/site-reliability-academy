@@ -1,0 +1,411 @@
+import { transition } from '@sra/domain/attempt'
+import type { Attempt, ExerciseId, Grade } from '@sra/domain/contract'
+import { assertNever } from '@sra/domain/exhaustive'
+
+import { toPersistedState } from './persistence'
+import type {
+  AppEffect,
+  AppEvent,
+  AppState,
+  ExerciseState,
+  PauseState,
+  UpdateResult,
+} from './types'
+
+const runningPause = (totalPausedMs = 0): PauseState => ({
+  status: 'running',
+  totalPausedMs,
+})
+
+export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
+  exerciseId,
+  phase: { status: 'idle' },
+  history: [],
+  draftNote: '',
+  clockPreference: 'timed',
+  lastError: null,
+})
+
+export const initialAppState = (): AppState => ({
+  session: { status: 'idle' },
+  grades: [],
+  exercises: [],
+  storage: { status: 'ok' },
+})
+
+const noEffects = (state: AppState): UpdateResult => ({ state, effects: [] })
+
+const withSave = (state: AppState, extra: readonly AppEffect[] = []): UpdateResult => {
+  const next: AppState =
+    state.storage.status === 'save_failed' ? { ...state, storage: { status: 'ok' } } : state
+  return {
+    state: next,
+    effects: [...extra, { type: 'storage_save', snapshot: toPersistedState(next) }],
+  }
+}
+
+const findOrCreateExercise = (state: AppState, exerciseId: ExerciseId): ExerciseState =>
+  state.exercises.find((entry) => entry.exerciseId === exerciseId) ?? emptyExerciseState(exerciseId)
+
+const replaceExercise = (
+  exercises: readonly ExerciseState[],
+  next: ExerciseState
+): readonly ExerciseState[] => {
+  const exists = exercises.some((entry) => entry.exerciseId === next.exerciseId)
+  return exists
+    ? exercises.map((entry) => (entry.exerciseId === next.exerciseId ? next : entry))
+    : [...exercises, next]
+}
+
+const withExercise = (state: AppState, next: ExerciseState): AppState => ({
+  ...state,
+  exercises: replaceExercise(state.exercises, next),
+})
+
+const appendHistory = (
+  history: readonly Attempt[],
+  previous: Attempt | null,
+  currentId: Attempt['id']
+): readonly Attempt[] => {
+  if (previous === null || previous.id === currentId) return history
+  if (history.some((item) => item.id === previous.id)) return history
+  return [...history, previous]
+}
+
+const appendGradeFromAttempt = (grades: readonly Grade[], attempt: Attempt): readonly Grade[] =>
+  attempt.state.status === 'graded'
+    ? [...grades, { exerciseId: attempt.state.exerciseId, outcome: attempt.state.outcome }]
+    : grades
+
+const previousAttemptForStart = (exercise: ExerciseState): Attempt | null => {
+  switch (exercise.phase.status) {
+    case 'idle':
+      return null
+    case 'starting':
+    case 'loading':
+      return exercise.phase.previous
+    case 'active':
+    case 'restarting':
+    case 'submitting':
+      return exercise.phase.attempt
+    default:
+      return assertNever(exercise.phase)
+  }
+}
+
+const restoreAfterFailedRequest = (exercise: ExerciseState): ExerciseState['phase'] => {
+  switch (exercise.phase.status) {
+    case 'idle':
+      return { status: 'idle' }
+    case 'starting':
+    case 'loading':
+      return exercise.phase.previous === null
+        ? { status: 'idle' }
+        : { status: 'active', attempt: exercise.phase.previous, pause: runningPause() }
+    case 'active':
+    case 'restarting':
+    case 'submitting':
+      return { status: 'active', attempt: exercise.phase.attempt, pause: exercise.phase.pause }
+    default:
+      return assertNever(exercise.phase)
+  }
+}
+
+export const update = (state: AppState, event: AppEvent): UpdateResult => {
+  switch (event.type) {
+    case 'session_requested': {
+      switch (state.session.status) {
+        case 'loading':
+        case 'refreshing':
+          return noEffects(state)
+        case 'idle':
+        case 'error':
+          return {
+            state: { ...state, session: { status: 'loading' } },
+            effects: [{ type: 'api_get_me' }],
+          }
+        case 'ready':
+          return {
+            state: { ...state, session: { status: 'refreshing', learner: state.session.learner } },
+            effects: [{ type: 'api_get_me' }],
+          }
+        default:
+          return assertNever(state.session)
+      }
+    }
+
+    case 'session_loaded':
+      return withSave({
+        ...state,
+        session: { status: 'ready', learner: event.response.learner },
+        grades: event.response.grades,
+      })
+
+    case 'session_failed':
+      return noEffects({
+        ...state,
+        session: { status: 'error', error: event.error },
+      })
+
+    case 'session_error_dismissed':
+      return state.session.status === 'error'
+        ? noEffects({ ...state, session: { status: 'idle' } })
+        : noEffects(state)
+
+    case 'attempt_start_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const canStart =
+        exercise.phase.status === 'idle' ||
+        (exercise.phase.status === 'active' &&
+          (exercise.phase.attempt.state.status === 'graded' ||
+            exercise.phase.attempt.state.status === 'abandoned'))
+      if (!canStart) return noEffects(state)
+
+      const previous = exercise.phase.status === 'active' ? exercise.phase.attempt : null
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: { status: 'starting', previous },
+        lastError: null,
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_start_attempt',
+            exerciseId: event.exerciseId,
+            request: { mode: 'start' },
+          },
+        ],
+      }
+    }
+
+    case 'attempt_restart_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.attempt.state.status !== 'running') {
+        return noEffects(state)
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: {
+          status: 'restarting',
+          attempt: exercise.phase.attempt,
+          pause: exercise.phase.pause,
+        },
+        lastError: null,
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_start_attempt',
+            exerciseId: event.exerciseId,
+            request: { mode: 'restart' },
+          },
+        ],
+      }
+    }
+
+    case 'attempt_started': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const previous = previousAttemptForStart(exercise)
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
+        history: appendHistory(exercise.history, previous, event.attempt.id),
+        lastError: null,
+      }
+      return withSave(withExercise(state, nextExercise))
+    }
+
+    case 'attempt_load_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'idle' && exercise.phase.status !== 'active') {
+        return noEffects(state)
+      }
+      const previous = exercise.phase.status === 'active' ? exercise.phase.attempt : null
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: { status: 'loading', attemptId: event.attemptId, previous },
+        lastError: null,
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_get_attempt',
+            exerciseId: event.exerciseId,
+            attemptId: event.attemptId,
+          },
+        ],
+      }
+    }
+
+    case 'attempt_loaded': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
+        lastError: null,
+      }
+      return withSave(withExercise(state, nextExercise))
+    }
+
+    case 'attempt_submit_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.attempt.state.status !== 'running') {
+        return noEffects(state)
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: {
+          status: 'submitting',
+          attempt: exercise.phase.attempt,
+          pause: exercise.phase.pause,
+        },
+        lastError: null,
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_submit_attempt',
+            exerciseId: event.exerciseId,
+            attemptId: exercise.phase.attempt.id,
+            request: { note: exercise.draftNote },
+          },
+        ],
+      }
+    }
+
+    case 'attempt_submitted': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
+        lastError: null,
+      }
+      const nextState: AppState = {
+        ...withExercise(state, nextExercise),
+        grades: appendGradeFromAttempt(state.grades, event.attempt),
+      }
+      return withSave(nextState)
+    }
+
+    case 'attempt_request_failed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: restoreAfterFailedRequest(exercise),
+        lastError: { source: 'api', error: event.error },
+      }
+      return noEffects(withExercise(state, nextExercise))
+    }
+
+    case 'attempt_domain_event': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active') return noEffects(state)
+
+      const transitioned = transition(exercise.phase.attempt.state, event.event)
+      if (transitioned.kind === 'err') {
+        const failedExercise: ExerciseState = {
+          ...exercise,
+          lastError: { source: 'transition', error: transitioned.error },
+        }
+        return noEffects(withExercise(state, failedExercise))
+      }
+
+      const nextAttempt: Attempt = {
+        id: exercise.phase.attempt.id,
+        state: transitioned.value,
+      }
+      const nextPause: PauseState =
+        nextAttempt.state.status === 'running' ? exercise.phase.pause : runningPause()
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: { status: 'active', attempt: nextAttempt, pause: nextPause },
+        lastError: null,
+      }
+      const nextState: AppState = {
+        ...withExercise(state, nextExercise),
+        grades: appendGradeFromAttempt(state.grades, nextAttempt),
+      }
+      return withSave(nextState)
+    }
+
+    case 'attempt_paused': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.state.status !== 'running' ||
+        exercise.phase.attempt.state.policy.pressure !== 'practice' ||
+        exercise.phase.pause.status === 'paused'
+      ) {
+        return noEffects(state)
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: {
+          ...exercise.phase,
+          pause: {
+            status: 'paused',
+            pausedAt: event.at,
+            totalPausedMs: exercise.phase.pause.totalPausedMs,
+          },
+        },
+      }
+      return withSave(withExercise(state, nextExercise))
+    }
+
+    case 'attempt_resumed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.pause.status !== 'paused') {
+        return noEffects(state)
+      }
+      const pausedDuration = Math.max(0, event.at - exercise.phase.pause.pausedAt)
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: {
+          ...exercise.phase,
+          pause: runningPause(exercise.phase.pause.totalPausedMs + pausedDuration),
+        },
+      }
+      return withSave(withExercise(state, nextExercise))
+    }
+
+    case 'draft_note_changed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.draftNote === event.note) return noEffects(state)
+      return withSave(withExercise(state, { ...exercise, draftNote: event.note }))
+    }
+
+    case 'clock_preference_changed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.clockPreference === event.preference) return noEffects(state)
+      return withSave(withExercise(state, { ...exercise, clockPreference: event.preference }))
+    }
+
+    case 'exercise_error_dismissed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.lastError === null) return noEffects(state)
+      return noEffects(withExercise(state, { ...exercise, lastError: null }))
+    }
+
+    case 'storage_save_failed':
+      return noEffects({
+        ...state,
+        storage: { status: 'save_failed', message: event.message },
+      })
+
+    case 'app_reset':
+      return {
+        state: initialAppState(),
+        effects: [{ type: 'storage_clear' }],
+      }
+
+    default:
+      return assertNever(event)
+  }
+}
+
+export const replayAppEvents = (initial: AppState, events: readonly AppEvent[]): AppState =>
+  events.reduce((state, event) => update(state, event).state, initial)
