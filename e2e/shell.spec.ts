@@ -33,6 +33,11 @@ test('the academy landing page, route navigation, and not-found page pass axe', 
     page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
   ).toBeVisible()
 
+  await page.getByRole('link', { name: 'Acts' }).click()
+  await expect(page).toHaveURL(/#\/acts$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Course map' })).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations, '#/acts').toEqual([])
+
   await page.getByRole('link', { name: 'Your progress' }).click()
   await expect(page).toHaveURL(/#\/progress$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Your progress' })).toBeVisible()

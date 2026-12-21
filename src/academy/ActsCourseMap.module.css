@@ -1,0 +1,123 @@
+.page {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.page h1,
+.page h2,
+.page h3 {
+  margin: 0;
+}
+
+.header {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lede {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--text-muted);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.noticeText {
+  margin: 0;
+}
+
+.act {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.actHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.actNumber {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.actMeta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.modules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.cardHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.moduleNumber {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.moduleMeta {
+  margin: var(--space-3) 0 0;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.metaRow dt {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.metaRow dd {
+  margin: 0;
+}
+
+.retryNote {
+  margin: var(--space-2) 0 0;
+  color: var(--danger-text);
+  font-size: var(--text-sm);
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.errorList {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
