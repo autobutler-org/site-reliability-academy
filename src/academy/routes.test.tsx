@@ -2,9 +2,11 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
+import { ApiProvider, createMemoryApiClient } from '../api'
 import { INKWELL_BOXES } from '../course/lessons/phase1'
 import { ProgressProvider } from '../progress/react'
 import { createProgressStore, type StorageLike } from '../progress/store'
+import { AppStateProvider } from '../state'
 import { AcademyRoutes } from './App'
 import { ACADEMY_ROUTES } from './routes'
 
@@ -19,12 +21,17 @@ function memoryStorage(): StorageLike {
 
 function renderRoute(initialEntry: string) {
   const store = createProgressStore(memoryStorage())
+  const api = createMemoryApiClient()
   return render(
-    <ProgressProvider store={store}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <AcademyRoutes />
-      </MemoryRouter>
-    </ProgressProvider>
+    <ApiProvider client={api}>
+      <AppStateProvider>
+        <ProgressProvider store={store}>
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <AcademyRoutes />
+          </MemoryRouter>
+        </ProgressProvider>
+      </AppStateProvider>
+    </ApiProvider>
   )
 }
 
@@ -37,6 +44,7 @@ describe('ACADEMY_ROUTES', () => {
       '/course',
       '/course/:trackId',
       '/acts',
+      '/exercise/:exerciseId',
       '/lesson/:lessonId',
       '/progress',
       '*',
@@ -81,6 +89,11 @@ describe('AcademyRoutes', () => {
     renderRoute('/acts')
     expect(screen.getByRole('heading', { level: 1, name: 'Course map' })).toBeInTheDocument()
     expect(screen.getByRole('note')).toHaveTextContent(/preview/i)
+  })
+
+  it('renders an exercise page at /exercise/:exerciseId', () => {
+    renderRoute('/exercise/outage-1-1')
+    expect(screen.getByRole('heading', { level: 1, name: 'Module 1.1 outage' })).toBeInTheDocument()
   })
 
   it('renders an existing bookmarked lesson at /lesson/:lessonId', () => {

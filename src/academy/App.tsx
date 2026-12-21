@@ -1,12 +1,20 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { assertNever } from '@sra/domain/exhaustive'
 
+import { ApiProvider, createMemoryApiClient, type ApiClient } from '../api'
 import { ProgressProvider } from '../progress/react'
 import type { ProgressStore } from '../progress/store'
+import { AppStateProvider, type StorageLike } from '../state'
 import { Header } from './Header'
 import { ACADEMY_ROUTES, type AcademyRoute } from './routes'
+
+export type AppProps = {
+  readonly store: ProgressStore
+  readonly api?: ApiClient
+  readonly appStorage?: StorageLike
+}
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -42,26 +50,33 @@ export function AcademyRoutes() {
 }
 
 /** The academy shell (index.html): landing, course map, lessons. The game lives on play.html. */
-export function App({ store }: { store: ProgressStore }) {
+export function App({ store, api, appStorage }: AppProps) {
+  const [defaultApi] = useState(() => createMemoryApiClient({ now: () => Date.now() }))
+  const client = api ?? defaultApi
+
   return (
-    <ProgressProvider store={store}>
-      <HashRouter>
-        <ScrollToTop />
-        <a
-          href="#main"
-          className="skip-link"
-          onClick={(event) => {
-            event.preventDefault()
-            document.getElementById('main')?.focus()
-          }}
-        >
-          Skip to content
-        </a>
-        <Header />
-        <main id="main" tabIndex={-1} className="academy-main">
-          <AcademyRoutes />
-        </main>
-      </HashRouter>
-    </ProgressProvider>
+    <ApiProvider client={client}>
+      <AppStateProvider storage={appStorage}>
+        <ProgressProvider store={store}>
+          <HashRouter>
+            <ScrollToTop />
+            <a
+              href="#main"
+              className="skip-link"
+              onClick={(event) => {
+                event.preventDefault()
+                document.getElementById('main')?.focus()
+              }}
+            >
+              Skip to content
+            </a>
+            <Header />
+            <main id="main" tabIndex={-1} className="academy-main">
+              <AcademyRoutes />
+            </main>
+          </HashRouter>
+        </ProgressProvider>
+      </AppStateProvider>
+    </ApiProvider>
   )
 }
