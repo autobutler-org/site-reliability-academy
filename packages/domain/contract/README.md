@@ -1,7 +1,7 @@
 # The wire contract
 
 The schemas for everything that crosses the wire between this site and `graupel-api`: requests,
-responses and the errors the API returns. #88 fills this directory.
+responses and the errors the API returns.
 
 `graupel-api` keeps a byte-for-byte copy of this directory and its CI fails when the copy differs
 from the commit it pins, so:
