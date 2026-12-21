@@ -1,0 +1,152 @@
+{
+  "id": "act-3",
+  "number": 3,
+  "title": "Change",
+  "modules": [
+    {
+      "id": "module-3-1",
+      "number": 1,
+      "title": "Pipelines: from commit to artifact",
+      "runsIn": "cluster",
+      "rounds": ["release"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-1",
+        "title": "Module 3.1 outage",
+        "summary": "The build is broken and the fix cannot ship"
+      }
+    },
+    {
+      "id": "module-3-2",
+      "number": 2,
+      "title": "Testing for reliability",
+      "runsIn": "cluster",
+      "rounds": ["release"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-2",
+        "title": "Module 3.2 outage",
+        "summary": "Tests pass and production fails"
+      }
+    },
+    {
+      "id": "module-3-3",
+      "number": 3,
+      "title": "GitOps: sync, drift and rollback",
+      "runsIn": "cluster",
+      "rounds": ["release"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-3",
+        "title": "Module 3.3 outage",
+        "summary": "A manual hotfix is reverted by the next sync"
+      }
+    },
+    {
+      "id": "module-3-4",
+      "number": 4,
+      "title": "Packaging and configuration across environments",
+      "runsIn": "cluster",
+      "rounds": ["release"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-4",
+        "title": "Module 3.4 outage",
+        "summary": "One value differs between staging and production"
+      }
+    },
+    {
+      "id": "module-3-5",
+      "number": 5,
+      "title": "Progressive delivery: canary, blue-green and automatic rollback",
+      "runsIn": "cluster",
+      "rounds": ["release"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-5",
+        "title": "Module 3.5 outage",
+        "summary": "A canary that the metrics should have stopped"
+      }
+    },
+    {
+      "id": "module-3-6",
+      "number": 6,
+      "title": "Cloud fundamentals: accounts, identity, networks and billing alarms; pipelines that log in without stored keys",
+      "runsIn": "cluster",
+      "rounds": ["cloud", "security"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-6",
+        "title": "Module 3.6 outage",
+        "summary": "A permission that is one word too broad"
+      }
+    },
+    {
+      "id": "module-3-7",
+      "number": 7,
+      "title": "Infrastructure as code, and your first cloud cluster",
+      "runsIn": "cluster",
+      "rounds": ["cloud"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-7",
+        "title": "Module 3.7 outage",
+        "summary": "Drift between the code and what is running"
+      }
+    },
+    {
+      "id": "module-3-8",
+      "number": 8,
+      "title": "Secrets: storing, injecting and rotating them",
+      "runsIn": "cluster",
+      "rounds": ["security"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-8",
+        "title": "Module 3.8 outage",
+        "summary": "A credential expires mid-release"
+      }
+    },
+    {
+      "id": "module-3-9",
+      "number": 9,
+      "title": "Production readiness: reviewing a service before it launches",
+      "runsIn": "cluster",
+      "rounds": ["design", "behavioral"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-9",
+        "title": "Module 3.9 outage",
+        "summary": "A launch that should not have passed review"
+      }
+    },
+    {
+      "id": "module-3-10",
+      "number": 10,
+      "title": "Supply chain: scanning, signing, provenance and admission policy",
+      "runsIn": "cluster",
+      "rounds": ["security"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-3-10",
+        "title": "Module 3.10 outage",
+        "summary": "A vulnerable base image forces an emergency rebuild of everything"
+      }
+    }
+  ],
+  "final": {
+    "pressure": "act_final",
+    "id": "final-3",
+    "title": "Act III final"
+  }
+}

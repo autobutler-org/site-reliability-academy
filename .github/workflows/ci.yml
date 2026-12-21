@@ -44,6 +44,9 @@ jobs:
       - name: Type-check
         if: steps.changes.outputs.code != 'false'
         run: make check/types
+      - name: Check course content
+        if: steps.changes.outputs.code != 'false'
+        run: make check/content
       # The unit tests, failing below the coverage floor in vite.config.ts.
       - name: Unit tests with coverage
         if: steps.changes.outputs.code != 'false'

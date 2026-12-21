@@ -105,7 +105,7 @@ test/changed-checks: ## Prove CI's path filter skips only what a change cannot a
 ##@ Code quality
 
 .PHONY: check
-check: check/format check/lint check/types check/spelling check/audit check/licenses check/workflows test/coverage ## The whole gate except e2e
+check: check/format check/lint check/types check/content check/spelling check/audit check/licenses check/workflows test/coverage ## The whole gate except e2e
 
 # The pre-commit hook runs this and stops. CI runs the pieces of `check` above;
 # this one only looks at what is staged. GIT_INDEX_FILE is unexported at the top
@@ -131,6 +131,10 @@ check/lint: node_modules ## Lint (eslint, including the engine's import boundary
 .PHONY: check/types
 check/types: node_modules ## Type-check every project
 	npm run typecheck
+
+.PHONY: check/content
+check/content: node_modules ## Check the course outline in packages/content/outline parses and validates
+	npx vitest run --project content packages/content/outline.test.ts
 
 .PHONY: check/audit
 check/audit: node_modules ## Check the dependencies the site ships for known vulnerabilities

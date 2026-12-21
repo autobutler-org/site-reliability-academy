@@ -1,0 +1,110 @@
+{
+  "id": "act-6",
+  "number": 6,
+  "title": "AI",
+  "modules": [
+    {
+      "id": "module-6-1",
+      "number": 1,
+      "title": "What to hand an agent, and what not to",
+      "runsIn": "cluster",
+      "rounds": ["ai"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-6-1",
+        "title": "Module 6.1 outage",
+        "summary": "An agent's confident wrong fix makes it worse"
+      }
+    },
+    {
+      "id": "module-6-2",
+      "number": 2,
+      "title": "Giving an agent safe hands: access, tools, guardrails, and text it should not obey",
+      "runsIn": "cluster",
+      "rounds": ["ai", "security"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-6-2",
+        "title": "Module 6.2 outage",
+        "summary": "An agent follows an instruction it found in a log line"
+      }
+    },
+    {
+      "id": "module-6-3",
+      "number": 3,
+      "title": "Build your on-call agent",
+      "runsIn": "cluster",
+      "rounds": ["ai"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-6-3",
+        "title": "Module 6.3 outage",
+        "summary": "Your agent takes a page from Act II"
+      }
+    },
+    {
+      "id": "module-6-4",
+      "number": 4,
+      "title": "Grading an agent: past outages as its test suite",
+      "runsIn": "cluster",
+      "rounds": ["ai"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-6-4",
+        "title": "Module 6.4 outage",
+        "summary": "An agent that passes its tests and fails production"
+      }
+    },
+    {
+      "id": "module-6-5",
+      "number": 5,
+      "title": "Operating code that agents wrote",
+      "runsIn": "cluster",
+      "rounds": ["ai"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-6-5",
+        "title": "Module 6.5 outage",
+        "summary": "A change nobody on the team has read"
+      }
+    },
+    {
+      "id": "module-6-6",
+      "number": 6,
+      "title": "Running AI systems reliably: quality, cost, fallbacks",
+      "runsIn": "cluster",
+      "rounds": ["ai", "design"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-6-6",
+        "title": "Module 6.6 outage",
+        "summary": "The model provider degrades"
+      }
+    },
+    {
+      "id": "module-6-7",
+      "number": 7,
+      "title": "Finale",
+      "runsIn": "cluster",
+      "rounds": ["troubleshooting", "ai"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-6-7",
+        "title": "Module 6.7 outage",
+        "summary": "A hard outage by hand, then your agent faces its sibling"
+      }
+    }
+  ],
+  "final": {
+    "pressure": "act_final",
+    "id": "final-6",
+    "title": "Act VI final"
+  }
+}

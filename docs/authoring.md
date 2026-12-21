@@ -93,6 +93,25 @@ real, and a test checks that Phase 1 plays every chapter exactly once.
 The simulation behind the game is `@sra/engine` (`packages/engine`). It stays free of React and
 the DOM, and lint enforces that.
 
+## Editing the acts-and-modules outline
+
+The newer course (acts of modules, [ADR 0002](./decisions/0002-acts-and-modules-beside-the-tracks.md))
+keeps its outline as data in `packages/content/outline/`, one JSON file per act, in the order
+`packages/content/outline.ts` lists them. It sits beside the tracks in `src/course` and does not
+replace them.
+
+- An act has an `id`, its `number`, a `title`, its `modules` and a `final`.
+- A module has an `id`, its `number` within the act, a `title`, where it runs (`runsIn`), the
+  interview `rounds` it prepares for, its `lectures` (empty until they are written) and the
+  `outage` that ends it. The outage's `summary` is its one-liner.
+- The schemas in `packages/content/schema.ts` are the rule. A key they do not know is an error, so
+  a misspelled key fails.
+- IDs are permanent here too: grades are keyed by exercise ID.
+
+`make check/content` loads every file and fails with one line per problem, as `file: field:
+message`. It reports a missing or mistyped field, an ID used twice, and an act or module whose
+`number` is not its place in the list. It runs in `make check` and in CI.
+
 ## Licensing
 
 | Source | What you may do |

@@ -1,0 +1,54 @@
+{
+  "id": "epilogue",
+  "number": 7,
+  "title": "The loop",
+  "modules": [
+    {
+      "id": "module-e-1",
+      "number": 1,
+      "title": "Leading reliability: priorities, influence without authority, mentoring, how SRE teams engage",
+      "runsIn": "both",
+      "rounds": ["behavioral"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-e-1",
+        "title": "Module E.1 outage",
+        "summary": "The learner argues a reliability case to someone who wants the feature"
+      }
+    },
+    {
+      "id": "module-e-2",
+      "number": 2,
+      "title": "The loop",
+      "runsIn": "both",
+      "rounds": [
+        "reliability",
+        "fundamentals",
+        "security",
+        "kubernetes",
+        "troubleshooting",
+        "incident",
+        "behavioral",
+        "coding",
+        "release",
+        "cloud",
+        "design",
+        "distributed_systems",
+        "ai"
+      ],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-e-2",
+        "title": "Module E.2 outage",
+        "summary": "Four mock rounds: a live outage, a design, a coding problem, and stories told from the learner's own postmortems"
+      }
+    }
+  ],
+  "final": {
+    "pressure": "act_final",
+    "id": "final-epilogue",
+    "title": "Epilogue final"
+  }
+}
