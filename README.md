@@ -9,9 +9,9 @@ A free, self-paced course in Site Reliability Engineering, in two tracks:
 
 [`docs/curriculum.md`](./docs/curriculum.md) is the spec: what each phase and module teaches,
 where it runs and what the learner produces. Work is tracked in
-[issues](https://github.com/brandonapol/site-reliability-academy/issues), one epic per area.
+[issues](https://github.com/autobutler-org/site-reliability-academy/issues), one epic per area.
 
-**Live site:** https://brandonapol.github.io/site-reliability-academy/ (deployed from `main` by
+**Live site:** https://autobutler-org.github.io/site-reliability-academy/ (deployed from `main` by
 `.github/workflows/ci.yml` once every check passes). To add a lesson, see
 [`docs/authoring.md`](./docs/authoring.md).
 

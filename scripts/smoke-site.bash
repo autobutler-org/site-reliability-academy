@@ -1,7 +1,7 @@
 #! /usr/bin/env bash
 # Checks a deployed copy of the site actually serves: both pages, and every script and stylesheet
 # they load. Catches a wrong base path or a missing asset, which every test against the local
-# build would miss. Usage: scripts/smoke-site.bash https://brandonapol.github.io/site-reliability-academy/
+# build would miss. Usage: scripts/smoke-site.bash https://autobutler-org.github.io/site-reliability-academy/
 
 set -euo pipefail
 
