@@ -5,7 +5,7 @@ import {
   INKWELL_MEASURE,
   INKWELL_NINES,
 } from './lessons/phase1'
-import { LINUX_FILES_AND_LOGS } from './lessons/phase2'
+import { FOLLOW_THE_PACKET, LINUX_FILES_AND_LOGS } from './lessons/phase2'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -126,7 +126,7 @@ export const PRACTITIONER: Track = {
           '"Follow the packet": place the failure on the path from a set of symptoms',
           ['browser'],
           'A request-path diagram',
-          [],
+          [FOLLOW_THE_PACKET],
           [
             {
               title: 'LinkedIn School of SRE: Linux Networking',

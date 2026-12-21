@@ -2,8 +2,11 @@ import { lazy, Suspense, useEffect, useId } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { findScenario } from '@sra/engine/decision/scenarios'
+import { INKWELL_PATH } from '@sra/engine/netpath'
+import { findPathSet } from '@sra/engine/netpath/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
 import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
+import { PathExplorer } from '../features/netpath'
 import { NinesGame } from '../features/nines'
 import { target } from '../features/nines/format'
 import { Markdown } from '../features/shared/Markdown'
@@ -18,6 +21,7 @@ import { browserStorage } from '../progress/store'
 import { lessonHref, playHref } from './links'
 import { NotFound } from './NotFound'
 import { ReadingList, TierBadges } from './parts'
+import { RubricKeep } from './RubricKeep'
 import { useProgress, useProgressStore } from '../progress/react'
 
 const TerminalMissions = lazy(() =>
@@ -80,6 +84,7 @@ export function LessonPage() {
         <p>
           <TierBadges tiers={unit.tiers} />
         </p>
+        {lesson.notes && <Markdown source={lesson.notes} className="brief" />}
         <DoPart lesson={lesson} trackId={track.id} />
       </section>
 
@@ -120,7 +125,13 @@ export function LessonPage() {
         <section aria-labelledby="keep">
           <h2 id="keep">Keep</h2>
           <h3>{lesson.keep.title}</h3>
-          {record?.keep ? <Kept keep={record.keep} /> : <p>{lesson.keep.description}</p>}
+          {record?.keep ? (
+            <Kept keep={record.keep} />
+          ) : lesson.keep.rubric ? (
+            <RubricKeep description={lesson.keep.description} rubric={lesson.keep.rubric} />
+          ) : (
+            <p>{lesson.keep.description}</p>
+          )}
         </section>
       )}
 
@@ -172,6 +183,15 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
         <Suspense fallback={<p>Loading the terminal…</p>}>
           <TerminalMissions missions={missions} newSeed={randomSeed} />
         </Suspense>
+      </>
+    )
+  }
+  if (lesson.do.kind === 'simulation' && lesson.do.tool === 'path') {
+    const set = findPathSet(lesson.do.scenario)
+    return (
+      <>
+        <p>{lesson.do.summary}</p>
+        {set && <PathExplorer model={INKWELL_PATH} set={set} newSeed={randomSeed} />}
       </>
     )
   }

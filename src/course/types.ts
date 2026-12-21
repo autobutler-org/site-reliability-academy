@@ -22,9 +22,19 @@ export interface CheckItem {
   /**
    * Where the lesson teaches this, so every item traces to something the learner actually did:
    * `<chapter id>/<step id>` for a game lesson, `<scenario id>/<decision type or "keep">` for a
-   * simulation, `<mission id>/goal` for terminal missions. Tests check that it exists.
+   * decision simulation, `<set id>/<scenario id or "keep">` for a path simulation,
+   * `<mission id>/goal` for terminal missions. Tests check that it exists.
    */
   from?: string
+}
+
+export type SimulationTool = 'decision' | 'path'
+
+/** One yes-or-no check a learner scores their own Keep against. Its `id` is permanent. */
+export interface RubricItem {
+  readonly id: string
+  readonly check: string
+  readonly yesWhen: string
 }
 
 /**
@@ -34,10 +44,12 @@ export type LessonDo =
   /** Feauxbernetes chapters, played on the game page, in order. IDs from `src/content/chapters`. */
   | { kind: 'game'; chapters: string[]; summary: string }
   /**
-   * A decision simulation, played on the lesson page itself. The id is a scenario from
-   * `@sra/engine/decision/scenarios`. See docs/design/nines-game.md.
+   * A simulation, played on the lesson page itself. `tool` says which toolkit player runs it, and
+   * `scenario` is looked up in that tool's registry: a decision scenario from
+   * `@sra/engine/decision/scenarios` (docs/design/nines-game.md), or a path scenario set from
+   * `@sra/engine/netpath/scenarios` (docs/design/week-6-follow-the-packet.md).
    */
-  | { kind: 'simulation'; scenario: string; summary: string }
+  | { kind: 'simulation'; tool: SimulationTool; scenario: string; summary: string }
   | { kind: 'terminal'; missions: string[]; summary: string }
   /** Anything without a dedicated player yet: described in text. */
   | { kind: 'text'; summary: string }
@@ -58,11 +70,18 @@ export interface Lesson {
   summary: string
   /** Watch: the written video brief, shown until a video exists (#2 adds the player). Markdown. */
   brief?: string
+  /** The lesson's own text, shown above the Do step: tool walkthroughs and the like. Markdown. */
+  notes?: string
   do: LessonDo
   /** Check: the "know before moving on" list. May be empty while content is being written. */
   check: CheckItem[]
   /** Keep: the artifact the lesson produces, if it has one. */
-  keep?: { title: string; description: string }
+  keep?: {
+    title: string
+    description: string
+    /** When present, the learner scores their own work against these on the lesson page. */
+    rubric?: readonly RubricItem[]
+  }
   /** Further reading, linked, never reproduced (see docs/authoring.md on licensing). */
   reading?: ReadingItem[]
 }

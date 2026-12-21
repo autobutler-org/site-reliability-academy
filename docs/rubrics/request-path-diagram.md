@@ -5,7 +5,7 @@
 | Artifact  | A diagram of one product's request path, from the user's browser to the database                                                      |
 | Week      | 6, Practitioner                                                                                                                       |
 | Of        | Inkwell's storefront: the path the week 6 scenarios use                                                                               |
-| Lesson    | Not built yet: `follow-the-packet` (#29) ends with it as the Keep                                                                     |
+| Lesson    | `follow-the-packet`, which ends with it as the Keep: the learner scores their diagram against these checks on the lesson page         |
 | Source    | [`docs/design/week-6-follow-the-packet.md`](../design/week-6-follow-the-packet.md), "The path" and "The Keep: a request-path diagram" |
 | Good when | Someone who has never seen Inkwell can follow one request and say where it could fail and how they'd tell                             |
 

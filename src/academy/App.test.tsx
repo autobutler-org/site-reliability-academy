@@ -99,7 +99,7 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(23)
+    expect(screen.getAllByText('Coming soon').length).toBe(22)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
@@ -287,16 +287,59 @@ describe('the week 5 terminal lesson (#24)', () => {
   })
 })
 
+describe('the week 6 path lesson (#29)', () => {
+  it('teaches the three tools in its own text and plays the scenarios on the page', () => {
+    renderAt('#/lesson/follow-the-packet?track=practitioner')
+    expect(screen.getByRole('heading', { level: 1, name: 'Follow the packet' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    for (const tool of ['dig', 'curl -v', 'openssl s_client']) {
+      expect(screen.getByRole('heading', { level: 4, name: new RegExp(`^${tool}:`) })).toBeVisible()
+    }
+    expect(
+      within(screen.getByRole('navigation', { name: 'Scenarios' })).getAllByRole('button')
+    ).toHaveLength(10)
+    expect(screen.getByRole('heading', { level: 3, name: '1. Something went wrong' })).toBeVisible()
+  })
+
+  it('scores the request-path diagram against the rubric, without saving a new shape', async () => {
+    const user = userEvent.setup()
+    const { store, storage } = renderAt('#/lesson/follow-the-packet?track=practitioner')
+    const keep = within(screen.getByRole('heading', { level: 2, name: 'Keep' }).parentElement!)
+    expect(keep.getByRole('heading', { level: 3, name: 'A request-path diagram' })).toBeVisible()
+    const checks = keep.getAllByRole('checkbox')
+    expect(checks).toHaveLength(9)
+    expect(keep.getByRole('status')).toHaveTextContent('0 of 9 are yes.')
+    expect(checks[2]).toHaveAccessibleDescription(/ending at the edge/)
+
+    await user.click(keep.getByRole('checkbox', { name: 'Does it show where TLS ends?' }))
+    expect(keep.getByRole('status')).toHaveTextContent('1 of 9 are yes.Still to add:')
+    expect(keep.getByRole('status')).toHaveTextContent('Does it show the health check?')
+    await user.click(keep.getByRole('checkbox', { name: 'Does it show where TLS ends?' }))
+    expect(keep.getByRole('status')).toHaveTextContent('0 of 9 are yes.')
+
+    for (const check of checks) await user.click(check)
+    await user.type(keep.getByLabelText(/Where your diagram is/), 'my notebook, page 12')
+    expect(keep.getByRole('status')).toHaveTextContent(
+      'All 9 are yes: your diagram is finished (my notebook, page 12).'
+    )
+    expect(store.get().lessons['follow-the-packet']?.keep).toBeUndefined()
+    expect(Object.keys(JSON.parse(storage.getItem(PROGRESS_KEY) ?? '{}').lessons ?? {})).toEqual([
+      'follow-the-packet',
+    ])
+    expect(storage.getItem('sra:path-runs:v1')).toBeNull()
+  })
+})
+
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 6 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 7 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 6 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 5 lessons'
     )

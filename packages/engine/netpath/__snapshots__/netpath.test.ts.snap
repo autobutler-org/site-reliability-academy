@@ -1,0 +1,914 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > big-exports-fail curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.017s  connect 0.033s  handshake 0.062s  first byte 0.109s  total 0.111s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > big-exports-fail dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 27572
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	1653	IN	A	203.0.113.10
+inkwell.example.	1653	IN	A	203.0.113.11
+
+;; Query time: 37 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > big-exports-fail openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > checkout-spins curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.017s  connect 0.029s  handshake 0.066s  first byte 0.111s  total 0.113s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > checkout-spins dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 22618
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	2898	IN	A	203.0.113.10
+inkwell.example.	2898	IN	A	203.0.113.11
+
+;; Query time: 23 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > checkout-spins openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > everything-writes-slowly curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.021s  connect 0.033s  handshake 0.065s  first byte 3.860s  total 3.862s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > everything-writes-slowly dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 35678
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	3315	IN	A	203.0.113.10
+inkwell.example.	3315	IN	A	203.0.113.11
+
+;; Query time: 39 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > everything-writes-slowly openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > no-healthy-upstream curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 503
+< server: inkwell-lb
+<
+no healthy upstream
+time: lookup 0.017s  connect 0.032s  handshake 0.059s  first byte 0.066s  total 0.068s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > no-healthy-upstream curl:web-1/healthz:inside 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' http://10.0.1.11:8080/healthz
+*   Trying 10.0.1.11:8080...
+* Connected to 10.0.1.11 (10.0.1.11) port 8080
+> GET /healthz HTTP/1.1
+> Host: 10.0.1.11:8080
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/1.1 200
+< server: inkwell-web
+<
+ok
+time: lookup 0.000s  connect 0.016s  handshake 0.000s  first byte 0.046s  total 0.048s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > no-healthy-upstream dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 25759
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	2478	IN	A	203.0.113.10
+inkwell.example.	2478	IN	A	203.0.113.11
+
+;; Query time: 11 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > no-healthy-upstream openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > not-private curl:inkwell.example/editor:office 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+* SSL certificate problem: certificate has expired
+* closing connection #0
+curl: (60) SSL certificate problem: certificate has expired
+More details here: https://curl.se/docs/sslcerts.html
+time: lookup 0.025s  connect 0.038s  handshake 0.000s  first byte 0.000s  total 0.047s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > not-private curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+* SSL certificate problem: certificate has expired
+* closing connection #0
+curl: (60) SSL certificate problem: certificate has expired
+More details here: https://curl.se/docs/sslcerts.html
+time: lookup 0.018s  connect 0.035s  handshake 0.000s  first byte 0.000s  total 0.044s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > not-private dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 30351
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	3449	IN	A	203.0.113.10
+inkwell.example.	3449	IN	A	203.0.113.11
+
+;; Query time: 35 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > not-private openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify error:num=10:certificate has expired
+notAfter=Nov 23 00:00:00 2026 GMT
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Nov 23 00:00:00 2026 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 10 (certificate has expired)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > not-private openssl:inkwell.example:probe-eu 2`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify error:num=10:certificate has expired
+notAfter=Nov 23 00:00:00 2026 GMT
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Nov 23 00:00:00 2026 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 10 (certificate has expired)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > not-private openssl:status.inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect status.inkwell.example:443 -servername status.inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=status.inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=status.inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=status.inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > old-price curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.020s  connect 0.034s  handshake 0.062s  first byte 0.109s  total 0.111s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > old-price curl:inkwell.example/pricing:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/pricing
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /pricing HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-edge
+< cache-control: public, max-age=86400
+< age: 12600
+< x-cache: HIT
+<
+<h1>Pricing</h1> <p>Team plan: $8 a month</p>
+time: lookup 0.020s  connect 0.035s  handshake 0.071s  first byte 0.076s  total 0.078s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > old-price curl:inkwell.example/pricing:probe-na 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/pricing
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /pricing HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-edge
+< cache-control: public, max-age=86400
+< age: 1805
+< x-cache: HIT
+<
+<h1>Pricing</h1> <p>Team plan: $10 a month</p>
+time: lookup 0.024s  connect 0.036s  handshake 0.072s  first byte 0.077s  total 0.079s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > old-price curl:web-1/pricing:inside 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' http://10.0.1.11:8080/pricing
+*   Trying 10.0.1.11:8080...
+* Connected to 10.0.1.11 (10.0.1.11) port 8080
+> GET /pricing HTTP/1.1
+> Host: 10.0.1.11:8080
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/1.1 200
+< server: inkwell-web
+<
+<h1>Pricing</h1> <p>Team plan: $10 a month</p>
+time: lookup 0.000s  connect 0.013s  handshake 0.000s  first byte 0.044s  total 0.046s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > old-price dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1024
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	2086	IN	A	203.0.113.10
+inkwell.example.	2086	IN	A	203.0.113.11
+
+;; Query time: 27 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > old-price openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > one-district-down curl:inkwell.example/editor:affected 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connection timed out after 10001 milliseconds
+* closing connection #0
+curl: (28) Connection timed out after 10001 milliseconds
+time: lookup 0.021s  connect 0.000s  handshake 0.000s  first byte 0.000s  total 10.001s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > one-district-down curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.023s  connect 0.037s  handshake 0.066s  first byte 0.113s  total 0.115s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > one-district-down curl:inkwell.example/editor:probe-na 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.018s  connect 0.032s  handshake 0.068s  first byte 0.114s  total 0.116s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > one-district-down dig:inkwell.example:affected 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 20888
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	2900	IN	A	203.0.113.10
+inkwell.example.	2900	IN	A	203.0.113.11
+
+;; Query time: 40 msec
+;; SERVER: 192.0.2.53#53(192.0.2.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > one-district-down dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 36885
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	2141	IN	A	203.0.113.10
+inkwell.example.	2141	IN	A	203.0.113.11
+
+;; Query time: 7 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > one-district-down openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > search-unavailable curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.023s  connect 0.039s  handshake 0.071s  first byte 0.117s  total 0.119s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > search-unavailable dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 51857
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	330	IN	A	203.0.113.10
+inkwell.example.	330	IN	A	203.0.113.11
+
+;; Query time: 9 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > search-unavailable openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > site-fading-out curl:inkwell.example/editor:office 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.019s  connect 0.034s  handshake 0.069s  first byte 0.117s  total 0.119s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > site-fading-out curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.101
+*   Trying 203.0.113.101:443...
+* Connection timed out after 10001 milliseconds
+* closing connection #0
+curl: (28) Connection timed out after 10001 milliseconds
+time: lookup 0.023s  connect 0.000s  handshake 0.000s  first byte 0.000s  total 10.001s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > site-fading-out curl:inkwell.example/editor:probe-na 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.101
+*   Trying 203.0.113.101:443...
+* Connection timed out after 10001 milliseconds
+* closing connection #0
+curl: (28) Connection timed out after 10001 milliseconds
+time: lookup 0.019s  connect 0.000s  handshake 0.000s  first byte 0.000s  total 10.001s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > site-fading-out dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 42359
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	2815	IN	A	203.0.113.101
+
+;; Query time: 32 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > site-fading-out dig:inkwell.example:probe-na 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 9795
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	3158	IN	A	203.0.113.101
+
+;; Query time: 15 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > site-fading-out openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+40E7B0D1DE7F0000:error:8000006E:system library:BIO_connect:Connection timed out:crypto/bio/bio_sock2.c:183:calling connect()
+connect:errno=110"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > team-plan-errors curl:inkwell.example/editor:probe-eu 1`] = `
+"$ curl -v --connect-timeout 10 -w '@timing' https://inkwell.example/editor
+* Host inkwell.example:443 was resolved.
+* IPv4: 203.0.113.10, 203.0.113.11
+*   Trying 203.0.113.10:443...
+* Connected to inkwell.example (203.0.113.10) port 443
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384
+* Server certificate:
+*  subject: CN=inkwell.example
+*  expire date: Feb 21 23:59:59 2027 GMT
+*  SSL certificate verify ok.
+> GET /editor HTTP/2
+> Host: inkwell.example
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/2 200
+< server: inkwell-database
+<
+<title>Inkwell</title>
+time: lookup 0.019s  connect 0.034s  handshake 0.070s  first byte 0.117s  total 0.119s"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > team-plan-errors dig:inkwell.example:probe-eu 1`] = `
+"$ dig inkwell.example
+
+; <<>> DiG 9.18.24 <<>> inkwell.example
+;; global options: +cmd
+;; Got answer:
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 56462
+;; flags: qr rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;inkwell.example.		IN	A
+
+;; ANSWER SECTION:
+inkwell.example.	2939	IN	A	203.0.113.10
+inkwell.example.	2939	IN	A	203.0.113.11
+
+;; Query time: 29 msec
+;; SERVER: 198.51.100.53#53(198.51.100.53) (UDP)"
+`;
+
+exports[`what the learner sees > matches the golden command output for each scenario’s default seed > team-plan-errors openssl:inkwell.example:probe-eu 1`] = `
+"$ openssl s_client -connect inkwell.example:443 -servername inkwell.example </dev/null
+Connecting to 203.0.113.10
+depth=2 C=US, O=Example Trust, CN=Example Root CA
+verify return:1
+depth=1 C=US, O=Example Trust, CN=Example Issuing CA 1
+verify return:1
+depth=0 CN=inkwell.example
+verify return:1
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=inkwell.example
+   i:C=US, O=Example Trust, CN=Example Issuing CA 1
+   v:NotBefore: Aug 25 00:00:00 2026 GMT; NotAfter: Feb 21 23:59:59 2027 GMT
+ 1 s:C=US, O=Example Trust, CN=Example Issuing CA 1
+   i:C=US, O=Example Trust, CN=Example Root CA
+---
+subject=CN=inkwell.example
+issuer=C=US, O=Example Trust, CN=Example Issuing CA 1
+---
+Verify return code: 0 (ok)
+---
+DONE"
+`;
