@@ -1,16 +1,13 @@
 import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
-import type { ProgressStore } from '../progress/store'
-import { CourseMap } from './CourseMap'
-import { Header } from './Header'
-import { Landing } from './Landing'
-import { LessonPage } from './LessonPage'
-import { NotFound } from './NotFound'
-import { ProgressPage } from './ProgressPage'
-import { ProgressProvider } from '../progress/react'
+import { assertNever } from '@sra/domain/exhaustive'
 
-/** New page, new scroll position: start at the top, as a normal page load would. */
+import { ProgressProvider } from '../progress/react'
+import type { ProgressStore } from '../progress/store'
+import { Header } from './Header'
+import { ACADEMY_ROUTES, type AcademyRoute } from './routes'
+
 function ScrollToTop() {
   const { pathname } = useLocation()
   // Braces matter: newer Chromium returns a Promise from scrollTo, and an effect that returns a
@@ -21,15 +18,25 @@ function ScrollToTop() {
   return null
 }
 
+function routeElement(route: AcademyRoute) {
+  switch (route.kind) {
+    case 'page': {
+      const Page = route.component
+      return <Page />
+    }
+    case 'redirect':
+      return <Navigate to={route.to} replace />
+    default:
+      return assertNever(route)
+  }
+}
+
 export function AcademyRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route path="/course" element={<Navigate to="/course/practitioner" replace />} />
-      <Route path="/course/:trackId" element={<CourseMap />} />
-      <Route path="/lesson/:lessonId" element={<LessonPage />} />
-      <Route path="/progress" element={<ProgressPage />} />
-      <Route path="*" element={<NotFound />} />
+      {ACADEMY_ROUTES.map((route) => (
+        <Route key={route.path} path={route.path} element={routeElement(route)} />
+      ))}
     </Routes>
   )
 }

@@ -1,0 +1,93 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+
+import { INKWELL_BOXES } from '../course/lessons/phase1'
+import { ProgressProvider } from '../progress/react'
+import { createProgressStore, type StorageLike } from '../progress/store'
+import { AcademyRoutes } from './App'
+import { ACADEMY_ROUTES } from './routes'
+
+function memoryStorage(): StorageLike {
+  const data = new Map<string, string>()
+  return {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => void data.set(key, value),
+    removeItem: (key) => void data.delete(key),
+  }
+}
+
+function renderRoute(initialEntry: string) {
+  const store = createProgressStore(memoryStorage())
+  return render(
+    <ProgressProvider store={store}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <AcademyRoutes />
+      </MemoryRouter>
+    </ProgressProvider>
+  )
+}
+
+describe('ACADEMY_ROUTES', () => {
+  it('declares every expected path once with the catch-all last', () => {
+    const paths = ACADEMY_ROUTES.map((route) => route.path)
+    expect(new Set(paths).size).toBe(paths.length)
+    expect(paths).toEqual([
+      '/',
+      '/course',
+      '/course/:trackId',
+      '/lesson/:lessonId',
+      '/progress',
+      '*',
+    ])
+    expect(ACADEMY_ROUTES.at(-1)).toMatchObject({ kind: 'page', path: '*' })
+  })
+
+  it('redirects /course to the default track', () => {
+    const courseRedirect = ACADEMY_ROUTES.find((route) => route.path === '/course')
+    expect(courseRedirect).toEqual({
+      kind: 'redirect',
+      path: '/course',
+      to: '/course/practitioner',
+    })
+  })
+})
+
+describe('AcademyRoutes', () => {
+  it('renders the landing page at /', () => {
+    renderRoute('/')
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Learn Site Reliability Engineering by doing the job',
+      })
+    ).toBeInTheDocument()
+  })
+
+  it('redirects /course to the Practitioner course map', () => {
+    renderRoute('/course')
+    expect(screen.getByRole('heading', { level: 1, name: 'Practitioner' })).toBeInTheDocument()
+  })
+
+  it('renders a track course map at /course/:trackId', () => {
+    renderRoute('/course/everyone')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+    ).toBeInTheDocument()
+  })
+
+  it('renders an existing bookmarked lesson at /lesson/:lessonId', () => {
+    renderRoute('/lesson/inkwell-boxes?track=practitioner')
+    expect(screen.getByRole('heading', { level: 1, name: INKWELL_BOXES.title })).toBeInTheDocument()
+  })
+
+  it('renders the progress page at /progress', () => {
+    renderRoute('/progress')
+    expect(screen.getByRole('heading', { level: 1, name: 'Your progress' })).toBeInTheDocument()
+  })
+
+  it('renders the not-found page for unknown paths', () => {
+    renderRoute('/does-not-exist')
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument()
+  })
+})

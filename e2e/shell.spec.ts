@@ -1,4 +1,50 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+
+test('the academy landing page, route navigation, and not-found page pass axe', async ({
+  page,
+}) => {
+  await page.goto('./')
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Learn Site Reliability Engineering by doing the job',
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'Acts of modules, each ending in an outage' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'Bring your own AI assistant' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'The browser first, then the cloud' })
+  ).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations, '#/').toEqual([])
+
+  await page.goto('./#/course')
+  await expect(page).toHaveURL(/#\/course\/practitioner$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Practitioner' })).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations, '#/course/practitioner').toEqual([])
+
+  await page.getByRole('link', { name: 'Reliability for Everyone' }).first().click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page.getByRole('link', { name: 'Your progress' }).click()
+  await expect(page).toHaveURL(/#\/progress$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Your progress' })).toBeVisible()
+
+  await page.goto('./#/no-such-page')
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations, '#/no-such-page').toEqual([])
+
+  await page.getByRole('link', { name: 'course map' }).click()
+  await expect(page).toHaveURL(/#\/course\/practitioner$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Practitioner' })).toBeVisible()
+})
 
 test('the three-column layout, tab switching, deep links and locked tabs', async ({ page }) => {
   await page.goto('./play.html')
