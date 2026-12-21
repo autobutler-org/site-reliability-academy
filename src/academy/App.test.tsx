@@ -1,12 +1,25 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { Lesson } from '../course'
 import { INKWELL_BOXES } from '../course/lessons/phase1'
 import { lessonStatus, PROGRESS_KEY } from '../progress/progress'
 import { createProgressStore, type StorageLike } from '../progress/store'
 import { App } from './App'
+
+vi.mock('@xterm/xterm', () => ({
+  Terminal: function Terminal() {
+    return {
+      cols: 80,
+      open: () => {},
+      write: () => {},
+      onData: () => ({ dispose: () => {} }),
+      focus: () => {},
+      dispose: () => {},
+    }
+  },
+}))
 
 function memoryStorage(): StorageLike {
   const data = new Map<string, string>()
@@ -86,7 +99,7 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(24)
+    expect(screen.getAllByText('Coming soon').length).toBe(23)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
@@ -212,16 +225,36 @@ describe('the nines game lesson (#18)', () => {
   })
 })
 
+describe('the week 5 terminal lesson (#24)', () => {
+  it('plays its missions on the lesson page, starting with the first', async () => {
+    renderAt('#/lesson/linux-files-and-logs?track=practitioner')
+    expect(screen.getByRole('heading', { level: 1, name: 'Files and logs, on call' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    const missions = await screen.findByRole('navigation', { name: 'Missions' })
+    expect(
+      within(missions)
+        .getAllByRole('button')
+        .map((b) => b.textContent)
+    ).toEqual([
+      '1. Find the real config',
+      '2. What went wrong at 14:00',
+      '3. Follow one checkout',
+      '4. Fix the one bad line',
+    ])
+    expect(screen.getByRole('heading', { level: 3, name: 'Find the real config' })).toBeVisible()
+  })
+})
+
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 5 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 6 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 5 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 6 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 5 lessons'
     )

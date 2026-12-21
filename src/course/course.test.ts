@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
+import { MISSIONS } from '@sra/engine/terminal/missions'
 import { CHAPTERS } from '../content/chapters'
 import { PHASE_1_LESSONS } from './lessons/phase1'
+import { PHASE_2_LESSONS } from './lessons/phase2'
 import {
   COURSE,
   findLesson,
@@ -19,6 +21,7 @@ import {
 
 const CHAPTER_IDS = CHAPTERS.map((chapter) => chapter.id)
 const SCENARIO_IDS = SCENARIOS.map((scenario) => scenario.id)
+const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 
 function lesson(id: string, extra: Partial<Lesson> = {}): Lesson {
   return { id, title: id, summary: '', do: { kind: 'text', summary: '' }, check: [], ...extra }
@@ -39,7 +42,7 @@ function withLesson(extra: Lesson): { course: Course; unitId: string; previousId
 
 describe('the course data', () => {
   it('is valid', () => {
-    expect(validateCourse(COURSE, CHAPTER_IDS, SCENARIO_IDS)).toEqual([])
+    expect(validateCourse(COURSE, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toEqual([])
   })
 
   it('has both tracks with every phase, week and module from the spec', () => {
@@ -79,7 +82,7 @@ describe('the course data', () => {
 describe('adding a lesson', () => {
   it('needs only data: the new lesson is found, placed and given neighbors', () => {
     const { course, unitId, previousId } = withLesson(lesson('a-brand-new-lesson'))
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS)).toEqual([])
+    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toEqual([])
     expect(findLesson(course, 'a-brand-new-lesson')?.title).toBe('a-brand-new-lesson')
     const placement = placementFor(course, 'a-brand-new-lesson')!
     expect(placement.unit.id).toBe(unitId)
@@ -90,14 +93,14 @@ describe('adding a lesson', () => {
 describe('validateCourse', () => {
   it('rejects a duplicate lesson id', () => {
     const { course } = withLesson(lesson('inkwell-boxes'))
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS)).toContain(
+    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
       'lesson id "inkwell-boxes" is used by two lessons'
     )
   })
 
   it('rejects a lesson id that collides with a unit id', () => {
     expect(
-      validateCourse(withLesson(lesson('week-01')).course, CHAPTER_IDS, SCENARIO_IDS)
+      validateCourse(withLesson(lesson('week-01')).course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)
     ).toContain('lesson id "week-01" is already used by a unit')
   })
 
@@ -105,7 +108,7 @@ describe('validateCourse', () => {
     const { course } = withLesson(
       lesson('missing-chapter', { do: { kind: 'game', chapters: ['99-nope'], summary: '' } })
     )
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS)).toContain(
+    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
       'lesson "missing-chapter" refers to unknown chapter "99-nope"'
     )
   })
@@ -114,8 +117,23 @@ describe('validateCourse', () => {
     const { course } = withLesson(
       lesson('missing-scenario', { do: { kind: 'simulation', scenario: 'nope', summary: '' } })
     )
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS)).toContain(
+    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
       'lesson "missing-scenario" refers to unknown scenario "nope"'
+    )
+  })
+
+  it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
+    const { course } = withLesson(
+      lesson('missing-mission', { do: { kind: 'terminal', missions: ['nope'], summary: '' } })
+    )
+    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
+      'lesson "missing-mission" refers to unknown mission "nope"'
+    )
+    const empty = withLesson(
+      lesson('no-missions', { do: { kind: 'terminal', missions: [], summary: '' } })
+    ).course
+    expect(validateCourse(empty, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
+      'lesson "no-missions" lists no missions'
     )
   })
 
@@ -128,7 +146,7 @@ describe('validateCourse', () => {
         ],
       })
     )
-    const problems = validateCourse(course, CHAPTER_IDS, SCENARIO_IDS)
+    const problems = validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)
     expect(problems).toContain('lesson id "Bad_Id" is not kebab-case')
     expect(problems).toContain('check item "one" appears twice in "Bad_Id"')
   })
@@ -149,7 +167,7 @@ describe('Phase 1 reading (#21)', () => {
   })
 })
 
-describe('Phase 1 checklists (#19)', () => {
+describe('lesson checklists (#19, #24)', () => {
   const steps = new Set(
     CHAPTERS.flatMap((chapter) => chapter.steps.map((step) => `${chapter.id}/${step.id}`))
   )
@@ -166,10 +184,11 @@ describe('Phase 1 checklists (#19)', () => {
       const moments = [...DECISION_TYPES, ...(scenario.keep ? ['keep'] : [])]
       return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
     }
+    if (lesson.do.kind === 'terminal') return new Set(lesson.do.missions.map((id) => `${id}/goal`))
     return new Set()
   }
 
-  for (const lesson of PHASE_1_LESSONS) {
+  for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS]) {
     it(`${lesson.id} has four to six items, each traced to something it plays`, () => {
       expect(lesson.check.length).toBeGreaterThanOrEqual(4)
       expect(lesson.check.length).toBeLessThanOrEqual(6)
@@ -182,7 +201,7 @@ describe('Phase 1 checklists (#19)', () => {
   }
 
   it('asks why at least once a week, and never "Understand X"', () => {
-    for (const lesson of PHASE_1_LESSONS) {
+    for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS]) {
       expect(
         lesson.check.some((item) => /\bwhy\b/i.test(item.text)),
         lesson.id
@@ -217,5 +236,21 @@ describe('the nines game in week 3 (#18)', () => {
     expect(lesson.do.kind).toBe('simulation')
     if (lesson.do.kind !== 'simulation') return
     expect(findScenario(lesson.do.scenario)?.keep).toBeDefined()
+  })
+})
+
+describe('week 5 (#24)', () => {
+  it('plays every simulated-shell mission exactly once, in the design note’s order', () => {
+    const missions = lessonsOf(COURSE.tracks[0]).flatMap((l) =>
+      l.do.kind === 'terminal' ? l.do.missions : []
+    )
+    expect(missions).toEqual([
+      'config-hunt',
+      'log-what-broke',
+      'log-one-request',
+      'config-bad-line',
+    ])
+    expect(placementFor(COURSE, 'linux-files-and-logs')?.unit.id).toBe('week-05')
+    expect(placementsOf(COURSE, 'linux-files-and-logs')).toHaveLength(1)
   })
 })

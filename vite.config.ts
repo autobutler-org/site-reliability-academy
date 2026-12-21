@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 // Built (and previewed) for GitHub Pages at /site-reliability-academy/ by default; set BASE_PATH to
 // host it anywhere else. The dev server stays at /.
@@ -44,6 +44,7 @@ export default defineConfig(({ command, isPreview }) => ({
             'src/content/**/*.test.ts',
             'src/course/**/*.test.ts',
             'src/progress/**/*.test.ts',
+            'src/**/*.node.test.ts',
           ],
         },
       },
@@ -54,6 +55,7 @@ export default defineConfig(({ command, isPreview }) => ({
           environment: 'jsdom',
           setupFiles: ['./src/test/setup.ts'],
           include: ['src/{features,store,academy,play}/**/*.test.{ts,tsx}'],
+          exclude: [...configDefaults.exclude, '**/*.node.test.ts'],
         },
       },
     ],

@@ -22,7 +22,7 @@ export interface CheckItem {
   /**
    * Where the lesson teaches this, so every item traces to something the learner actually did:
    * `<chapter id>/<step id>` for a game lesson, `<scenario id>/<decision type or "keep">` for a
-   * simulation. Tests check that it exists.
+   * simulation, `<mission id>/goal` for terminal missions. Tests check that it exists.
    */
   from?: string
 }
@@ -38,6 +38,7 @@ export type LessonDo =
    * `@sra/engine/decision/scenarios`. See docs/design/nines-game.md.
    */
   | { kind: 'simulation'; scenario: string; summary: string }
+  | { kind: 'terminal'; missions: string[]; summary: string }
   /** Anything without a dedicated player yet: described in text. */
   | { kind: 'text'; summary: string }
 
@@ -63,6 +64,8 @@ export type GameLesson = Lesson & { do: Extract<LessonDo, { kind: 'game' }> }
 
 /** A lesson whose Do step is a decision simulation. */
 export type SimulationLesson = Lesson & { do: Extract<LessonDo, { kind: 'simulation' }> }
+
+export type TerminalLesson = Lesson & { do: Extract<LessonDo, { kind: 'terminal' }> }
 
 /** A Practitioner week or a Reliability for Everyone module. */
 export interface Unit {
