@@ -7,6 +7,7 @@ import { Landing } from './Landing'
 import { LessonPage } from './LessonPage'
 import { NotFound } from './NotFound'
 import { ProgressPage } from './ProgressPage'
+import { PortfolioPage } from './PortfolioPage'
 
 export type AcademyRoute =
   | {
@@ -28,5 +29,6 @@ export const ACADEMY_ROUTES: readonly AcademyRoute[] = [
   { kind: 'page', path: '/exercise/:exerciseId', component: ExercisePage },
   { kind: 'page', path: '/lesson/:lessonId', component: LessonPage },
   { kind: 'page', path: '/progress', component: ProgressPage },
+  { kind: 'page', path: '/portfolio', component: PortfolioPage },
   { kind: 'page', path: '*', component: NotFound },
 ]
