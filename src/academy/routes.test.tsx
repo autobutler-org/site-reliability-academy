@@ -36,6 +36,7 @@ describe('ACADEMY_ROUTES', () => {
       '/',
       '/course',
       '/course/:trackId',
+      '/acts',
       '/lesson/:lessonId',
       '/progress',
       '*',
@@ -74,6 +75,12 @@ describe('AcademyRoutes', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
     ).toBeInTheDocument()
+  })
+
+  it('renders the acts-and-modules course map at /acts', () => {
+    renderRoute('/acts')
+    expect(screen.getByRole('heading', { level: 1, name: 'Course map' })).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/preview/i)
   })
 
   it('renders an existing bookmarked lesson at /lesson/:lessonId', () => {

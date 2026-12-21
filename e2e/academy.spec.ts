@@ -47,6 +47,7 @@ test('academy pages have no axe violations', async ({ page }) => {
     '#/',
     '#/course/practitioner',
     '#/course/everyone',
+    '#/acts',
     '#/lesson/inkwell-first-page',
     '#/progress',
   ]) {
@@ -59,7 +60,7 @@ test('academy pages have no axe violations', async ({ page }) => {
 
 test('the course pages work at phone width', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 })
-  for (const route of ['#/', '#/course/everyone', '#/lesson/inkwell-first-page']) {
+  for (const route of ['#/', '#/course/everyone', '#/acts', '#/lesson/inkwell-first-page']) {
     await page.goto(`./${route}`)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     const overflows = await page.evaluate(

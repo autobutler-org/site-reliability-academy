@@ -21,6 +21,9 @@ export function Header() {
             <NavLink to="/course/everyone">Reliability for Everyone</NavLink>
           </li>
           <li>
+            <NavLink to="/acts">Acts</NavLink>
+          </li>
+          <li>
             <NavLink to="/progress">Your progress</NavLink>
           </li>
           {resume && (
