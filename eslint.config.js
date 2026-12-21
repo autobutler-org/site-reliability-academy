@@ -108,8 +108,27 @@ export default tseslint.config(
       'src/play/**/*.{ts,tsx}',
       'src/ui/**/*.{ts,tsx}',
       'src/api/**/*.{ts,tsx}',
+      'src/state/**/*.{ts,tsx}',
     ],
     extends: [reactHooks.configs.flat['recommended-latest'], reactRefresh.configs.vite],
+  },
+
+  {
+    files: ['src/state/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'zustand',
+              message:
+                'New application state uses a pure reducer and React useReducer, never zustand (ADR 0001, decision 2).',
+            },
+          ],
+        },
+      ],
+    },
   },
 
   {
@@ -177,7 +196,15 @@ export default tseslint.config(
   },
 
   {
-    files: ['src/content/**/*.{ts,tsx}', 'src/course/**/*.{ts,tsx}', 'src/progress/progress.ts'],
+    files: [
+      'src/content/**/*.{ts,tsx}',
+      'src/course/**/*.{ts,tsx}',
+      'src/progress/progress.ts',
+      'src/state/types.ts',
+      'src/state/reducer.ts',
+      'src/state/persistence.ts',
+      'src/state/selectors.ts',
+    ],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -210,6 +237,21 @@ export default tseslint.config(
   {
     files: ['packages/engine/**/*.{ts,tsx}'],
     rules: {
+      'no-param-reassign': ['error', { props: true }],
+    },
+  },
+
+  {
+    files: [
+      'src/state/types.ts',
+      'src/state/reducer.ts',
+      'src/state/persistence.ts',
+      'src/state/selectors.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...coreSyntax],
+      'no-restricted-globals': noEdgeGlobals,
+      'no-restricted-properties': noAmbientTimeOrRandomness,
       'no-param-reassign': ['error', { props: true }],
     },
   },

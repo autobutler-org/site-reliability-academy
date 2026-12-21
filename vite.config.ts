@@ -80,6 +80,15 @@ export default defineConfig(({ command, isPreview }) => ({
       {
         extends: true,
         test: {
+          name: 'state',
+          environment: 'node',
+          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
+          include: ['src/state/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: 'guard',
           environment: 'node',
           setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
@@ -103,6 +112,7 @@ export default defineConfig(({ command, isPreview }) => ({
           include: [
             'src/{features,store,academy,play,ui}/**/*.test.{ts,tsx}',
             'src/api/**/*.test.tsx',
+            'src/state/**/*.test.tsx',
           ],
           // Vitest empties every stylesheet a test imports. src/ui/tokens.test.ts reads the tokens
           // as text, so this one import keeps its content.

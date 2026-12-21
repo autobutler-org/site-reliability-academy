@@ -1,0 +1,152 @@
+import { assertNever } from '@sra/domain/exhaustive'
+
+import type { ApiClient } from '../api/client'
+import { initialAppState, update } from './reducer'
+import { clearAppState, saveAppState, type StorageLike } from './storage'
+import type { AppEffect, AppEvent, AppState } from './types'
+
+export type EffectEnv = {
+  readonly api: ApiClient
+  readonly storage: StorageLike | undefined
+}
+
+export type AppDispatch = (event: AppEvent) => void
+
+export const runAppEffect = async (
+  effect: AppEffect,
+  env: EffectEnv,
+  dispatch: AppDispatch
+): Promise<void> => {
+  switch (effect.type) {
+    case 'api_get_me': {
+      const result = await env.api.getMe()
+      dispatch(
+        result.kind === 'ok'
+          ? { type: 'session_loaded', response: result.value }
+          : { type: 'session_failed', error: result.error }
+      )
+      return
+    }
+    case 'api_start_attempt': {
+      const result = await env.api.startAttempt(effect.exerciseId, effect.request)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'attempt_started',
+              exerciseId: effect.exerciseId,
+              mode: effect.request.mode,
+              attempt: result.value,
+            }
+          : {
+              type: 'attempt_request_failed',
+              exerciseId: effect.exerciseId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'api_get_attempt': {
+      const result = await env.api.getAttempt(effect.attemptId)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'attempt_loaded',
+              exerciseId: effect.exerciseId,
+              attempt: result.value,
+            }
+          : {
+              type: 'attempt_request_failed',
+              exerciseId: effect.exerciseId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'api_submit_attempt': {
+      const result = await env.api.submitAttempt(effect.attemptId, effect.request)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'attempt_submitted',
+              exerciseId: effect.exerciseId,
+              attempt: result.value,
+            }
+          : {
+              type: 'attempt_request_failed',
+              exerciseId: effect.exerciseId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'storage_save': {
+      const saved = saveAppState(env.storage, effect.snapshot)
+      if (saved.kind === 'err') {
+        dispatch({ type: 'storage_save_failed', message: saved.error })
+      }
+      return
+    }
+    case 'storage_clear': {
+      clearAppState(env.storage)
+      return
+    }
+    default:
+      return assertNever(effect)
+  }
+}
+
+export const runAppEffects = async (
+  effects: readonly AppEffect[],
+  env: EffectEnv,
+  dispatch: AppDispatch
+): Promise<void> => {
+  await Promise.all(effects.map((effect) => runAppEffect(effect, env, dispatch)))
+}
+
+export type AppRuntimeOptions = {
+  readonly env: EffectEnv
+  readonly initialState?: AppState
+  readonly onEvent?: (event: AppEvent) => void
+}
+
+export type AppRuntime = {
+  readonly getState: () => AppState
+  readonly dispatch: (event: AppEvent) => Promise<void>
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+export const createAppRuntime = (options: AppRuntimeOptions): AppRuntime => {
+  let state = options.initialState ?? initialAppState()
+  const listeners = new Set<() => void>()
+
+  const notify = (): void => {
+    for (const listener of listeners) listener()
+  }
+
+  const dispatch = async (event: AppEvent): Promise<void> => {
+    options.onEvent?.(event)
+    const { state: nextState, effects } = update(state, event)
+    if (nextState !== state) {
+      state = nextState
+      notify()
+    }
+    if (effects.length === 0) return
+
+    const followUps: Promise<void>[] = []
+    await runAppEffects(effects, options.env, (nextEvent) => {
+      followUps.push(dispatch(nextEvent))
+    })
+    await Promise.all(followUps)
+  }
+
+  return {
+    getState: () => state,
+    dispatch,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
