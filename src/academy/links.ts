@@ -1,5 +1,12 @@
+import type { ExerciseId } from '@sra/domain/ids'
+
 import { COURSE, findLesson, findTrack, lessonsOf, type TrackId } from '../course'
 import { firstIncomplete, type Progress } from '../progress/progress'
+
+/** Hash route for an exercise in the acts-and-modules curriculum. */
+export function exerciseHref(exerciseId: ExerciseId): string {
+  return `/exercise/${exerciseId}`
+}
 
 /** Hash route for a lesson, carrying the track it was opened from (a lesson can be in both). */
 export function lessonHref(lessonId: string, trackId?: TrackId): string {

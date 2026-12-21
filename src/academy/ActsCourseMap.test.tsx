@@ -12,6 +12,8 @@ import {
 } from '@sra/domain/ids'
 import { err, isOk, type Result } from '@sra/domain/result'
 import { render, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
 import { axeViolations } from '../test/axe'
@@ -121,13 +123,21 @@ function moduleCard(module: Module): HTMLElement {
   return card
 }
 
+function renderInRouter(ui: ReactElement) {
+  const result = render(<MemoryRouter>{ui}</MemoryRouter>)
+  return {
+    ...result,
+    rerender: (next: ReactElement) => result.rerender(<MemoryRouter>{next}</MemoryRouter>),
+  }
+}
+
 describe('ActsCourseMapPage', () => {
   it('renders the full outline from loadOutline() as a signed-out preview', async () => {
     const outline = loadOutline()
     expect(isOk(outline)).toBe(true)
     if (!isOk(outline)) return
 
-    render(<ActsCourseMapPage />)
+    renderInRouter(<ActsCourseMapPage />)
 
     expect(screen.getByRole('heading', { level: 1, name: 'Course map' })).toBeInTheDocument()
 
@@ -141,6 +151,10 @@ describe('ActsCourseMapPage', () => {
       expect(
         within(section).getByRole('heading', { level: 3, name: act.final.title })
       ).toBeInTheDocument()
+      expect(within(section).getByRole('link', { name: act.final.title })).toHaveAttribute(
+        'href',
+        `/exercise/${act.final.id}`
+      )
 
       for (const module of act.modules) {
         const card = within(section)
@@ -148,6 +162,10 @@ describe('ActsCourseMapPage', () => {
           .closest('li')
         expect(card).not.toBeNull()
         expect(within(card!).getByText(RUNS_IN_TEXT[module.runsIn])).toBeInTheDocument()
+        expect(within(card!).getByRole('link', { name: module.outage.title })).toHaveAttribute(
+          'href',
+          `/exercise/${module.outage.id}`
+        )
         expect(within(card!).queryByText('Locked')).not.toBeInTheDocument()
         expect(within(card!).queryByText('Unlocked')).not.toBeInTheDocument()
         expect(within(card!).queryByText('Passed')).not.toBeInTheDocument()
@@ -158,7 +176,7 @@ describe('ActsCourseMapPage', () => {
   })
 
   it('renders an alert when the outline fails to load', async () => {
-    render(
+    renderInRouter(
       <ActsCourseMapPage
         outline={err([
           {
@@ -185,7 +203,7 @@ describe('ActsCourseMapPage', () => {
 
 describe('ActsCourseMap', () => {
   it('renders entirely from its course prop in signed-out preview mode', async () => {
-    render(<ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_out' }} />)
+    renderInRouter(<ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_out' }} />)
 
     expect(screen.getByText(/3 acts, 3 modules/)).toBeInTheDocument()
     expect(screen.getByRole('note')).toHaveTextContent(/preview/i)
@@ -193,11 +211,23 @@ describe('ActsCourseMap', () => {
     const first = moduleCard(CUSTOM_MODULE_1)
     expect(within(first).getByText('Browser')).toBeInTheDocument()
     expect(within(first).getByText('1 lecture')).toBeInTheDocument()
-    expect(within(first).getByText('Outage a1: Summary for outage a1')).toBeInTheDocument()
+    expect(within(first).getByRole('link', { name: 'Practice 1' })).toHaveAttribute(
+      'href',
+      '/exercise/practice-a1-1'
+    )
+    expect(within(first).getByRole('link', { name: 'Outage a1' })).toHaveAttribute(
+      'href',
+      '/exercise/outage-a1'
+    )
+    expect(within(first).getByText(/Summary for outage a1/)).toBeInTheDocument()
 
     const second = moduleCard(CUSTOM_MODULE_2)
     expect(within(second).getByText('Browser and cluster')).toBeInTheDocument()
     expect(within(second).getByText('2 lectures')).toBeInTheDocument()
+    expect(within(second).getByRole('link', { name: 'Practice 2' })).toHaveAttribute(
+      'href',
+      '/exercise/practice-a2-2'
+    )
 
     const third = moduleCard(CUSTOM_MODULE_3)
     expect(within(third).getByText('Cluster')).toBeInTheDocument()
@@ -210,7 +240,9 @@ describe('ActsCourseMap', () => {
   })
 
   it('shows only the first module unlocked for a signed-in learner with no grades', async () => {
-    render(<ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_in', grades: [] }} />)
+    renderInRouter(
+      <ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_in', grades: [] }} />
+    )
 
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
 
@@ -232,7 +264,9 @@ describe('ActsCourseMap', () => {
       { exerciseId: CUSTOM_ACT_1.final.id, outcome: 'failed' },
     ]
 
-    render(<ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_in', grades }} />)
+    renderInRouter(
+      <ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_in', grades }} />
+    )
 
     expect(within(moduleCard(CUSTOM_MODULE_1)).getByText('Passed')).toBeInTheDocument()
 
@@ -255,7 +289,7 @@ describe('ActsCourseMap', () => {
       { exerciseId: CUSTOM_MODULE_2.outage.id, outcome: 'passed' },
     ]
 
-    const { rerender } = render(
+    const { rerender } = renderInRouter(
       <ActsCourseMap
         course={CUSTOM_COURSE}
         learner={{ status: 'signed_in', grades: outagesOnly }}

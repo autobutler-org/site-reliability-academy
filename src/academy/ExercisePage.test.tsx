@@ -1,0 +1,426 @@
+import type { Course, RunsIn } from '@sra/domain/course'
+import {
+  parseActId,
+  parseExerciseId,
+  parseLectureId,
+  parseModuleId,
+  type ExerciseId,
+} from '@sra/domain/ids'
+import { err, isOk, ok, type Result } from '@sra/domain/result'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { ApiProvider, createMemoryApiClient, type ApiClient, type MemoryExercise } from '../api'
+import { AppStateProvider, type AppState } from '../state'
+import { axeViolations } from '../test/axe'
+import { ExercisePage, type ExercisePageProps } from './ExercisePage'
+
+function must<T>(result: Result<T, unknown>): T {
+  if (!isOk(result)) throw new Error('Expected ok test fixture')
+  return result.value
+}
+
+const PRACTICE_ID = must(parseExerciseId('practice-1-1'))
+const BROWSER_OUTAGE_ID = must(parseExerciseId('outage-browser-1'))
+const CLUSTER_OUTAGE_ID = must(parseExerciseId('outage-cluster-1'))
+const BOTH_OUTAGE_ID = must(parseExerciseId('outage-both-1'))
+const ACT_FINAL_ID = must(parseExerciseId('final-custom-1'))
+
+const TEST_COURSE: Course = {
+  acts: [
+    {
+      id: must(parseActId('act-custom-1')),
+      number: 1,
+      title: 'Custom Foundations',
+      modules: [
+        {
+          id: must(parseModuleId('module-custom-1')),
+          number: 1,
+          title: 'Browser Basics',
+          runsIn: 'browser',
+          lectures: [
+            {
+              id: must(parseLectureId('lecture-custom-1')),
+              title: 'Pods and probes',
+              exercise: {
+                pressure: 'practice',
+                id: PRACTICE_ID,
+                title: 'Probe inspection practice',
+              },
+            },
+          ],
+          outage: {
+            pressure: 'module_final',
+            id: BROWSER_OUTAGE_ID,
+            title: 'Browser outage',
+            summary: 'A pod fails its readiness probe',
+          },
+        },
+        {
+          id: must(parseModuleId('module-custom-2')),
+          number: 2,
+          title: 'Hybrid Triage',
+          runsIn: 'both',
+          lectures: [],
+          outage: {
+            pressure: 'module_final',
+            id: BOTH_OUTAGE_ID,
+            title: 'Hybrid outage',
+            summary: 'DNS fails between browser and cluster',
+          },
+        },
+        {
+          id: must(parseModuleId('module-custom-3')),
+          number: 3,
+          title: 'Cluster Operations',
+          runsIn: 'cluster',
+          lectures: [],
+          outage: {
+            pressure: 'module_final',
+            id: CLUSTER_OUTAGE_ID,
+            title: 'Cluster outage',
+            summary: 'A deployment stalls in the cluster',
+          },
+        },
+      ],
+      final: {
+        pressure: 'act_final',
+        id: ACT_FINAL_ID,
+        title: 'Custom Act I final',
+      },
+    },
+  ],
+}
+
+const TEST_EXERCISES: readonly MemoryExercise[] = [
+  { id: PRACTICE_ID, policy: { pressure: 'practice' }, variants: ['variant-a', 'variant-b'] },
+  {
+    id: BROWSER_OUTAGE_ID,
+    policy: { pressure: 'module_final' },
+    variants: ['variant-a', 'variant-b', 'variant-c'],
+  },
+  {
+    id: BOTH_OUTAGE_ID,
+    policy: { pressure: 'module_final' },
+    variants: ['variant-a', 'variant-b'],
+  },
+  {
+    id: CLUSTER_OUTAGE_ID,
+    policy: { pressure: 'module_final' },
+    variants: ['variant-a', 'variant-b'],
+  },
+  {
+    id: ACT_FINAL_ID,
+    policy: { pressure: 'act_final', restartLimit: 2 },
+    variants: ['variant-a', 'variant-b', 'variant-c'],
+  },
+]
+
+type RenderOptions = {
+  readonly exerciseId: string
+  readonly api?: ApiClient
+  readonly outline?: ExercisePageProps['outline']
+  readonly now?: () => number
+  readonly initialState?: AppState
+}
+
+function renderExercise({
+  exerciseId,
+  api = createMemoryApiClient({ exercises: TEST_EXERCISES }),
+  outline = ok(TEST_COURSE),
+  now,
+  initialState,
+}: RenderOptions) {
+  return render(
+    <ApiProvider client={api}>
+      <AppStateProvider initialState={initialState}>
+        <MemoryRouter initialEntries={[`/exercise/${exerciseId}`]}>
+          <Routes>
+            <Route
+              path="/exercise/:exerciseId"
+              element={<ExercisePage outline={outline} now={now} />}
+            />
+            <Route path="/acts" element={<h1>Course map destination</h1>} />
+          </Routes>
+        </MemoryRouter>
+      </AppStateProvider>
+    </ApiProvider>
+  )
+}
+
+function readDefinition(term: string): string {
+  const dt = screen.getByText(term, { selector: 'dt' })
+  const dd = dt.nextElementSibling
+  if (!dd) throw new Error(`Expected <dd> next to <dt>${term}</dt>`)
+  return dd.textContent ?? ''
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('ExercisePage', () => {
+  it.each<[ExerciseId, RunsIn, string]>([
+    [BROWSER_OUTAGE_ID, 'browser', 'Browser — Runs in your browser with no cluster setup.'],
+    [CLUSTER_OUTAGE_ID, 'cluster', 'Cluster — Runs on your cluster.'],
+    [BOTH_OUTAGE_ID, 'both', 'Browser and cluster — Runs in your browser and on your cluster.'],
+  ])('clearly displays where %s runs (%s)', async (id, _runsIn, expectedText) => {
+    renderExercise({ exerciseId: id })
+
+    expect(readDefinition('Runs in')).toBe(expectedText)
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('runs a practice exercise with no clock, pause and resume, restart dialog preserving notes, and submit', async () => {
+    const user = userEvent.setup()
+    let currentTime = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => currentTime,
+    })
+
+    renderExercise({ exerciseId: PRACTICE_ID, api, now: () => currentTime })
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Probe inspection practice' })
+    ).toBeInTheDocument()
+    expect(readDefinition('Pressure')).toMatch(/^Practice/)
+    expect(readDefinition('Status')).toBe('Not started')
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /without a clock/i })).not.toBeInTheDocument()
+
+    const notes = screen.getByRole('textbox', { name: 'Investigation notes' })
+    await user.type(notes, 'Checked readiness probe path')
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    const firstAttemptId = readDefinition('Attempt ID')
+
+    currentTime += 5_000
+    await user.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(readDefinition('Status')).toBe('Paused')
+    expect(screen.getByText(/Practice is paused/)).toBeInTheDocument()
+
+    currentTime += 10_000
+    await user.click(screen.getByRole('button', { name: 'Resume' }))
+    expect(readDefinition('Status')).toBe('Running')
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    const dialog = screen.getByRole('dialog', { name: 'Restart this exercise?' })
+    expect(within(dialog).getByText(/What will be reset/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/What will not be reset/i)).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/notes are kept and will not be destroyed/i)
+    ).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(readDefinition('Attempt ID')).toBe(firstAttemptId)
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+    await waitFor(() => {
+      expect(readDefinition('Attempt ID')).not.toBe(firstAttemptId)
+    })
+    expect(notes).toHaveValue('Checked readiness probe path')
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+    expect(screen.getByRole('heading', { level: 2, name: 'Attempt passed' })).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('status')).getByText('Checked readiness probe path')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start new attempt' })).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('shows a ticking clock on a module final, supports untimed opt-in for the same grade, and preserves notes on restart', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-21T12:00:00.000Z'))
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => Date.now(),
+    })
+
+    renderExercise({ exerciseId: BROWSER_OUTAGE_ID, api })
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Browser outage' })).toBeInTheDocument()
+    expect(screen.getByText('A pod fails its readiness probe')).toBeInTheDocument()
+    expect(screen.getByRole('timer', { name: 'Elapsed time' })).toHaveTextContent('00:00')
+
+    const notes = screen.getByRole('textbox', { name: 'Investigation notes' })
+    await user.type(notes, 'Readiness probe hits wrong port 8081')
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
+
+    const firstVariant = readDefinition('Variant')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+    })
+    expect(screen.getByRole('timer', { name: 'Elapsed time' })).toHaveTextContent('00:05')
+
+    const untimedCheckbox = screen.getByRole('checkbox', {
+      name: 'Take this final without a clock',
+    })
+    await user.click(untimedCheckbox)
+    expect(untimedCheckbox).toBeChecked()
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/Untimed mode is on\. No clock is shown, for the same grade\./)
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    const dialog = screen.getByRole('dialog', { name: 'Restart this exercise?' })
+    expect(within(dialog).getByText(/new variant is assigned/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Untimed mode stays active/i)).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/notes are kept and will not be destroyed/i)
+    ).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm restart' }))
+
+    await waitFor(() => {
+      expect(readDefinition('Variant')).not.toBe(firstVariant)
+    })
+    expect(notes).toHaveValue('Readiness probe hits wrong port 8081')
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Attempt history' })).toBeInTheDocument()
+
+    await user.click(untimedCheckbox)
+    expect(screen.getByRole('timer', { name: 'Elapsed time' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+    expect(screen.getByRole('heading', { level: 2, name: 'Attempt passed' })).toBeInTheDocument()
+  })
+
+  it('enforces restart limits on an act final and supports failed grading and starting a new attempt', async () => {
+    const user = userEvent.setup()
+    let clock = 1_700_000_000_000
+    let submissions = 0
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+      gradeAttempt: () => {
+        submissions += 1
+        return submissions === 1 ? 'failed' : 'passed'
+      },
+    })
+
+    renderExercise({ exerciseId: ACT_FINAL_ID, api, now: () => clock })
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Restarts')).toBe('0 of 2 used')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    expect(screen.getByText(/uses restart 1 of 2/i)).toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+    await waitFor(() => {
+      expect(readDefinition('Restarts')).toBe('1 of 2 used')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    expect(screen.getByText(/uses restart 2 of 2/i)).toBeInTheDocument()
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+    await waitFor(() => {
+      expect(readDefinition('Restarts')).toBe('2 of 2 used')
+    })
+
+    expect(screen.getByRole('button', { name: 'Restart exercise' })).toBeDisabled()
+    expect(screen.getByText(/Restart limit reached \(2 of 2 restarts used\)/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Failed')
+    })
+    expect(screen.getByRole('heading', { level: 2, name: 'Attempt failed' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start new attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('displays and dismisses API errors cleanly', async () => {
+    const user = userEvent.setup()
+    const failingApi: ApiClient = {
+      getMe: async () => err({ code: 'network', message: 'Offline' }),
+      startAttempt: async () => err({ code: 'server_error', message: 'Cluster controller busy' }),
+      getAttempt: async () => err({ code: 'not_found', message: 'Missing' }),
+      submitAttempt: async () => err({ code: 'server_error', message: 'Submit failed' }),
+    }
+
+    renderExercise({ exerciseId: BROWSER_OUTAGE_ID, api: failingApi })
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByText('Cluster controller busy')).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(within(alert).getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('renders an exercise-not-found state for unknown or invalid IDs and an alert if the outline fails', async () => {
+    const { unmount } = renderExercise({ exerciseId: 'does-not-exist' })
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Exercise not found' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'course map' })).toHaveAttribute('href', '/acts')
+    expect(await axeViolations()).toEqual([])
+    unmount()
+
+    const invalid = renderExercise({ exerciseId: 'BAD ID!' })
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Exercise not found' })
+    ).toBeInTheDocument()
+    invalid.unmount()
+
+    renderExercise({
+      exerciseId: BROWSER_OUTAGE_ID,
+      outline: err([
+        {
+          file: 'packages/content/outline/act-1.json',
+          field: 'modules.0.outage',
+          message: 'invalid',
+        },
+      ]),
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'packages/content/outline/act-1.json: modules.0.outage: invalid'
+    )
+    expect(await axeViolations()).toEqual([])
+  })
+})

@@ -18,6 +18,8 @@ import { match, type Result } from '@sra/domain/result'
 
 import { Badge, Card, Heading, type BadgeTone } from '../ui'
 import styles from './ActsCourseMap.module.css'
+import { exerciseHref } from './links'
+import { RouteLink } from './RouteLink'
 
 export type CourseMapLearner =
   | { readonly status: 'signed_out' }
@@ -144,15 +146,34 @@ function ActSection({
                     </dd>
                   </div>
                   {module.lectures.length > 0 && (
-                    <div className={styles.metaRow}>
-                      <dt>Lectures</dt>
-                      <dd>{plural(module.lectures.length, 'lecture', 'lectures')}</dd>
-                    </div>
+                    <>
+                      <div className={styles.metaRow}>
+                        <dt>Lectures</dt>
+                        <dd>{plural(module.lectures.length, 'lecture', 'lectures')}</dd>
+                      </div>
+                      <div className={styles.metaRow}>
+                        <dt>Practice</dt>
+                        <dd>
+                          <ul className={styles.practiceList}>
+                            {module.lectures.map((lecture) => (
+                              <li key={lecture.id}>
+                                <RouteLink to={exerciseHref(lecture.exercise.id)}>
+                                  {lecture.exercise.title}
+                                </RouteLink>
+                              </li>
+                            ))}
+                          </ul>
+                        </dd>
+                      </div>
+                    </>
                   )}
                   <div className={styles.metaRow}>
                     <dt>Outage</dt>
                     <dd>
-                      {module.outage.title}: {module.outage.summary}
+                      <RouteLink to={exerciseHref(module.outage.id)}>
+                        {module.outage.title}
+                      </RouteLink>
+                      : {module.outage.summary}
                     </dd>
                   </div>
                 </dl>
@@ -170,7 +191,7 @@ function ActSection({
       <Card>
         <div className={styles.cardHeader}>
           <Heading level={3} size="sm">
-            {act.final.title}
+            <RouteLink to={exerciseHref(act.final.id)}>{act.final.title}</RouteLink>
           </Heading>
           {finalBadge ? (
             <Badge tone={finalBadge.tone}>{finalBadge.label}</Badge>
