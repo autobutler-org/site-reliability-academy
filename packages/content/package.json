@@ -1,0 +1,7 @@
+{
+  "name": "@sra/content",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Schemas and loaders for course content: pure TypeScript, no React, no DOM, nothing from src/. Imported by subpath, e.g. @sra/content/placeholder."
+}

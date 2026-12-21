@@ -83,7 +83,7 @@ build: node_modules ## Type-check and build both pages into dist/
 test: test/unit ## Run unit tests (not e2e)
 
 .PHONY: test/unit
-test/unit: node_modules ## Run the Vitest suites (engine, course, progress, UI)
+test/unit: node_modules ## Run the Vitest suites (engine, domain, content, course, progress, UI)
 	npm test
 
 .PHONY: test/coverage

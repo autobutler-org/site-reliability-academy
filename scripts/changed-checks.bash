@@ -49,7 +49,7 @@ while IFS= read -r path; do
     case "${path}" in
         '' | docs/*) ;;
         src/* | e2e/* | index.html | play.html | playwright.config.ts | vite.config.ts) need code e2e ;;
-        packages/engine/*) need code e2e ;;
+        packages/engine/* | packages/domain/* | packages/content/*) need code e2e ;;
         scripts/* | git/*) need scripts ;;
         */*) need "${CHECKS[@]}" ;;
         *.md) ;;

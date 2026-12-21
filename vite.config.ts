@@ -51,6 +51,22 @@ export default defineConfig(({ command, isPreview }) => ({
       {
         extends: true,
         test: {
+          name: 'domain',
+          environment: 'node',
+          include: ['packages/domain/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'content',
+          environment: 'node',
+          include: ['packages/content/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: 'ui',
           environment: 'jsdom',
           setupFiles: ['./src/test/setup.ts'],

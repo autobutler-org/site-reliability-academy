@@ -10,6 +10,9 @@ const purityMessage =
 const enginePurityMessage =
   'packages/engine is the framework-free simulation the whole site builds on: it may not import React, Zustand or anything from src/.'
 
+const corePurityMessage =
+  'packages/domain and packages/content are the pure core: they may not import React, Zustand or anything from src/.'
+
 export default tseslint.config(
   { ignores: ['dist', 'coverage', 'node_modules', 'playwright-report', 'test-results', '.claude'] },
 
@@ -44,6 +47,26 @@ export default tseslint.config(
               group: ['**/src/**', '**/features/**', '**/store/**', '**/content/**'],
               message: enginePurityMessage,
             },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    files: ['packages/domain/**/*.{ts,tsx}', 'packages/content/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'react', message: corePurityMessage },
+            { name: 'react-dom', message: corePurityMessage },
+            { name: 'react-dom/client', message: corePurityMessage },
+            { name: 'zustand', message: corePurityMessage },
+          ],
+          patterns: [
+            { group: ['**/src/**', '**/features/**', '**/store/**'], message: corePurityMessage },
           ],
         },
       ],

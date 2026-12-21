@@ -123,7 +123,7 @@ running raw commands. `make help` lists everything; these are the ones that matt
 | `make check`      | the gate: `check/format`, `check/lint`, `check/types`, `check/spelling`, `test/unit` |
 | `make check/fast` | staged files only: prettier and cspell; what the pre-commit hook runs                |
 | `make fix`        | ESLint autofix, then Prettier                                                        |
-| `make test/unit`  | the Vitest projects (engine, course and progress in Node; UI in jsdom)               |
+| `make test/unit`  | the Vitest projects (engine, domain, content, course, progress in Node; UI in jsdom) |
 | `make test/e2e`   | the Playwright suites against a production build                                     |
 | `make serve`      | the Vite dev server                                                                  |
 | `make build`      | type-check and build both pages into `dist/`                                         |
