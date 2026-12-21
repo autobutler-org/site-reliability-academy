@@ -1,0 +1,53 @@
+name: Changed checks
+description: >-
+  Which checks this change needs, from the paths it touches. Needs a checkout with
+  fetch-depth 2. On a push to main or a manual run every output is empty, and an empty
+  output runs the check.
+outputs:
+  code:
+    description: "'false' when the change cannot affect lint, types, unit tests or the build."
+    value: ${{ steps.checks.outputs.code }}
+  e2e:
+    description: "'false' when the change cannot affect the Playwright suites."
+    value: ${{ steps.checks.outputs.e2e }}
+  audit:
+    description: "'false' when the change cannot affect the shipped dependencies."
+    value: ${{ steps.checks.outputs.audit }}
+  workflows:
+    description: "'false' when the change cannot affect the workflows."
+    value: ${{ steps.checks.outputs.workflows }}
+  scripts:
+    description: "'false' when the change cannot affect scripts/ or git/hooks/."
+    value: ${{ steps.checks.outputs.scripts }}
+runs:
+  using: composite
+  steps:
+    # A pull request is checked out as its merge into main, so the merge's first parent is
+    # the main it was tested against. A merge group can hold several pull requests, so its
+    # base is the commit the whole group sits on. --no-renames lists a moved file under its
+    # old path as well as its new one. If the diff fails, the step and the job fail: a
+    # required check never passes because its filter broke.
+    - name: Work out which checks this change needs
+      id: checks
+      if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+      shell: bash
+      env:
+        MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+      run: |
+        if [[ -n "${MERGE_GROUP_BASE}" ]]; then
+          git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE}"
+          base="${MERGE_GROUP_BASE}"
+        else
+          git rev-parse --verify --quiet 'HEAD^2' >/dev/null || {
+            echo "HEAD is not the pull request's merge commit, so its base is unknown."
+            exit 1
+          }
+          base="$(git rev-parse 'HEAD^1')"
+        fi
+        paths="$(git diff --name-only --no-renames "${base}" HEAD)"
+        checks="$(./scripts/changed-checks.bash <<<"${paths}")"
+        echo "Changed paths:"
+        echo "${paths}"
+        echo "Checks:"
+        echo "${checks}"
+        echo "${checks}" >>"${GITHUB_OUTPUT}"

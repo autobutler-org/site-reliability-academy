@@ -18,32 +18,48 @@ defaults:
 permissions:
   contents: read
 jobs:
+  # check, check-misc and e2e are required on main, so each one always runs and always
+  # reports. Its "Changed checks" step reads the paths a pull request or a merge group
+  # touches, and the steps that change cannot affect are skipped inside the job
+  # (scripts/changed-checks.bash holds the list). A step runs unless its output is exactly
+  # 'false', so a push to main, a manual run and a path no area claims all run everything,
+  # and a filter that fails fails the job.
   check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Changed checks
+        id: changes
+        uses: ./.github/actions/changed-checks
       - name: Setup Node
         uses: ./.github/actions/setup-node
       - name: Check formatting
         run: make check/format
       - name: Lint
+        if: steps.changes.outputs.code != 'false'
         run: make check/lint
       - name: Type-check
+        if: steps.changes.outputs.code != 'false'
         run: make check/types
       # The unit tests, failing below the coverage floor in vite.config.ts.
       - name: Unit tests with coverage
+        if: steps.changes.outputs.code != 'false'
         run: make test/coverage
       - name: Upload coverage report
-        if: always()
+        if: always() && steps.changes.outputs.code != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: coverage/
           retention-days: 7
       - name: Build
+        if: steps.changes.outputs.code != 'false'
         run: make build
       - name: Upload build
+        if: steps.changes.outputs.code != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -60,20 +76,31 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Changed checks
+        id: changes
+        uses: ./.github/actions/changed-checks
       - name: Setup Node
         uses: ./.github/actions/setup-node
       - name: Spellcheck
         run: make check/spelling
       - name: Audit the shipped dependencies
+        if: steps.changes.outputs.audit != 'false'
         run: make check/audit
       - name: Check the shipped dependencies' licenses
         run: make check/licenses
       # A broken workflow fails silently or only on main (the deploy job never runs on a PR), so
-      # lint every workflow on every pull request.
+      # lint every workflow on every pull request that could have changed one.
       - name: Lint the workflows
+        if: steps.changes.outputs.workflows != 'false'
         run: make check/workflows
       - name: Test the commit hooks
+        if: steps.changes.outputs.scripts != 'false'
         run: make test/check/fast
+      - name: Test the path filter
+        if: steps.changes.outputs.scripts != 'false'
+        run: make test/changed-checks
       # Merge queue, push and manual runs have no pull request to read, so they skip this.
       - name: Check for AI attribution
         if: github.event_name == 'pull_request'
@@ -86,11 +113,19 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Changed checks
+        id: changes
+        uses: ./.github/actions/changed-checks
       - name: Setup Node
+        if: steps.changes.outputs.e2e != 'false'
         uses: ./.github/actions/setup-node
       - name: Install Chromium
+        if: steps.changes.outputs.e2e != 'false'
         run: npx playwright install --with-deps chromium
       - name: End-to-end tests
+        if: steps.changes.outputs.e2e != 'false'
         run: make test/e2e
       - name: Upload traces
         if: failure()
