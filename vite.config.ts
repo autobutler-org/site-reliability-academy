@@ -28,11 +28,21 @@ export default defineConfig(({ command, isPreview }) => ({
     // get a PR through.
     coverage: {
       provider: 'v8',
-      include: ['src/**', 'packages/**'],
+      include: ['src/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'],
       exclude: ['**/*.test.*', '**/__fixtures__/**', 'src/test/**', '**/*.d.ts'],
       reporter: ['text-summary', 'html'],
-      thresholds: { statements: 90, branches: 83, functions: 91, lines: 91 },
+      thresholds: {
+        statements: 90,
+        branches: 83,
+        functions: 91,
+        lines: 91,
+        // Pure code is cheap to test, so the domain package is held to all of it.
+        'packages/domain/**': { statements: 100, branches: 100, functions: 100, lines: 100 },
+      },
     },
+    // No test reaches the real network. The pure packages may not read the real clock or real
+    // randomness either: src/test/realWorld.ts fails a test that does.
+    setupFiles: ['./src/test/noRealNetwork.ts'],
     projects: [
       {
         extends: true,
@@ -53,6 +63,7 @@ export default defineConfig(({ command, isPreview }) => ({
         test: {
           name: 'domain',
           environment: 'node',
+          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
           include: ['packages/domain/**/*.test.ts'],
         },
       },
@@ -61,7 +72,17 @@ export default defineConfig(({ command, isPreview }) => ({
         test: {
           name: 'content',
           environment: 'node',
+          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
           include: ['packages/content/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'guard',
+          environment: 'node',
+          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
+          include: ['src/test/**/*.test.ts'],
         },
       },
       {

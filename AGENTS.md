@@ -165,8 +165,16 @@ link.**
 - **Unit tests and a coverage floor** — `make test/coverage` fails when statements, branches,
   functions or lines drop below the thresholds in `vite.config.ts`. They sit just under the
   current numbers: new code brings its tests. Raise them as coverage grows; never lower them to
-  get a PR through. The course validator fails on duplicate or malformed IDs and on a lesson that
+  get a PR through. `packages/domain` has its own floor there, 100% on all four: pure code is cheap
+  to test. The course validator fails on duplicate or malformed IDs and on a lesson that
   names a game chapter that doesn't exist.
+- **No real network, clock or randomness in tests** — `src/test/noRealNetwork.ts` runs before
+  every Vitest project and fails a test that calls `fetch` or opens an `XMLHttpRequest` or a
+  `WebSocket`. `src/test/noRealClockOrRandomness.ts` runs before the `domain` and `content` projects
+  and fails a test that reads `Date.now()`, argument-less `new Date()`, `Math.random()` or
+  `crypto`'s randomness. Pass the value in, or fake it with `vi.setSystemTime`, `vi.spyOn` or
+  `vi.stubGlobal`. A bare `vi.useFakeTimers()` starts from the real clock, so call
+  `vi.setSystemTime` first.
 - **Workflows** — `make check/workflows` runs actionlint (with shellcheck on every `run:` step)
   over `.github/workflows`. The deploy job only runs on `main`, so a mistake there would
   otherwise first show up after a merge.
