@@ -427,3 +427,22 @@ a {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
 }
+@media print {
+  .site-header,
+  .portfolio-export,
+  .skip-link {
+    display: none !important;
+  }
+  .portfolio-page {
+    max-width: none;
+  }
+  .portfolio-entry {
+    break-inside: avoid;
+    border-bottom: 1px solid #777;
+    padding: 1rem 0;
+  }
+  .portfolio-entry a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

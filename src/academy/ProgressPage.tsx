@@ -47,6 +47,9 @@ export function ProgressPage() {
     <article>
       <h1>Your progress</h1>
       <p>
+        <a href="#/portfolio">View your portfolio</a>
+      </p>
+      <p>
         Progress is saved in this browser only. There's no account. To move it to another browser or
         computer, export it here and import it there.
       </p>

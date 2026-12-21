@@ -26,6 +26,9 @@ export function Header() {
           <li>
             <NavLink to="/progress">Your progress</NavLink>
           </li>
+          <li>
+            <NavLink to="/portfolio">Portfolio</NavLink>
+          </li>
           {resume && (
             <li>
               <Link to={resume} className="button button-small">

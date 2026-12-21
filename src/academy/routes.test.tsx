@@ -47,6 +47,7 @@ describe('ACADEMY_ROUTES', () => {
       '/exercise/:exerciseId',
       '/lesson/:lessonId',
       '/progress',
+      '/portfolio',
       '*',
     ])
     expect(ACADEMY_ROUTES.at(-1)).toMatchObject({ kind: 'page', path: '*' })
