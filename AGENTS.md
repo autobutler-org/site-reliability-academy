@@ -164,6 +164,11 @@ link.**
 - **Workflows** — `make check/workflows` runs actionlint (with shellcheck on every `run:` step)
   over `.github/workflows`. The deploy job only runs on `main`, so a mistake there would
   otherwise first show up after a merge.
+- **Path filters** — on a pull request and in the merge queue, each CI job skips the steps the
+  changed paths cannot affect: a docs-only change runs formatting, spelling and the attribution
+  check, and nothing else. `scripts/changed-checks.bash` holds the list of areas, and a path no area
+  claims runs everything. A new top-level folder, package or track gets a line there, and
+  `make test/changed-checks` gets a case for it. A push to `main` always runs everything.
 - **Dependencies** — `make check/audit`: no known vulnerability in what the site ships. Dev
   tooling is kept current by Renovate.
 - **E2E** — the Playwright suites, with axe accessibility checks, in their own job.

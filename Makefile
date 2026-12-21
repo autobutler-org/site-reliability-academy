@@ -98,6 +98,10 @@ test/e2e: node_modules ## Run the Playwright suite against a production build
 test/check/fast: node_modules ## Prove check/fast reads the index and names the fix
 	./scripts/check-fast-test.bash
 
+.PHONY: test/changed-checks
+test/changed-checks: ## Prove CI's path filter skips only what a change cannot affect
+	./scripts/changed-checks-test.bash
+
 ##@ Code quality
 
 .PHONY: check
