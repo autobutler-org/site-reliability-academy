@@ -117,16 +117,16 @@ Use the existing targets to build, run, test and check the codebase rather than 
 shell commands. If an action needs to be repeatable, add a target rather than
 running raw commands. `make help` lists everything; these are the ones that matter day to day.
 
-| Target            | What it does                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------ |
-| `make setup`      | `npm ci`, Playwright's Chromium, and the git hooks                                   |
-| `make check`      | the gate: `check/format`, `check/lint`, `check/types`, `check/spelling`, `test/unit` |
-| `make check/fast` | staged files only: prettier and cspell; what the pre-commit hook runs                |
-| `make fix`        | ESLint autofix, then Prettier                                                        |
-| `make test/unit`  | the Vitest projects (engine, domain, content, course, progress in Node; UI in jsdom) |
-| `make test/e2e`   | the Playwright suites against a production build                                     |
-| `make serve`      | the Vite dev server                                                                  |
-| `make build`      | type-check and build both pages into `dist/`                                         |
+| Target            | What it does                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `make setup`      | `npm ci`, Playwright's Chromium, and the git hooks                                         |
+| `make check`      | the gate: `check/format`, `check/lint`, `check/types`, `check/spelling`, `test/unit`       |
+| `make check/fast` | staged files only: prettier and cspell; what the pre-commit hook runs                      |
+| `make fix`        | ESLint autofix, then Prettier                                                              |
+| `make test/unit`  | the Vitest projects (engine, domain, content, course, progress, lint in Node; UI in jsdom) |
+| `make test/e2e`   | the Playwright suites against a production build                                           |
+| `make serve`      | the Vite dev server                                                                        |
+| `make build`      | type-check and build both pages into `dist/`                                               |
 
 GNU make is required. On macOS the system `make` is BSD make and cannot read this Makefile — use
 `gmake`, which is what `git/hooks/pre-commit` does.
@@ -150,7 +150,13 @@ link.**
   alone.
 - **Lint** — ESLint, including the engine boundary: nothing under `packages/engine` may import
   React, zustand or anything under `src/`, and `src/content`, `src/course` and
-  `src/progress/progress.ts` must stay pure. **Warnings fail too** (`--max-warnings 0`): fix the
+  `src/progress/progress.ts` must stay pure. It also holds the functional conventions, as the table
+  in ADR 0001 scopes them: no `class` or `this` anywhere; no `let`, `throw`, throwing `.parse()`,
+  non-`readonly` field or array, or non-exhaustive `switch` in `packages/domain` and
+  `packages/content`; no parameter mutation there or in the engine; and no `fetch`, storage, DOM,
+  `Date.now()`, `Math.random()` or argument-less `new Date()` in the pure code.
+  `eslint.config.test.ts` lints a bad sample for each rule, and a new rule gets a case there.
+  **Warnings fail too** (`--max-warnings 0`): fix the
   warning, or disable it on that line with a comment saying why.
 - **Types** — `tsc -b --noEmit` over every project, including `e2e/`.
 - **Spelling** — `make check/spelling` runs cspell against `cspell.json`. A new proper noun, tool or
