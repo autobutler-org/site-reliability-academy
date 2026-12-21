@@ -49,7 +49,9 @@ expect "a workflow runs everything" "${ALL}" .github/workflows/ci.yml
 expect "the lockfile runs everything" "${ALL}" package-lock.json
 expect "the Makefile runs everything" "${ALL}" Makefile
 expect "a root config runs everything" "${ALL}" cspell.json
-expect "a package this list does not know runs everything" "${ALL}" packages/domain/index.ts
+expect "the domain package runs the code checks and the browser tests" "code e2e" packages/domain/placeholder.ts
+expect "the content package runs the code checks and the browser tests" "code e2e" packages/content/placeholder.ts
+expect "a package this list does not know runs everything" "${ALL}" packages/game/index.ts
 expect "a folder this list does not know runs everything" "${ALL}" tracks/git/src/main.tsx
 expect "a markdown file in an unknown folder runs everything" "${ALL}" tracks/git/README.md
 expect "one unknown path among known ones runs everything" "${ALL}" docs/authoring.md src/main.tsx renovate.json

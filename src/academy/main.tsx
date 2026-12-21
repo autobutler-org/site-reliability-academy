@@ -1,6 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { contentPlaceholder } from '@sra/content/placeholder'
+import { domainPlaceholder } from '@sra/domain/placeholder'
+
 import '../index.css'
 import { COURSE, gameLessonsOf } from '../course'
 import { progressFromGameSave } from '../progress/fromGameSave'
@@ -11,6 +14,7 @@ import { App } from './App'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing #root element')
+root.dataset.packages = [domainPlaceholder(), contentPlaceholder()].join(' ')
 
 const storage = browserStorage()
 const store = createProgressStore(storage)

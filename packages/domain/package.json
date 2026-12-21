@@ -1,0 +1,10 @@
+{
+  "name": "@sra/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The academy's pure domain: types, reducers and the wire-contract schemas graupel-api copies. No React, no DOM, no side effects. Imported by subpath, e.g. @sra/domain/placeholder.",
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
