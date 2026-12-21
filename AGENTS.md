@@ -162,6 +162,9 @@ link.**
   **Warnings fail too** (`--max-warnings 0`): fix the
   warning, or disable it on that line with a comment saying why.
 - **Types** — `tsc -b --noEmit` over every project, including `e2e/`.
+- **Course content** — `make check/content` loads the acts-and-modules outline in
+  `packages/content/outline/` through its schemas and fails with one line per problem, naming the
+  file and the field.
 - **Spelling** — `make check/spelling` runs cspell against `cspell.json`. A new proper noun, tool or
   acronym fails the build until it is added to `words` there. `ignoreWords` holds British spellings
   that are already in shipped code or saved-game keys (`versionBehaviour`); don't add to it.

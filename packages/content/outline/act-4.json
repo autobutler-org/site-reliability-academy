@@ -1,0 +1,138 @@
+{
+  "id": "act-4",
+  "number": 4,
+  "title": "Seeing",
+  "modules": [
+    {
+      "id": "module-4-1",
+      "number": 1,
+      "title": "Instrumenting a service with OpenTelemetry",
+      "runsIn": "cluster",
+      "rounds": ["reliability"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-1",
+        "title": "Module 4.1 outage",
+        "summary": "The failing service has no telemetry; add it to find the fault"
+      }
+    },
+    {
+      "id": "module-4-2",
+      "number": 2,
+      "title": "Metrics, queries and dashboards that answer a question",
+      "runsIn": "cluster",
+      "rounds": ["reliability"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-2",
+        "title": "Module 4.2 outage",
+        "summary": "A fault visible only in the tail"
+      }
+    },
+    {
+      "id": "module-4-3",
+      "number": 3,
+      "title": "Logs and traces, and moving between them",
+      "runsIn": "cluster",
+      "rounds": ["troubleshooting"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-3",
+        "title": "Module 4.3 outage",
+        "summary": "A request that fails three services away"
+      }
+    },
+    {
+      "id": "module-4-4",
+      "number": 4,
+      "title": "Performance: where the time goes, by resource and by request",
+      "runsIn": "cluster",
+      "rounds": ["troubleshooting"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-4",
+        "title": "Module 4.4 outage",
+        "summary": "Slow, with no errors anywhere"
+      }
+    },
+    {
+      "id": "module-4-5",
+      "number": 5,
+      "title": "Choosing SLIs from what a user is trying to do",
+      "runsIn": "cluster",
+      "rounds": ["reliability"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-5",
+        "title": "Module 4.5 outage",
+        "summary": "An SLI that stays green while users fail"
+      }
+    },
+    {
+      "id": "module-4-6",
+      "number": 6,
+      "title": "Setting an SLO and doing the error budget arithmetic, including dependencies",
+      "runsIn": "cluster",
+      "rounds": ["reliability"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-6",
+        "title": "Module 4.6 outage",
+        "summary": "A target the dependencies cannot meet"
+      }
+    },
+    {
+      "id": "module-4-7",
+      "number": 7,
+      "title": "Alerting on burn rate, and alert quality",
+      "runsIn": "cluster",
+      "rounds": ["reliability"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-7",
+        "title": "Module 4.7 outage",
+        "summary": "A slow burn no threshold alert catches"
+      }
+    },
+    {
+      "id": "module-4-8",
+      "number": 8,
+      "title": "Error budget policy, and the conversation with product when it is spent",
+      "runsIn": "cluster",
+      "rounds": ["reliability", "behavioral"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-8",
+        "title": "Module 4.8 outage",
+        "summary": "The budget is gone; decide what ships"
+      }
+    },
+    {
+      "id": "module-4-9",
+      "number": 9,
+      "title": "Audit logs and security signals: seeing what should not happen",
+      "runsIn": "cluster",
+      "rounds": ["security"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-4-9",
+        "title": "Module 4.9 outage",
+        "summary": "A service account is busy at 3 a.m."
+      }
+    }
+  ],
+  "final": {
+    "pressure": "act_final",
+    "id": "final-4",
+    "title": "Act IV final"
+  }
+}

@@ -1,0 +1,194 @@
+{
+  "id": "act-5",
+  "number": 5,
+  "title": "Resilience",
+  "modules": [
+    {
+      "id": "module-5-1",
+      "number": 1,
+      "title": "Load balancing and failure domains",
+      "runsIn": "cluster",
+      "rounds": ["design"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-1",
+        "title": "Module 5.1 outage",
+        "summary": "One zone goes away"
+      }
+    },
+    {
+      "id": "module-5-2",
+      "number": 2,
+      "title": "Overload, retries, backoff and cascading failure",
+      "runsIn": "cluster",
+      "rounds": ["design"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-2",
+        "title": "Module 5.2 outage",
+        "summary": "A retry storm"
+      }
+    },
+    {
+      "id": "module-5-3",
+      "number": 3,
+      "title": "Kubernetes under load: scheduling, autoscaling, disruption budgets, upgrades",
+      "runsIn": "cluster",
+      "rounds": ["kubernetes"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-3",
+        "title": "Module 5.3 outage",
+        "summary": "An upgrade takes the service down"
+      }
+    },
+    {
+      "id": "module-5-4",
+      "number": 4,
+      "title": "Capacity and cost",
+      "runsIn": "cluster",
+      "rounds": ["design"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-4",
+        "title": "Module 5.4 outage",
+        "summary": "A launch that outgrows the cluster; a bill that does too"
+      }
+    },
+    {
+      "id": "module-5-5",
+      "number": 5,
+      "title": "State: replication, consistency and consensus",
+      "runsIn": "cluster",
+      "rounds": ["distributed_systems"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-5",
+        "title": "Module 5.5 outage",
+        "summary": "Two leaders"
+      }
+    },
+    {
+      "id": "module-5-6",
+      "number": 6,
+      "title": "Databases in production: backup, restore, migrations, connection pools",
+      "runsIn": "cluster",
+      "rounds": ["distributed_systems"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-6",
+        "title": "Module 5.6 outage",
+        "summary": "The backup exists and does not restore"
+      }
+    },
+    {
+      "id": "module-5-7",
+      "number": 7,
+      "title": "Queues, batch jobs and pipelines",
+      "runsIn": "cluster",
+      "rounds": ["distributed_systems"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-7",
+        "title": "Module 5.7 outage",
+        "summary": "A backlog that never drains"
+      }
+    },
+    {
+      "id": "module-5-8",
+      "number": 8,
+      "title": "Chaos and disaster testing",
+      "runsIn": "cluster",
+      "rounds": ["reliability"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-8",
+        "title": "Module 5.8 outage",
+        "summary": "The learner designs and runs the outage"
+      }
+    },
+    {
+      "id": "module-5-9",
+      "number": 9,
+      "title": "Access and isolation: RBAC, network policy and pod security",
+      "runsIn": "cluster",
+      "rounds": ["security"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-9",
+        "title": "Module 5.9 outage",
+        "summary": "One compromised pod can reach everything"
+      }
+    },
+    {
+      "id": "module-5-10",
+      "number": 10,
+      "title": "System design with numbers",
+      "runsIn": "cluster",
+      "rounds": ["design"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-10",
+        "title": "Module 5.10 outage",
+        "summary": "A design that fails on paper before it is built"
+      }
+    },
+    {
+      "id": "module-5-11",
+      "number": 11,
+      "title": "Service identity and mutual TLS: meshes, trust roots and rotation",
+      "runsIn": "cluster",
+      "rounds": ["security"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-11",
+        "title": "Module 5.11 outage",
+        "summary": "Rotating the certificate authority breaks half the services"
+      }
+    },
+    {
+      "id": "module-5-12",
+      "number": 12,
+      "title": "Responding to a security incident: contain, preserve, rotate",
+      "runsIn": "cluster",
+      "rounds": ["security", "incident"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-12",
+        "title": "Module 5.12 outage",
+        "summary": "A leaked credential in production"
+      }
+    },
+    {
+      "id": "module-5-13",
+      "number": 13,
+      "title": "Working without the internet: air-gapped clusters, mirrored registries, carrying a release in",
+      "runsIn": "cluster",
+      "rounds": ["security", "release"],
+      "lectures": [],
+      "outage": {
+        "pressure": "module_final",
+        "id": "outage-5-13",
+        "title": "Module 5.13 outage",
+        "summary": "A rollback, by hand, on a cluster that can reach nothing"
+      }
+    }
+  ],
+  "final": {
+    "pressure": "act_final",
+    "id": "final-5",
+    "title": "Act V final"
+  }
+}
