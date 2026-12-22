@@ -1,4 +1,8 @@
-import { HOW_RELIABLE_IS_ENOUGH, SPENDING_THE_ERROR_BUDGET } from './lessons/everyone'
+import {
+  CUSTOMER_JOURNEYS_TO_SLIS,
+  HOW_RELIABLE_IS_ENOUGH,
+  SPENDING_THE_ERROR_BUDGET,
+} from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import type { Track, Unit } from './types'
 
@@ -62,7 +66,8 @@ export const EVERYONE: Track = {
           3,
           "Reliability from the customer's seat",
           'Sort user journeys by importance and pick what to measure for each',
-          'SLIs, in plain words'
+          'SLIs, in plain words',
+          [CUSTOMER_JOURNEYS_TO_SLIS]
         ),
         module(
           4,
