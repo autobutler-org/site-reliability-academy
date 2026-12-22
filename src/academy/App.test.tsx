@@ -154,11 +154,14 @@ describe('the course map', () => {
       'href',
       '#/lesson/how-reliable-is-enough?track=everyone'
     )
+    expect(
+      screen.getByRole('link', { name: "Reliability from the customer's seat" })
+    ).toHaveAttribute('href', '#/lesson/customer-journeys-to-slis?track=everyone')
     expect(screen.getByRole('link', { name: 'The error budget' })).toHaveAttribute(
       'href',
       '#/lesson/spending-the-error-budget?track=everyone'
     )
-    expect(screen.getAllByText('Coming soon').length).toBe(7)
+    expect(screen.getAllByText('Coming soon').length).toBe(6)
   })
 
   it('redirects an unknown track to the Practitioner map', () => {
@@ -350,8 +353,32 @@ describe('the progress page', () => {
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
     expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '1 of 7 lessons'
+      '1 of 8 lessons'
     )
+  })
+})
+
+describe('Reliability for Everyone module 3 (#6)', () => {
+  it('plays the user journeys to SLIs exercise on the lesson page', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/customer-journeys-to-slis?track=everyone')
+    expect(
+      screen.getByRole('heading', { level: 1, name: "Reliability from the customer's seat" })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: '1. Sort the user journeys by customer importance',
+      })
+    ).toBeVisible()
+    await user.selectOptions(screen.getByLabelText('Rank for Write and save a document'), '1')
+    await user.click(screen.getByRole('radio', { name: /Share of save requests that succeed/ }))
+    await user.click(screen.getByRole('radio', { name: /Share of checkout attempts that finish/ }))
+    await user.click(screen.getByRole('radio', { name: /Share of search queries that return/ }))
+    await user.click(screen.getByRole('radio', { name: /Share of requested backups that deliver/ }))
+    await user.click(screen.getByRole('button', { name: 'Check my choices' }))
+    expect(screen.getByText('Goal met')).toBeVisible()
   })
 })
 

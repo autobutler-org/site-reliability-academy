@@ -2,11 +2,13 @@ import { lazy, Suspense, useEffect, useId } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { findScenario } from '@sra/engine/decision/scenarios'
+import { findJourneyScenario } from '@sra/engine/journeys/scenarios'
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
 import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
+import { JourneysPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
 import { NinesGame } from '../features/nines'
 import { target } from '../features/nines/format'
@@ -208,6 +210,15 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
           <>
             <p>{summary}</p>
             {sloScenario && <SloWorkbench scenario={sloScenario} newSeed={randomSeed} />}
+          </>
+        )
+      }
+      case 'journeys': {
+        const journeyScenario = findJourneyScenario(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {journeyScenario && <JourneysPlayer scenario={journeyScenario} newSeed={randomSeed} />}
           </>
         )
       }

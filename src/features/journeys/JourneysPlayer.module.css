@@ -1,0 +1,309 @@
+.player {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.description {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.messages {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.message {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.sectionIntro {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.journeyList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.journeyItem {
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.journeyTop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.journeyTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rankTag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--chrome);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.journeySummary {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.journeyMeta {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.reorderControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rankLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.rankSelect {
+  font: inherit;
+  padding: 0.25rem var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  min-height: 2rem;
+}
+
+.measurementGroups {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.fieldset {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.legend {
+  font-weight: 700;
+  font-size: var(--text-md);
+  padding: 0 var(--space-1);
+}
+
+.candidateList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.optionCard,
+.optionCardSelected {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.optionCardSelected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--surface);
+}
+
+.optionCard input,
+.optionCardSelected input {
+  margin-top: 0.25rem;
+  accent-color: var(--accent);
+}
+
+.optionBody {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.optionTitle {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.optionDetail {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.feedbackRegion {
+  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.feedbackGood,
+.feedbackMiss {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.feedbackGood {
+  border-left: 4px solid var(--success);
+  color: var(--success-text);
+}
+
+.feedbackMiss {
+  border-left: 4px solid var(--danger);
+  color: var(--danger-text);
+}
+
+.feedbackHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.feedbackText {
+  margin: 0;
+  color: var(--text);
+}
+
+.sliReveal {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.scoreGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.scoreCard {
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.scoreCard dt {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.scoreCard dd {
+  margin: var(--space-1) 0 0;
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+
+.flawList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.flawItem {
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

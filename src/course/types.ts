@@ -24,12 +24,13 @@ export interface CheckItem {
    * `<chapter id>/<step id>` for a game lesson, `<scenario id>/<decision type or "keep">` for a
    * decision simulation, `<set id>/<scenario id or "keep">` for a path simulation,
    * `<scenario id>/<event id, SLI id, "target", or "goal">` for an SLO workbench simulation,
+   * `<scenario id>/<journey id, flaw id, "ranking", or "goal">` for a journeys simulation,
    * `<mission id>/goal` for terminal missions. Tests check that it exists.
    */
   from?: string
 }
 
-export type SimulationTool = 'decision' | 'path' | 'slo'
+export type SimulationTool = 'decision' | 'path' | 'slo' | 'journeys'
 
 /** One yes-or-no check a learner scores their own Keep against. Its `id` is permanent. */
 export interface RubricItem {
@@ -48,8 +49,9 @@ export type LessonDo =
    * A simulation, played on the lesson page itself. `tool` says which toolkit player runs it, and
    * `scenario` is looked up in that tool's registry: a decision scenario from
    * `@sra/engine/decision/scenarios` (docs/design/nines-game.md), a path scenario set from
-   * `@sra/engine/netpath/scenarios` (docs/design/week-6-follow-the-packet.md), or an SLO scenario
-   * from `@sra/engine/slo/scenarios` (docs/design/slo-workbench.md).
+   * `@sra/engine/netpath/scenarios` (docs/design/week-6-follow-the-packet.md), an SLO scenario
+   * from `@sra/engine/slo/scenarios` (docs/design/slo-workbench.md), or a journeys scenario from
+   * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md).
    */
   | { kind: 'simulation'; tool: SimulationTool; scenario: string; summary: string }
   | { kind: 'terminal'; missions: string[]; summary: string }

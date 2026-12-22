@@ -1,4 +1,5 @@
 import type { SimulationLesson } from '../types'
+import CUSTOMER_JOURNEYS_BRIEF from './briefs/customer-journeys-to-slis.md?raw'
 import HOW_RELIABLE_BRIEF from './briefs/how-reliable-is-enough.md?raw'
 import SPENDING_THE_ERROR_BUDGET_BRIEF from './briefs/spending-the-error-budget.md?raw'
 
@@ -110,4 +111,67 @@ export const SPENDING_THE_ERROR_BUDGET: SimulationLesson = {
   ],
 }
 
-export const EVERYONE_LESSONS = [HOW_RELIABLE_IS_ENOUGH, SPENDING_THE_ERROR_BUDGET]
+export const CUSTOMER_JOURNEYS_TO_SLIS: SimulationLesson = {
+  id: 'customer-journeys-to-slis',
+  title: "Reliability from the customer's seat",
+  summary:
+    'Sort Inkwell Notebooks user journeys by how much they matter to customers, then pick a plain-words measurement (an SLI) for each — spotting server numbers, averages, blind spots, and rare events that hide customer pain.',
+  brief: CUSTOMER_JOURNEYS_BRIEF,
+  do: {
+    kind: 'simulation',
+    tool: 'journeys',
+    scenario: 'notebooks-journeys',
+    summary:
+      'Rank Inkwell Notebooks’ four customer journeys from most critical to least critical, then pick one measurement for each journey in plain words. Check your choices to see why tempting server metrics, averages, blind vantage points, and rare events miss what customers actually feel.',
+  },
+  check: [
+    {
+      id: 'rank-by-customer-impact',
+      text: 'Explain why user journeys should be ranked by customer and business impact before deciding what to measure',
+      from: 'notebooks-journeys/ranking',
+    },
+    {
+      id: 'why-not-server-metrics',
+      text: 'Explain why server-side numbers like CPU usage or copy restarts can look healthy while customers are failing',
+      from: 'notebooks-journeys/server-side',
+    },
+    {
+      id: 'why-averages-hide-tail',
+      text: 'Explain why an average response time hides slow experiences that still hurt real customers',
+      from: 'notebooks-journeys/average-hides-tail',
+    },
+    {
+      id: 'why-vantage-matters',
+      text: 'Explain why measuring behind a load balancer can miss requests that never succeed for customers',
+      from: 'notebooks-journeys/blind-vantage',
+    },
+    {
+      id: 'why-rare-events-fail-as-slis',
+      text: 'Say why an event that rarely happens makes a poor SLI, and describe a good SLI in plain words (good customer outcomes out of valid attempts)',
+      from: 'notebooks-journeys/too-rare',
+    },
+  ],
+  reading: [
+    {
+      title: 'The Art of SLOs (Google SRE Classroom)',
+      href: 'https://sre.google/resources/practices-and-processes/art-of-slos/',
+      note: 'Google’s open-source workshop on turning user journeys into SLIs and SLOs (CC BY 4.0)',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 2: Implementing SLOs',
+      href: 'https://sre.google/workbook/implementing-slos/',
+      note: 'choosing SLIs that reflect customer experience and picking where to measure them',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 4: Service Level Objectives',
+      href: 'https://sre.google/sre-book/service-level-objectives/',
+      note: 'why distributions and thresholds beat averages when measuring what users feel',
+    },
+  ],
+}
+
+export const EVERYONE_LESSONS = [
+  HOW_RELIABLE_IS_ENOUGH,
+  CUSTOMER_JOURNEYS_TO_SLIS,
+  SPENDING_THE_ERROR_BUDGET,
+]

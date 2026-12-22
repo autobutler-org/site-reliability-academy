@@ -76,7 +76,10 @@ Every lesson page has the same four parts:
   a scenario (`follow-the-packet/not-private`) or the Keep (`follow-the-packet/keep`); `'slo'`
   runs an SLO workbench scenario from `@sra/engine/slo/scenarios` (`docs/design/slo-workbench.md`),
   whose `from` names an event (`notebooks-quarter-budget/planned-comments-launch`), an SLI,
-  `target`, or `goal`.
+  `target`, or `goal`; `'journeys'` runs a user-journeys-to-SLIs scenario from
+  `@sra/engine/journeys/scenarios` (`docs/design/everyone-module-3.md`), whose `from` names a
+  journey (`notebooks-journeys/write-and-save`), a measurement flaw
+  (`notebooks-journeys/server-side`), `ranking`, or `goal`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on

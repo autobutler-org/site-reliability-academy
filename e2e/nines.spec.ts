@@ -148,6 +148,96 @@ test('Reliability for Everyone module 2: from the course map through a simulated
   await expect(moduleLink.locator('..')).toContainText('Complete')
 })
 
+test('Reliability for Everyone module 3: from the course map through user journeys and SLIs', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page.getByRole('link', { name: "Reliability from the customer's seat" }).click()
+  await expect(page).toHaveURL(/#\/lesson\/customer-journeys-to-slis\?track=everyone$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: "Reliability from the customer's seat" })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: "Slack's outage on January 4th, 2021" })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await noAxeViolations(page, 'module 3 lesson page, before playing')
+
+  // First try tempting wrong measurements (one of each trap) without fixing the ranking.
+  const pickRegion = page.getByRole('region', {
+    name: 'Pick what to measure for each journey',
+  })
+  await pickRegion.getByRole('radio', { name: /Average CPU usage on the editor servers/ }).check()
+  await pickRegion
+    .getByRole('radio', { name: /Share of payments approved inside the billing service/ })
+    .check()
+  await pickRegion.getByRole('radio', { name: /Mean \(average\) response time/ }).check()
+  await pickRegion
+    .getByRole('radio', { name: /Days since the last full data-center power failure/ })
+    .check()
+
+  const checkChoicesRegion = page.getByRole('region', { name: 'Check your choices' })
+  await checkChoicesRegion.getByRole('button', { name: 'Check my choices' }).click()
+  await expect(checkChoicesRegion).toContainText('0 of 8')
+  const trapsList = checkChoicesRegion.getByRole('list', { name: 'Measurement traps spotted' })
+  await expect(trapsList).toContainText('Server-side number')
+  await expect(trapsList).toContainText('Measured behind the failure')
+  await expect(trapsList).toContainText('Average hides the slow tail')
+  await expect(trapsList).toContainText('Too rare to signal trouble')
+
+  // Sort the journeys using accessible controls (Move up + rank select; no dragging required).
+  const sortRegion = page.getByRole('region', { name: 'Sort user journeys by importance' })
+  await sortRegion.getByRole('button', { name: 'Move Write and save a document up' }).click()
+  await sortRegion.getByLabel('Rank for Write and save a document').selectOption('1')
+
+  // Pick the customer-facing SLI for every journey.
+  await pickRegion
+    .getByRole('radio', { name: /Share of save requests that succeed within 1 second/ })
+    .check()
+  await pickRegion
+    .getByRole('radio', {
+      name: /Share of checkout attempts that finish with a confirmed receipt/,
+    })
+    .check()
+  await pickRegion
+    .getByRole('radio', { name: /Share of search queries that return matching results/ })
+    .check()
+  await pickRegion
+    .getByRole('radio', {
+      name: /Share of requested backups that deliver a complete, downloadable archive/,
+    })
+    .check()
+
+  await checkChoicesRegion.getByRole('button', { name: 'Check my choices' }).click()
+  await expect(checkChoicesRegion).toContainText('Goal met:')
+  await expect(checkChoicesRegion).toContainText('8 of 8')
+  await noAxeViolations(page, 'module 3 lesson page, after goal met')
+
+  // Complete the lesson checklist and mark complete, then verify on the course map.
+  const checkSection = page.getByRole('region', { name: 'Check', exact: true })
+  const checkboxes = checkSection.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', { name: "Reliability from the customer's seat" })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+})
+
 test('Reliability for Everyone module 4: from the course map through a quarterly error budget', async ({
   page,
 }) => {
