@@ -236,6 +236,17 @@
   stroke-dasharray: 2 2;
 }
 
+.plannedBand {
+  fill: var(--accent);
+  opacity: 0.14;
+}
+
+.plannedRule {
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 3;
+}
+
 .budgetLineOk {
   fill: none;
   stroke: var(--accent);
@@ -299,6 +310,7 @@
 
 .swatchOk,
 .swatchBreach,
+.swatchPlanned,
 .swatchIncident {
   display: inline-block;
   width: 1.25rem;
@@ -313,10 +325,47 @@
   border-top: 3px dashed var(--danger);
 }
 
+.swatchPlanned {
+  height: 0.75rem;
+  background: var(--paper);
+  border: 1px dashed var(--accent);
+}
+
 .swatchIncident {
   height: 0.75rem;
   background: var(--chrome-hover);
   border: 1px solid var(--border-strong);
+}
+
+.postureBox {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-bottom: var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.postureHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.postureHeadline {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.spendBreakdown {
+  margin: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
 }
 
 .chartSummary {

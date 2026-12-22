@@ -1,4 +1,9 @@
-import { SLI_CATALOG, type IncidentShape, type SloEvaluation } from '@sra/engine/slo'
+import {
+  SLI_CATALOG,
+  type BudgetPosture,
+  type IncidentShape,
+  type SloEvaluation,
+} from '@sra/engine/slo'
 
 export function formatTarget(target: number): string {
   const pct = target * 100
@@ -43,8 +48,26 @@ export function incidentShapeLabel(shape: IncidentShape): string {
       return 'Traffic spike'
     case 'flappy-blip':
       return 'Flappy blip'
+    case 'planned-spend':
+      return 'Planned spend'
     default:
       return shape satisfies never
+  }
+}
+
+export function postureTone(posture: BudgetPosture): 'neutral' | 'accent' | 'success' | 'danger' {
+  switch (posture) {
+    case 'ready':
+      return 'neutral'
+    case 'healthy':
+      return 'success'
+    case 'caution':
+      return 'accent'
+    case 'exhausted':
+    case 'zero-budget':
+      return 'danger'
+    default:
+      return posture satisfies never
   }
 }
 
@@ -114,7 +137,7 @@ export function describeChart(evaluation: SloEvaluation, currentDay: number): st
     if (evaluation.totalBudgetEvents === 0) {
       return `Error budget chart for ${sliName} at ${targetText} before replay starts. A 100% target allows zero bad events.`
     }
-    return `Error budget chart for ${sliName} at ${targetText} before replay starts: 100% of the 30-day budget (${formatCount(evaluation.totalBudgetEvents)} bad events, ${formatDuration(evaluation.totalBudgetMinutes)}) is available.`
+    return `Error budget chart for ${sliName} at ${targetText} before replay starts: 100% of the ${evaluation.windowDays}-day budget (${formatCount(evaluation.totalBudgetEvents)} bad events, ${formatDuration(evaluation.totalBudgetMinutes)}) is available.`
   }
 
   const day = evaluation.days[currentDay - 1]

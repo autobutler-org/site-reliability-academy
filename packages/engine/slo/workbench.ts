@@ -12,6 +12,7 @@ export function startWorkbench(scenario: SloScenario, seed = scenario.seed): Wor
     target: scenario.initialTarget,
     currentDay: 0,
     playing: false,
+    disabledEventIds: [],
     goalMet: false,
     checksAttempted: 0,
   }
@@ -53,6 +54,19 @@ export function reduceWorkbench(
       const nextDay = clampDay(state.currentDay + 1, scenario.windowDays)
       const finished = nextDay >= scenario.windowDays
       return { ...state, currentDay: nextDay, playing: !finished }
+    }
+    case 'toggleEvent': {
+      const event = scenario.incidents.find((incident) => incident.id === action.eventId)
+      if (!event?.optional) return state
+      const isDisabled = state.disabledEventIds.includes(action.eventId)
+      const nextDisabled = isDisabled
+        ? state.disabledEventIds.filter((id) => id !== action.eventId)
+        : [...state.disabledEventIds, action.eventId]
+      return { ...state, disabledEventIds: nextDisabled }
+    }
+    case 'restoreEvents': {
+      if (state.disabledEventIds.length === 0) return state
+      return { ...state, disabledEventIds: [] }
     }
     case 'checkGoal': {
       const month = generateMonth(scenario, state.seed)

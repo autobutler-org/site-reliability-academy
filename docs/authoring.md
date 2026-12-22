@@ -73,7 +73,10 @@ Every lesson page has the same four parts:
   `docs/design/nines-game.md`), whose checklist's `from` names a card (`nines-half-year/buyNine`)
   or the Keep (`nines-half-year/keep`); `'path'` runs a scenario set from
   `@sra/engine/netpath/scenarios` (`docs/design/week-6-follow-the-packet.md`), whose `from` names
-  a scenario (`follow-the-packet/not-private`) or the Keep (`follow-the-packet/keep`).
+  a scenario (`follow-the-packet/not-private`) or the Keep (`follow-the-packet/keep`); `'slo'`
+  runs an SLO workbench scenario from `@sra/engine/slo/scenarios` (`docs/design/slo-workbench.md`),
+  whose `from` names an event (`notebooks-quarter-budget/planned-comments-launch`), an SLI,
+  `target`, or `goal`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on

@@ -1,4 +1,4 @@
-import { HOW_RELIABLE_IS_ENOUGH } from './lessons/everyone'
+import { HOW_RELIABLE_IS_ENOUGH, SPENDING_THE_ERROR_BUDGET } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import type { Track, Unit } from './types'
 
@@ -68,7 +68,8 @@ export const EVERYONE: Track = {
           4,
           'The budget',
           'Set an SLO, watch a quarter play out, spend and overspend the budget',
-          'Error budgets as a spending decision'
+          'Error budgets as a spending decision',
+          [SPENDING_THE_ERROR_BUDGET]
         ),
         module(
           5,

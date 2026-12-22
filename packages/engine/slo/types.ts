@@ -14,7 +14,10 @@ export interface SliDefinition {
   readonly eventNoun: string
 }
 
-export type IncidentShape = 'hard-outage' | 'slow-degradation' | 'spike' | 'flappy-blip'
+export type IncidentShape =
+  'hard-outage' | 'slow-degradation' | 'spike' | 'flappy-blip' | 'planned-spend'
+
+export type PeriodLabel = 'month' | 'quarter'
 
 export interface IncidentDutyCycle {
   readonly onMinutes: number
@@ -26,6 +29,7 @@ export interface TrafficIncident {
   readonly title: string
   readonly summary: string
   readonly shape: IncidentShape
+  readonly optional?: boolean
   readonly startDay: number
   readonly startHour: number
   readonly startMinute?: number
@@ -130,6 +134,24 @@ export type BudgetOutcome =
       readonly breachedDay: number
     }
 
+export interface SpendBreakdown {
+  readonly plannedEvents: number
+  readonly incidentEvents: number
+  readonly backgroundEvents: number
+  readonly plannedMinutes: number
+  readonly incidentMinutes: number
+  readonly backgroundMinutes: number
+}
+
+export type BudgetPosture = 'ready' | 'healthy' | 'caution' | 'exhausted' | 'zero-budget'
+
+export interface BudgetNextStep {
+  readonly posture: BudgetPosture
+  readonly badge: string
+  readonly headline: string
+  readonly detail: string
+}
+
 export interface SloEvaluation {
   readonly sli: SliId
   readonly target: number
@@ -180,6 +202,8 @@ export interface SloScenario {
   readonly description: string
   readonly seed: number
   readonly windowDays: number
+  readonly periodLabel?: PeriodLabel
+  readonly showBudgetPosture?: boolean
   readonly baseRequestsPerHour: Sourced
   readonly baseline: TrafficBaseline
   readonly incidents: readonly TrafficIncident[]
@@ -198,6 +222,7 @@ export interface WorkbenchState {
   readonly target: number
   readonly currentDay: number
   readonly playing: boolean
+  readonly disabledEventIds: readonly string[]
   readonly goalMet: boolean
   readonly lastCheck?: GoalCheck
   readonly checksAttempted: number
@@ -210,5 +235,7 @@ export type WorkbenchAction =
   | { readonly type: 'setDay'; readonly day: number }
   | { readonly type: 'setPlaying'; readonly playing: boolean }
   | { readonly type: 'tick' }
+  | { readonly type: 'toggleEvent'; readonly eventId: string }
+  | { readonly type: 'restoreEvents' }
   | { readonly type: 'checkGoal'; readonly answer: GoalAnswer }
   | { readonly type: 'reseed'; readonly seed: number }

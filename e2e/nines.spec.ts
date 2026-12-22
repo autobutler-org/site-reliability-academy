@@ -147,3 +147,71 @@ test('Reliability for Everyone module 2: from the course map through a simulated
   const moduleLink = page.getByRole('link', { name: 'How reliable is reliable enough?' })
   await expect(moduleLink.locator('..')).toContainText('Complete')
 })
+
+test('Reliability for Everyone module 4: from the course map through a quarterly error budget', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page.getByRole('link', { name: 'The error budget' }).click()
+  await expect(page).toHaveURL(/#\/lesson\/spending-the-error-budget\?track=everyone$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'The error budget' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Details of the Cloudflare outage on July 2, 2019' })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await noAxeViolations(page, 'module 4 lesson page, before replay')
+
+  // Replay the full 90-day quarter at 99.9%: planned spends + accidental outage overspend it.
+  const replayRegion = page.getByRole('region', { name: 'Quarter replay and error budget' })
+  await replayRegion.getByRole('button', { name: 'Replay full quarter' }).click()
+  await expect(replayRegion.getByText(/Budget breached · Ran out on day 64/)).toBeVisible()
+  await expect(replayRegion.getByText('Pause feature launches', { exact: true })).toBeVisible()
+  await expect(replayRegion.getByText(/bad from planned spends/)).toBeVisible()
+  await expect(replayRegion.getByText(/bad from unplanned incidents/)).toBeVisible()
+
+  // Lever 1: deferring the risky search migration keeps 99.9% within budget.
+  const migrationToggle = page.getByRole('checkbox', { name: /Live search-index migration/ })
+  await migrationToggle.uncheck()
+  await expect(replayRegion.getByText(/Within budget ·/)).toBeVisible()
+  await expect(replayRegion.getByText('Spend carefully', { exact: true })).toBeVisible()
+
+  // Restore all planned spends, then try lever 2: loosening the target to 99.8%.
+  await page.getByRole('button', { name: 'Restore all planned spends & goal settings' }).click()
+  await expect(migrationToggle).toBeChecked()
+  await expect(replayRegion.getByText(/Budget breached · Ran out on day 64/)).toBeVisible()
+
+  const settingsRegion = page.getByRole('region', { name: 'SLO settings' })
+  await settingsRegion.getByRole('radio', { name: /^99\.8%/ }).check()
+  await expect(replayRegion.getByText(/Within budget ·/)).toBeVisible()
+
+  // Answer the finding check: 99.8% is the tightest target that holds all quarter.
+  const checkRegion = page.getByRole('region', { name: 'Check your answer' })
+  await checkRegion.getByRole('radio', { name: '99.8%' }).check()
+  await checkRegion.getByRole('button', { name: 'Check answer' }).click()
+  await expect(checkRegion.getByRole('status')).toContainText('Goal met:')
+  await noAxeViolations(page, 'module 4 lesson page, after goal met')
+
+  // Complete the lesson checklist and mark complete, then verify on the course map.
+  const checkSection = page.getByRole('region', { name: 'Check', exact: true })
+  const checkboxes = checkSection.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', { name: 'The error budget' })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+})

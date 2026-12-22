@@ -1,6 +1,7 @@
 export * from './types'
 export {
   allowedBadFraction,
+  budgetNextStep,
   checkGoal,
   evaluateSlo,
   generateMonth,
@@ -12,6 +13,7 @@ export {
   MINUTES_PER_DAY,
   SLI_CATALOG,
   sliCounts,
+  summarizeSpend,
   tightestMetTarget,
 } from './model'
 export { reduceWorkbench, startWorkbench } from './workbench'

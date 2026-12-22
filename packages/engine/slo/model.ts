@@ -1,16 +1,19 @@
 import { hash01, noise } from '../telemetry/rng'
 import type {
   BudgetBucket,
+  BudgetNextStep,
   BudgetOutcome,
   DayBudget,
   EventCounts,
   GoalAnswer,
   GoalCheck,
   MonthTraffic,
+  PeriodLabel,
   SliDefinition,
   SliId,
   SloEvaluation,
   SloScenario,
+  SpendBreakdown,
   TimedTrafficBucket,
   TrafficBucket,
   TrafficIncident,
@@ -29,7 +32,7 @@ export const SLI_CATALOG: Readonly<Record<SliId, SliDefinition>> = {
     label: 'Availability (successful requests)',
     shortLabel: 'Availability',
     goodDescription: 'Requests that return a non-5xx response',
-    validDescription: 'All checkout requests',
+    validDescription: 'All requests',
     eventNoun: 'requests',
   },
   'latency-300ms': {
@@ -37,7 +40,7 @@ export const SLI_CATALOG: Readonly<Record<SliId, SliDefinition>> = {
     label: 'Latency under 300 ms',
     shortLabel: 'Latency ≤ 300 ms',
     goodDescription: 'Successful requests answered in 300 ms or less',
-    validDescription: 'All successful checkout requests',
+    validDescription: 'All successful requests',
     eventNoun: 'successful requests',
   },
   'latency-1000ms': {
@@ -45,7 +48,7 @@ export const SLI_CATALOG: Readonly<Record<SliId, SliDefinition>> = {
     label: 'Latency under 1 second',
     shortLabel: 'Latency ≤ 1 s',
     goodDescription: 'Successful requests answered in 1 second or less',
-    validDescription: 'All successful checkout requests',
+    validDescription: 'All successful requests',
     eventNoun: 'successful requests',
   },
 }
@@ -245,14 +248,23 @@ export function generatePeriod(spec: TrafficSpec, seed: number, bucketMinutes = 
   }
 }
 
-export function generateMonth(scenario: SloScenario, seed: number): MonthTraffic {
+export function generateMonth(
+  scenario: SloScenario,
+  seed: number,
+  disabledEventIds: readonly string[] = []
+): MonthTraffic {
   const totalBuckets = scenario.windowDays * HOURS_PER_DAY
   const keyPrefix = `${scenario.id}:${seed}`
+  const disabled = new Set(disabledEventIds)
+  const enabledIncidents =
+    disabled.size === 0
+      ? scenario.incidents
+      : scenario.incidents.filter((incident) => !disabled.has(incident.id))
 
   const buckets: readonly TrafficBucket[] = Array.from({ length: totalBuckets }, (_, index) => {
     const day = Math.floor(index / HOURS_PER_DAY) + 1
     const hour = index % HOURS_PER_DAY
-    const active = activeIncidentsAt(scenario.incidents, index)
+    const active = activeIncidentsAt(enabledIncidents, index)
     return buildTrafficBucket(scenario, keyPrefix, index, day, hour, hour, 1, active)
   })
 
@@ -261,7 +273,7 @@ export function generateMonth(scenario: SloScenario, seed: number): MonthTraffic
     seed,
     windowDays: scenario.windowDays,
     buckets,
-    incidents: scenario.incidents,
+    incidents: enabledIncidents,
   }
 }
 
@@ -409,6 +421,104 @@ export function evaluateSlo(month: MonthTraffic, sli: SliId, target: number): Sl
   }
 }
 
+export function summarizeSpend(
+  month: MonthTraffic,
+  evaluation: SloEvaluation,
+  upToDay: number
+): SpendBreakdown {
+  const plannedIds = new Set(
+    month.incidents.filter((inc) => inc.shape === 'planned-spend').map((inc) => inc.id)
+  )
+  const incidentIds = new Set(
+    month.incidents.filter((inc) => inc.shape !== 'planned-spend').map((inc) => inc.id)
+  )
+
+  const counts = evaluation.buckets.reduce<{
+    readonly planned: number
+    readonly incident: number
+    readonly background: number
+  }>(
+    (acc, bucket) => {
+      if (bucket.day > upToDay || bucket.bad === 0) return acc
+      if (bucket.incidents.some((id) => incidentIds.has(id))) {
+        return { ...acc, incident: acc.incident + bucket.bad }
+      }
+      if (bucket.incidents.some((id) => plannedIds.has(id))) {
+        return { ...acc, planned: acc.planned + bucket.bad }
+      }
+      return { ...acc, background: acc.background + bucket.bad }
+    },
+    { planned: 0, incident: 0, background: 0 }
+  )
+
+  const windowMinutes = evaluation.windowDays * MINUTES_PER_DAY
+  const toMinutes = (events: number): number =>
+    evaluation.totalValid > 0 ? snapZero((events / evaluation.totalValid) * windowMinutes) : 0
+
+  return {
+    plannedEvents: counts.planned,
+    incidentEvents: counts.incident,
+    backgroundEvents: counts.background,
+    plannedMinutes: toMinutes(counts.planned),
+    incidentMinutes: toMinutes(counts.incident),
+    backgroundMinutes: toMinutes(counts.background),
+  }
+}
+
+export function budgetNextStep(
+  evaluation: SloEvaluation,
+  currentDay: number,
+  periodLabel: PeriodLabel = 'month'
+): BudgetNextStep {
+  if (evaluation.totalBudgetEvents === 0) {
+    return {
+      posture: 'zero-budget',
+      badge: 'No room to change',
+      headline: 'Zero error budget — no planned launches or migrations fit',
+      detail:
+        'A 100% target leaves zero allowance for risk. Any planned change or routine background error breaks the SLO immediately.',
+    }
+  }
+
+  if (currentDay <= 0) {
+    return {
+      posture: 'ready',
+      badge: 'Ready to spend',
+      headline: `Full ${periodLabel} budget available`,
+      detail: `Replay the ${periodLabel} to watch planned launches, risky migrations, and unexpected incidents spend this budget.`,
+    }
+  }
+
+  const day = evaluation.days[Math.min(currentDay, evaluation.days.length) - 1]
+  if (day.remainingEvents <= 0) {
+    return {
+      posture: 'exhausted',
+      badge: 'Pause feature launches',
+      headline: 'Error budget spent — shift engineering work to reliability',
+      detail:
+        'Hold back non-urgent feature launches and risky migrations until the budget recovers. Put engineering time into reliability fixes and safer rollouts.',
+    }
+  }
+
+  if ((day.remainingFraction ?? 0) <= 0.5) {
+    return {
+      posture: 'caution',
+      badge: 'Spend carefully',
+      headline: 'Less than half the budget remains — protect your cushion',
+      detail:
+        'Small, low-risk releases can still go out, but defer big risky bets or leave room so an unexpected incident does not push the team into a freeze.',
+    }
+  }
+
+  return {
+    posture: 'healthy',
+    badge: 'Clear to ship',
+    headline: 'Healthy budget — team can keep shipping planned work',
+    detail:
+      'More than half the error budget is still available. Planned launches, experiments, and scheduled migrations can proceed.',
+  }
+}
+
 export function tightestMetTarget(
   month: MonthTraffic,
   sli: SliId,
@@ -432,6 +542,7 @@ export function checkGoal(
   answer: GoalAnswer
 ): GoalCheck {
   const { goal } = scenario
+  const period = scenario.periodLabel ?? 'month'
   switch (goal.kind) {
     case 'exhaustionDay': {
       if (answer.kind !== 'exhaustionDay') {
@@ -461,7 +572,7 @@ export function checkGoal(
       if (answer.day === null) {
         return {
           correct: false,
-          feedback: `The ${formatTargetPct(goal.target)} budget did run out during this month. Replay past the incidents to see which day remaining budget hits 0%.`,
+          feedback: `The ${formatTargetPct(goal.target)} budget did run out during this ${period}. Replay past the incidents to see which day remaining budget hits 0%.`,
         }
       }
 
@@ -473,7 +584,7 @@ export function checkGoal(
             : 'some'
         return {
           correct: false,
-          feedback: `Not day ${answer.day}: at the end of day ${answer.day}, ${leftPct} of the budget was still left. Look later in the month.`,
+          feedback: `Not day ${answer.day}: at the end of day ${answer.day}, ${leftPct} of the budget was still left. Look later in the ${period}.`,
         }
       }
 
@@ -493,14 +604,14 @@ export function checkGoal(
       if (best !== undefined && answer.target === best) {
         return {
           correct: true,
-          feedback: `Correct: ${formatTargetPct(best)} is the tightest target on the ladder that ${SLI_CATALOG[goal.sli].shortLabel} met this month.`,
+          feedback: `Correct: ${formatTargetPct(best)} is the tightest target on the ladder that ${SLI_CATALOG[goal.sli].shortLabel} met this ${period}.`,
         }
       }
 
       if (!chosenEval.outcome.met) {
         return {
           correct: false,
-          feedback: `Not ${formatTargetPct(answer.target)}: the budget ran out on day ${chosenEval.outcome.exhaustedDay}, so this month did not meet that target. Try a looser target.`,
+          feedback: `Not ${formatTargetPct(answer.target)}: the budget ran out on day ${chosenEval.outcome.exhaustedDay}, so this ${period} did not meet that target. Try a looser target.`,
         }
       }
 
@@ -510,7 +621,7 @@ export function checkGoal(
           : '0%'
       return {
         correct: false,
-        feedback: `This month met ${formatTargetPct(answer.target)} with ${leftPct} of its budget still left. A tighter target on the ladder also passes.`,
+        feedback: `This ${period} met ${formatTargetPct(answer.target)} with ${leftPct} of its budget still left. A tighter target on the ladder also passes.`,
       }
     }
 
