@@ -1,0 +1,6 @@
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+ttyS0::respawn:/sbin/getty -n -l /usr/local/sbin/sra-login -L 115200 ttyS0 xterm
+ttyS1::respawn:/sbin/sra-agent
+::shutdown:/sbin/openrc shutdown

@@ -20,3 +20,6 @@ test-results
 ## Claude Code workspace (the shared settings are committed; everything else is per-developer)
 .claude/*
 !.claude/settings.json
+
+## The mission box and its snapshots: `make build/linux-image` builds them
+images/linux/build

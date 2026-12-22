@@ -1,0 +1,22 @@
+#!/bin/sh
+# reload-without-restart: web re-reads its config on SIGHUP, and the pidfile names the wrong
+# process.
+set -eu
+. /opt/sra/lib.sh
+
+case "$1" in
+setup)
+    mkdir -p /run/web /var/log/backup /var/lib/sra
+    echo 'opts="--listen 8080 --config /etc/inkwell/web.conf --active /run/web/active.conf --workers 2"' \
+        >>/etc/conf.d/web
+    rc-service -q web start
+    spawn /usr/local/bin/backup --busy 5 --log /var/log/backup/backup.log
+    ;;
+seed)
+    sed -i "s/^rate_limit_per_min = .*/rate_limit_per_min = $limit/" /etc/inkwell/web.conf
+    pgrep -o -x backup >/run/web.pid
+    # Field 22 of /proc/<pid>/stat is when the process started. The goal compares it with the
+    # master it finds later, which is how it tells a reload from a restart.
+    cut -d' ' -f22 "/proc/$(cat /run/inkwell/web.pid)/stat" >/var/lib/sra/web-master-start
+    ;;
+esac

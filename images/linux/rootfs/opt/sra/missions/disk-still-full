@@ -1,0 +1,19 @@
+#!/bin/sh
+# disk-still-full: web holds a deleted debug log open, so du finds nothing and df stays full.
+set -eu
+. /opt/sra/lib.sh
+debug=/var/log/web/debug.log
+
+case "$1" in
+setup)
+    log_disk
+    archives /var/log/web web.log 1 6
+    echo 'opts="--listen 8080 --debug-log /var/log/web/debug.log"' >>/etc/conf.d/web
+    append_megabytes "$debug" 29
+    rc-service -q web start
+    ;;
+seed)
+    mv "$debug" "/var/log/web/$name"
+    rm "/var/log/web/$name"
+    ;;
+esac

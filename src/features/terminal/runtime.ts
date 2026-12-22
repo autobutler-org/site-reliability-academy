@@ -2,6 +2,7 @@ import type { Observed, Probe, Seeded } from '@sra/engine/terminal'
 
 export interface TerminalLike {
   readonly cols: number
+  readonly rows: number
   write(data: string): void
   onData(listener: (data: string) => void): { dispose(): void }
 }

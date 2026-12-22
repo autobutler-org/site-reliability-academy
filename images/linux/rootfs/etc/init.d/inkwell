@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# One script for every Inkwell service: /etc/init.d/<service> is a link to this file, and
+# /etc/conf.d/<service> holds what differs (the command, its options, its limits).
+
+description="Inkwell ${RC_SVCNAME}"
+: "${command:=/usr/local/bin/${RC_SVCNAME}}"
+pidfile="/run/inkwell/${RC_SVCNAME}.pid"
+command_args="--pidfile ${pidfile} --log /var/log/${RC_SVCNAME}/${RC_SVCNAME}.log ${opts:-}"
+
+start_pre() {
+    checkpath --directory /run/inkwell "/var/log/${RC_SVCNAME}"
+}

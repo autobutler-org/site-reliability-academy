@@ -1,0 +1,28 @@
+#!/bin/sh
+# disk-full: /var/log is full, and one of three large files is the live log.
+set -eu
+. /opt/sra/lib.sh
+log=/var/log/billing/billing.log
+rotated=/var/log/billing/billing.log.1
+dump=/var/log/web/heapdump.hprof
+
+case "$1" in
+setup)
+    log_disk
+    append_megabytes "$log" 7
+    append_megabytes "$rotated" 7
+    printf 'JAVA PROFILE 1.0.2\0' >"$dump"
+    dd if=/dev/zero bs=1M count=7 >>"$dump" 2>/dev/null
+    archives /var/log/billing billing.log 2 25
+    rc-service -q billing start
+    ;;
+seed)
+    case "$biggest" in
+    live) append_megabytes "$log" 5 ;;
+    rotated) append_megabytes "$rotated" 5 ;;
+    dump) dd if=/dev/zero bs=1M count=5 >>"$dump" 2>/dev/null ;;
+    esac
+    mv "$dump" "/var/log/web/heapdump-$number.hprof"
+    while cat "$megabyte" >>"$log" 2>/dev/null; do :; done
+    ;;
+esac

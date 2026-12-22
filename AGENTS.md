@@ -25,6 +25,7 @@ packages/domain/     pure domain types, reducers and shared API schemas
 packages/content/    course-content schemas and loaders
 packages/engine/     @sra/engine, the simulation: no React, no DOM (lint enforces it)
 e2e/                 Playwright suites
+images/linux/        the week 5 mission box: an Alpine image, its guest agent and the v86 snapshot build
 docs/                the spec (curriculum.md), the authoring guide, ADRs (decisions/), game notes
 scripts/             the commit-hook scripts and their test
 git/hooks/           the hooks `make setup/hooks` installs
@@ -120,16 +121,18 @@ Use the existing targets to build, run, test and check the codebase rather than 
 shell commands. If an action needs to be repeatable, add a target rather than
 running raw commands. `make help` lists everything; these are the ones that matter day to day.
 
-| Target            | What it does                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `make setup`      | `npm ci`, Playwright's Chromium, and the git hooks                                         |
-| `make check`      | the gate: `check/format`, `check/lint`, `check/types`, `check/spelling`, `test/unit`       |
-| `make check/fast` | staged files only: prettier and cspell; what the pre-commit hook runs                      |
-| `make fix`        | ESLint autofix, then Prettier                                                              |
-| `make test/unit`  | the Vitest projects (engine, domain, content, course, progress, lint in Node; UI in jsdom) |
-| `make test/e2e`   | the Playwright suites against a production build                                           |
-| `make serve`      | the Vite dev server                                                                        |
-| `make build`      | type-check and build both pages into `dist/`                                               |
+| Target                   | What it does                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| `make setup`             | `npm ci`, Playwright's Chromium, and the git hooks                                                |
+| `make check`             | the gate: `check/format`, `check/lint`, `check/types`, `check/spelling`, `test/unit`              |
+| `make check/fast`        | staged files only: prettier and cspell; what the pre-commit hook runs                             |
+| `make fix`               | ESLint autofix, then Prettier                                                                     |
+| `make test/unit`         | the Vitest projects (engine, domain, content, course, progress, lint in Node; UI in jsdom)        |
+| `make test/e2e`          | the Playwright suites against a production build                                                  |
+| `make serve`             | the Vite dev server                                                                               |
+| `make build`             | type-check and build both pages into `dist/`                                                      |
+| `make build/linux-image` | build the week 5 mission box and its `v86` snapshots (needs Docker; see `images/linux/README.md`) |
+| `make test/missions`     | the week 5 `linux` missions in the real box, under `v86` in Node; needs the snapshots             |
 
 GNU make is required. On macOS the system `make` is BSD make and cannot read this Makefile — use
 `gmake`, which is what `git/hooks/pre-commit` does.

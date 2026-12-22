@@ -431,16 +431,16 @@ the course-progress shape doesn't change. See open questions.
 
 ## Sizes and timings
 
-| What                                        | Size or time                | Status                                                                                                                         |
-| ------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `v86` 0.5.476: `build/libv86.mjs`           | 360 KB, before compression  | Measured from the npm package's file list, 2026-11-23                                                                          |
-| `v86` 0.5.476: `build/v86.wasm`             | 2.0 MB, before compression  | Measured, same                                                                                                                 |
-| `just-bash` 3.6.1: `dist/bundle/browser.js` | 1.26 MB, before compression | Measured, same. What it adds to the built site after Vite is not                                                               |
-| `@xterm/xterm` 6.0.0: `lib/xterm.mjs`       | 345 KB, before compression  | Measured, same                                                                                                                 |
-| Alpine 9p image for the missions            | unknown                     | Unmeasured. `v86`'s Alpine Dockerfile installs `nodejs` by default; ours drops it and adds `git`, `lsof`, `iproute2`, `procps` |
-| One mission snapshot                        | 10–30 MB                    | #3's estimate, unmeasured. Guest memory dominates it: `v86`'s own build uses 512 MB; ours should try 64–128 MB                 |
-| Restore to prompt                           | "a few seconds"             | #3's estimate, unmeasured                                                                                                      |
-| Agent round trip for a probe                | unknown                     | Unmeasured                                                                                                                     |
+| What                                        | Size or time                    | Status                                                                                                                 |
+| ------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `v86` 0.5.476: `build/libv86.mjs`           | 360 KB, before compression      | Measured from the npm package's file list, 2026-11-23                                                                  |
+| `v86` 0.5.476: `build/v86.wasm`             | 2.0 MB, before compression      | Measured, same                                                                                                         |
+| `just-bash` 3.6.1: `dist/bundle/browser.js` | 1.26 MB, before compression     | Measured, same. What it adds to the built site after Vite is not                                                       |
+| `@xterm/xterm` 6.0.0: `lib/xterm.mjs`       | 345 KB, before compression      | Measured, same                                                                                                         |
+| Alpine image for missions 5–10              | 7.7 MB kernel, 5.3 MB initramfs | Measured, 2026-12-21 (#25). Not downloaded by a learner: only the snapshot build reads them. Git isn't in it yet (#26) |
+| One mission snapshot                        | 10.7–11.1 MB with zstd          | Measured, #25, with 128 MB of guest memory. About 10.5 MB of each is the same booted box                               |
+| Restore to prompt                           | 0.6–1.7 s                       | Measured, #25, under Node on a fast desktop CPU. Not measured in a browser or on a slow machine                        |
+| Agent round trip for a probe                | 0.1 s; 1.8–2.3 s for a goal     | Measured, #25. A whole goal check is slow because `ps` and `ss` walk `/proc` in the emulator                           |
 
 GitHub Pages documents a 1 GB limit on a published site and a soft bandwidth limit of 100 GB a month
 ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)).
@@ -465,6 +465,47 @@ numbers for each snapshot, as it already says.
    machine and offers the two spec-named missions in the simulated shell, with `ps`, `ss`, `kill`
    and `df` added as `just-bash` custom commands over a modeled process table. That's less real
    and a fair amount of work, so it's built only if the measurements call for it.
+
+### What #25 built, and where it differs from this note
+
+`images/linux/README.md` has the per-mission numbers and how the box is put together. Four things
+differ from the text above:
+
+1. **The root filesystem is an initramfs, not 9p.** The whole box lives in guest memory, so a
+   snapshot is one file with nothing to fetch lazily and no host view that can lag the guest. The
+   cost is that every snapshot carries the root filesystem.
+2. **Mission 10's limit and leak rate are not seeded.** A different limit means starting `billing`
+   again after every restore, and a service start through OpenRC takes about six seconds in the
+   emulator, more than the rest of a reset put together. The box is the same for every learner.
+3. **Mission 8's goal reads the web master's start time from a file the seed step writes**
+   (`/var/lib/sra/web-master-start`), because a goal is a function of the seed and the observed
+   state and can't know a PID the guest chose.
+4. **A mission's seed script is one command line**, `/opt/sra/missions/<id> seed name=value …`, and
+   the script itself is in the image. `v86`'s serial port drops input past 4096 queued bytes, so a
+   long script can't be sent down it safely.
+
+Nothing is served by the site yet, and the repository holds only the recipe: no kernel, image or
+snapshot is committed. Mission state stays in memory, as in #24. Three of the open questions below
+decide the rest, and #25's numbers bear on each:
+
+- **Question 1, GPL source.** A snapshot is a memory image of the running box, so serving one
+  distributes everything in it. The build writes `images/linux/build/packages.txt`: 35 Alpine
+  packages with version and license. Seventeen are GPL-2.0 alone or in combination (the kernel,
+  BusyBox, `procps-ng`, `iproute2`, `socat`, `apk-tools`), `readline` is GPL-3.0-or-later, `lsof`
+  has its own license, and the snapshot also holds SeaBIOS and VGABIOS (LGPL-3.0). A notice the
+  site publishes can be generated from that file.
+- **Question 2, hosting.** Six snapshots are 66 MB, so a learner who plays all six downloads 66 MB,
+  and Pages' 100 GB soft limit is about 1,500 such learners a month. A shared base snapshot would
+  be 10.8 MB for all six, with a start several seconds slower. The snapshots are build output:
+  something has to build them (about 4 minutes, with Docker and the network) before a deploy.
+- **Question 6, CI.** `make build/linux-image` and `make test/missions` take about 9 minutes
+  together and need Docker. Neither is in `check`, `check-misc` or `e2e`. What CI does run needs no
+  image: the goals on fixture state, the agent's parser, and the runtime against a fake box.
+
+Left for the follow-up once those are answered: the two lesson pages (`linux-disk-full`,
+`linux-processes`), a browser host that fetches a snapshot and starts `v86`, the terminal hook
+taking either runtime, a Playwright golden path for `disk-full`, the source notice, and
+measurements in a browser under CPU throttling.
 
 ## Licensing
 

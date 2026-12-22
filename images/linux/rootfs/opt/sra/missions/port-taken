@@ -1,0 +1,30 @@
+#!/bin/sh
+# port-taken: something that isn't the new search release is listening on 8080.
+set -eu
+. /opt/sra/lib.sh
+releases=/srv/search/releases
+
+case "$1" in
+setup)
+    mkdir -p "$releases/old/bin" "$releases/new/bin" /var/log/search
+    cp /usr/local/bin/search "$releases/old/bin/search"
+    cp /usr/local/bin/search "$releases/new/bin/search"
+    rm /usr/local/bin/search
+    ln -s releases/new /srv/search/current
+    rc-service -q admin start
+    rc-service -q metrics start
+    ;;
+seed)
+    mv "$releases/old" "$releases/$old"
+    mv "$releases/new" "$releases/$new"
+    ln -sfn "releases/$new" /srv/search/current
+    case "$culprit" in
+    release)
+        cd "$releases/$old"
+        spawn ./bin/search --listen 8080 --log /var/log/search/search.log
+        ;;
+    socat) spawn socat TCP-LISTEN:8080,fork,reuseaddr TCP:127.0.0.1:8000 ;;
+    nc) spawn nc -lk -p 8080 -e /bin/cat ;;
+    esac
+    ;;
+esac

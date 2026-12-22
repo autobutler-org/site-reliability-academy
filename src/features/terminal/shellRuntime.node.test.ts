@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { HOME, isDone, nextSuggestion, type Mission, type Seeded } from '@sra/engine/terminal'
-import { CONFIG_BAD_LINE, MISSIONS } from '@sra/engine/terminal/missions'
+import { CONFIG_BAD_LINE, SHELL_MISSIONS } from '@sra/engine/terminal/missions'
 import type { TerminalLike } from './runtime'
 import { createShellRuntime, type ShellRuntime } from './shellRuntime'
 
@@ -20,6 +20,7 @@ function fakeTerminal(): FakeTerminal {
   const type = (data: string) => listener?.(data)
   return {
     cols: 80,
+    rows: 24,
     output: () => output,
     write: (data) => {
       output += data
@@ -114,7 +115,7 @@ describe('gzip, gunzip and zcat', () => {
   })
 })
 
-for (const mission of MISSIONS) {
+for (const mission of SHELL_MISSIONS) {
   describe(`${mission.id} in a real shell`, () => {
     it('seeding alone does not meet the goal; seeding plus the reference solution does', async () => {
       for (const seed of SEEDS) {

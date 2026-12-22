@@ -1,0 +1,68 @@
+#!/bin/sh
+# The guest agent of docs/design/week-5-missions.md. It answers the mission runtime on the second
+# serial port and never touches the learner's terminal. One request per line:
+#
+#   <id> <probe> <argument>
+#
+# and the answer is framed by "<id> BEGIN" and "<id> END <exit code>". The collectors print what
+# the tools print; packages/engine/terminal/agent.ts turns that into typed results.
+
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+port=/dev/ttyS1
+content_limit=65536
+
+stty -F "$port" raw -echo
+exec <"$port" >"$port" 2>/dev/null
+
+collect() {
+    case "$1" in
+    file)
+        [ -f "$2" ] || return 1
+        stat -c '%s %i %a' "$2"
+        head -c "$content_limit" "$2" | base64
+        ;;
+    dir)
+        [ -d "$2" ] || return 1
+        find "$2" -mindepth 1 -maxdepth 1 -exec stat -c '%f %s %i %n' {} +
+        ;;
+    disk)
+        stat -f -c '%S %b %f %a' "$2"
+        ;;
+    processes)
+        ps -ww -eo pid=,ppid=,user=,args=
+        echo '#stat'
+        cat /proc/[0-9]*/stat
+        echo '#limits'
+        grep -H 'Max open files' /proc/[0-9]*/limits
+        echo '#links'
+        stat -c %N /proc/[0-9]*/cwd /proc/[0-9]*/fd/*
+        true
+        ;;
+    listeners)
+        ss -Hltnp
+        ;;
+    crontab)
+        crontab -u "$2" -l
+        ;;
+    run)
+        # A mission's setup and seed steps. Their output goes to a file, not a pipe: a daemon
+        # they start would hold a pipe open and this would never return.
+        sh -c "$2" </dev/null >/run/sra-run.log 2>&1
+        code=$?
+        tail -c 2000 /run/sra-run.log
+        return "$code"
+        ;;
+    *)
+        return 64
+        ;;
+    esac
+}
+
+echo "- READY"
+while IFS=' ' read -r id probe argument; do
+    [ -n "$id" ] || continue
+    echo "$id BEGIN"
+    collect "$probe" "$argument"
+    echo "$id END $?"
+done
