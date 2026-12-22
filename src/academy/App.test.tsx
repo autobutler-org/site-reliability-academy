@@ -150,6 +150,11 @@ describe('the course map', () => {
       'href',
       '#/lesson/inkwell-boxes?track=everyone'
     )
+    expect(screen.getByRole('link', { name: 'How reliable is reliable enough?' })).toHaveAttribute(
+      'href',
+      '#/lesson/how-reliable-is-enough?track=everyone'
+    )
+    expect(screen.getAllByText('Coming soon').length).toBe(8)
   })
 
   it('redirects an unknown track to the Practitioner map', () => {
@@ -341,7 +346,7 @@ describe('the progress page', () => {
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
     expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '1 of 5 lessons'
+      '1 of 6 lessons'
     )
   })
 })

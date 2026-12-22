@@ -1,3 +1,4 @@
+import { HOW_RELIABLE_IS_ENOUGH } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import type { Track, Unit } from './types'
 
@@ -54,7 +55,8 @@ export const EVERYONE: Track = {
           2,
           'How reliable is reliable enough?',
           'Run a product for a simulated year, buying nines and seeing what they cost',
-          'Why 100% is the wrong target'
+          'Why 100% is the wrong target',
+          [HOW_RELIABLE_IS_ENOUGH]
         ),
         module(
           3,

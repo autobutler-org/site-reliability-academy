@@ -1,3 +1,5 @@
+import type { TurnUnit } from '@sra/engine/decision'
+
 /** "$370k", "−$220k", "$1.2M": rounded so nobody mistakes Inkwell's made-up figures for data. */
 export function money(dollars: number): string {
   const sign = dollars < 0 ? '−' : ''
@@ -32,4 +34,28 @@ export function delivered(fraction: number): string {
 
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
+}
+
+export interface PeriodCopy {
+  readonly singular: string
+  readonly plural: string
+  readonly teamUnit: string
+  readonly capitalized: string
+}
+
+export function periodCopy(unit: TurnUnit = 'month'): PeriodCopy {
+  if (unit === 'quarter') {
+    return {
+      singular: 'quarter',
+      plural: 'quarters',
+      teamUnit: 'quarter',
+      capitalized: 'Quarter',
+    }
+  }
+  return {
+    singular: 'month',
+    plural: 'months',
+    teamUnit: 'team-month',
+    capitalized: 'Month',
+  }
 }

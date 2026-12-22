@@ -35,13 +35,36 @@ export interface Feature {
   name: string
 }
 
-/** An outage no level prevents, e.g. a mistake at the domain registrar. */
+/** One turn's calendar unit: monthly (week 3) or quarterly (Everyone module 2). */
+export type TurnUnit = 'month' | 'quarter'
+
+/** An outage during a turn. When `mitigatedAtLevel` is set, that level and above ride through it. */
 export interface ScriptedEvent {
   id: string
-  /** Zero-based month index. */
+  /** Zero-based turn index. */
   turn: number
   downtimeMinutes: Sourced
+  readonly mitigatedAtLevel?: LevelId
 }
+
+/**
+ * A customer contract starting on `startTurn` that pays extra revenue per turn while the team
+ * qualifies (`minLevel` or higher) and delivers at least `slaTarget`.
+ */
+export interface SlaContract {
+  readonly id: string
+  readonly name: string
+  /** Zero-based turn index when the contract starts. */
+  readonly startTurn: number
+  /** Availability target promised in the SLA, e.g. 0.9995. */
+  readonly slaTarget: number
+  /** Extra revenue per turn while the SLA is met, in dollars. */
+  readonly revenuePerTurn: Sourced
+  /** Minimum internal reliability level required to qualify for the contract. */
+  readonly minLevel: LevelId
+}
+
+export type ContractStatus = 'upcoming' | 'met' | 'unqualified' | 'breached'
 
 export interface Economy {
   subscribers: Sourced
@@ -94,15 +117,17 @@ export type Decision = { type: DecisionType }
 export interface DecisionScenario {
   id: string
   title: string
-  /** Months in a run. */
+  /** Turns in a run (months by default, or quarters when `turnUnit` is `'quarter'`). */
   turns: number
+  readonly turnUnit?: TurnUnit
   start: { level: LevelId }
   /** Lowest target first. A `promise` level, if any, comes last. */
   levels: Level[]
   roadmap: Feature[]
   economy: Economy
   events: ScriptedEvent[]
-  /** Character lines by key. `decide` picks one key per month (`TurnReport.reaction`). */
+  readonly contract?: SlaContract
+  /** Character lines by key. `decide` picks one key per turn (`TurnReport.reaction`). */
   lines: Record<string, Line>
   /** Card titles and descriptions, by decision type. */
   cards: Record<DecisionType, { title: string; description: string }>
@@ -130,8 +155,14 @@ export interface TurnReport {
   allowanceMinutes: number
   /** Outages this month, scripted ones included. */
   outages: number
-  /** Scripted events that happened this month. */
+  /** Scripted events that happened this turn. */
   events: string[]
+  /** Scripted events avoided this turn because the current level rides through them. */
+  readonly mitigatedEvents: readonly string[]
+  /** Extra revenue earned from the scenario's SLA contract this turn, if any. */
+  readonly contractRevenue: number
+  /** Status of the scenario's SLA contract this turn, when the scenario has one. */
+  readonly contractStatus?: ContractStatus
   visits: number
   failedVisitsInkwell: number
   failedVisitsOwnSide: number
@@ -194,5 +225,7 @@ export interface RunSummary {
   cancellations: number
   finalLevel: LevelId
   promised: boolean
+  readonly contractRevenue: number
+  readonly contractTurnsMet: number
   ledger: LedgerRow[]
 }
