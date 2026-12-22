@@ -84,7 +84,12 @@ Every lesson page has the same four parts:
   (`docs/design/everyone-module-7.md`), whose `from` names a sentence
   (`notebooks-export-postmortem/sum-2`), a rewrite flaw
   (`notebooks-export-postmortem/blame-shifted`), a backlog item
-  (`notebooks-export-postmortem/ai-isolate-pool`), `marks`, `rewrites`, `roadmap`, or `goal`.
+  (`notebooks-export-postmortem/ai-isolate-pool`), `marks`, `rewrites`, `roadmap`, or `goal`;
+  `'engagement'` runs an SRE engagement and on-call health scenario from
+  `@sra/engine/engagement/scenarios` (`docs/design/everyone-module-8.md`), whose `from` names a
+  team (`inkwell-sre-engagement/billing-checkout`), a model (`inkwell-sre-engagement/embedded`),
+  a harmful trap (`inkwell-sre-engagement/hire-hero`), a response option
+  (`inkwell-sre-engagement/ask-prune-alerts`), `capacity`, `toil`, `health-report`, or `goal`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on

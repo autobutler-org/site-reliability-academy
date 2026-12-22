@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
+import { ENGAGEMENT_MODELS, HARMFUL_TRAPS } from '@sra/engine/engagement'
+import { ENGAGEMENT_SCENARIOS, findEngagementScenario } from '@sra/engine/engagement/scenarios'
 import { CANDIDATE_FLAWS } from '@sra/engine/journeys'
 import { findJourneyScenario, JOURNEY_SCENARIOS } from '@sra/engine/journeys/scenarios'
 import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
@@ -34,6 +36,7 @@ const SCENARIO_IDS = {
   slo: SLO_SCENARIOS.map((scenario) => scenario.id),
   journeys: JOURNEY_SCENARIOS.map((scenario) => scenario.id),
   postmortem: POSTMORTEM_SCENARIOS.map((scenario) => scenario.id),
+  engagement: ENGAGEMENT_SCENARIOS.map((scenario) => scenario.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 
@@ -171,6 +174,14 @@ describe('validateCourse', () => {
     expect(validateCourse(wrongPostmortem, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
       'lesson "wrong-postmortem" refers to unknown postmortem scenario "nines-half-year"'
     )
+    const wrongEngagement = withLesson(
+      lesson('wrong-engagement', {
+        do: { kind: 'simulation', tool: 'engagement', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(validateCourse(wrongEngagement, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
+      'lesson "wrong-engagement" refers to unknown engagement scenario "nines-half-year"'
+    )
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -299,6 +310,20 @@ describe('lesson checklists (#19, #24)', () => {
             'marks',
             'rewrites',
             'roadmap',
+            'goal',
+          ]
+          return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+        }
+        case 'engagement': {
+          const scenario = findEngagementScenario(scenarioId)!
+          const moments = [
+            ...scenario.teams.map((team) => team.id),
+            ...ENGAGEMENT_MODELS,
+            ...HARMFUL_TRAPS,
+            ...scenario.responseOptions.map((option) => option.id),
+            'capacity',
+            'toil',
+            'health-report',
             'goal',
           ]
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
@@ -547,5 +572,32 @@ describe('Reliability for Everyone module 7 (#6)', () => {
     expect(lesson.brief).toContain('### Handoff')
     expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
     expect(lesson.reading?.length).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('Reliability for Everyone module 8 (#6)', () => {
+  const lesson = findLesson(COURSE, 'working-with-sre')!
+
+  it('lives in module 8 of Reliability for Everyone and plays the engagement scenario', () => {
+    expect(placementFor(COURSE, 'working-with-sre')?.unit.id).toBe('module-08')
+    expect(placementsOf(COURSE, 'working-with-sre').map((p) => p.track.id)).toEqual(['everyone'])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'engagement',
+      scenario: 'inkwell-sre-engagement',
+    })
+    const scenario = findEngagementScenario('inkwell-sre-engagement')
+    expect(scenario?.teams).toHaveLength(3)
+    expect(scenario?.sreCapacityUnits).toBe(4)
+    expect(lesson.keep).toBeUndefined()
+  })
+
+  it('carries a written video brief and checks engagement models, toil as cost, and harmful asks', () => {
+    expect(lesson.brief).toContain('### The one thing')
+    expect(lesson.brief).toContain('### Hook')
+    expect(lesson.brief).toContain('### Beats')
+    expect(lesson.brief).toContain('### Handoff')
+    expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
+    expect(lesson.reading?.length).toBeGreaterThanOrEqual(4)
   })
 })

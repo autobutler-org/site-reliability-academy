@@ -4,6 +4,7 @@ import {
   HOW_RELIABLE_IS_ENOUGH,
   LAUNCH_OR_FIX_LESSON,
   SPENDING_THE_ERROR_BUDGET,
+  WORKING_WITH_SRE,
 } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import type { Track, Unit } from './types'
@@ -102,7 +103,8 @@ export const EVERYONE: Track = {
           8,
           'Working with SRE',
           'Choose an engagement model for three teams; read an on-call health report',
-          'What to ask for and what to offer'
+          'What to ask for and what to offer',
+          [WORKING_WITH_SRE]
         ),
         module(
           9,

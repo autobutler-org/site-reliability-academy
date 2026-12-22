@@ -168,7 +168,12 @@ describe('the course map', () => {
     expect(
       screen.getByRole('link', { name: 'Afterwards: blameless postmortems and follow-through' })
     ).toHaveAttribute('href', '#/lesson/blameless-postmortems?track=everyone')
-    expect(screen.getAllByText('Coming soon').length).toBe(4)
+    expect(
+      screen.getByRole('link', {
+        name: 'Working with SRE: engagement models, on-call health, and toil',
+      })
+    ).toHaveAttribute('href', '#/lesson/working-with-sre?track=everyone')
+    expect(screen.getAllByText('Coming soon').length).toBe(3)
   })
 
   it('redirects an unknown track to the Practitioner map', () => {
@@ -360,7 +365,7 @@ describe('the progress page', () => {
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
     expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '1 of 10 lessons'
+      '1 of 11 lessons'
     )
   })
 })
@@ -419,5 +424,29 @@ describe('Reliability for Everyone module 7 (#6)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Play next quarter (Q3)' }))
     expect(screen.getByText(/Plan went wrong:/)).toBeVisible()
+  })
+})
+
+describe('Reliability for Everyone module 8 (#6)', () => {
+  it('plays the SRE engagement and on-call health exercise on the lesson page', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/working-with-sre?track=everyone')
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Working with SRE: engagement models, on-call health, and toil',
+      })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('table')).toHaveLength(3)
+
+    const billingGroup = screen.getByRole('group', { name: 'Billing & Checkout' })
+    const webGroup = screen.getByRole('group', { name: 'Notebooks Web & Search' })
+    const betaGroup = screen.getByRole('group', { name: 'Classroom Templates Beta' })
+    await user.click(within(billingGroup).getByRole('radio', { name: /Embedded \(3 units\)/ }))
+    await user.click(within(webGroup).getByRole('radio', { name: /Platform \(1 unit\)/ }))
+    await user.click(within(betaGroup).getByRole('radio', { name: /Self-managed \(0 units\)/ }))
+    await user.click(screen.getByRole('button', { name: 'Play next two quarters' }))
+    expect(screen.getByText(/Part 1 met:/)).toBeVisible()
   })
 })

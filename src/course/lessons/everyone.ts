@@ -4,6 +4,7 @@ import CUSTOMER_JOURNEYS_BRIEF from './briefs/customer-journeys-to-slis.md?raw'
 import HOW_RELIABLE_BRIEF from './briefs/how-reliable-is-enough.md?raw'
 import LAUNCH_OR_FIX_BRIEF from './briefs/launch-or-fix.md?raw'
 import SPENDING_THE_ERROR_BUDGET_BRIEF from './briefs/spending-the-error-budget.md?raw'
+import WORKING_WITH_SRE_BRIEF from './briefs/working-with-sre.md?raw'
 
 /**
  * Reliability for Everyone lessons that belong to this track alone (module 1 shares Phase 1 by
@@ -295,10 +296,80 @@ export const BLAMELESS_POSTMORTEMS: SimulationLesson = {
   ],
 }
 
+export const WORKING_WITH_SRE: SimulationLesson = {
+  id: 'working-with-sre',
+  title: 'Working with SRE: engagement models, on-call health, and toil',
+  summary:
+    'Match three Inkwell teams to the right SRE engagement model within a strict capacity budget, then read Billing & Checkout’s on-call health report, see toil as quarterly cost, and choose what to ask for and what to offer.',
+  brief: WORKING_WITH_SRE_BRIEF,
+  do: {
+    kind: 'simulation',
+    tool: 'engagement',
+    scenario: 'inkwell-sre-engagement',
+    summary:
+      'Assign an engagement model to three Inkwell teams within Inkwell’s 4-unit SRE capacity limit and watch the next two quarters play out. Then review Billing & Checkout’s Q2 on-call health report and choose helpful asks and offers while avoiding harmful traps.',
+  },
+  check: [
+    {
+      id: 'match-engagement-model',
+      text: 'Match a team to embedded SRE, consulting, shared platform, or self-managed operations using its maturity, deploy cadence, pager load, and manual toil',
+      from: 'inkwell-sre-engagement/billing-checkout',
+    },
+    {
+      id: 'why-capacity-and-misfits-matter',
+      text: 'Explain why a brand-new low-traffic service should not get an embedded SRE, and why scarce SRE capacity forces trade-offs across teams',
+      from: 'inkwell-sre-engagement/templates-beta',
+    },
+    {
+      id: 'read-oncall-health-report',
+      text: 'Read an on-call health report and spot unhealthy pages per shift, non-actionable alert noise, out-of-hours strain, and skewed pager rotation share',
+      from: 'inkwell-sre-engagement/health-report',
+    },
+    {
+      id: 'why-toil-is-cost',
+      text: 'Explain why repetitive manual work above the 50% toil ceiling is a measurable financial and roadmap cost rather than free upkeep',
+      from: 'inkwell-sre-engagement/toil',
+    },
+    {
+      id: 'why-harmful-asks-backfire',
+      text: 'Explain why hiring a hero, adding low-level alerts, or asking an overloaded team to try harder makes on-call worse—and name what product should offer instead',
+      from: 'inkwell-sre-engagement/hire-hero',
+    },
+  ],
+  reading: [
+    {
+      title: 'The Site Reliability Workbook, chapter 18: SRE Engagement Model',
+      href: 'https://sre.google/workbook/engagement-model/',
+      note: 'how SRE teams partner with product teams across different service stages and constraints',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 5: Eliminating Toil',
+      href: 'https://sre.google/sre-book/eliminating-toil/',
+      note: 'what counts as toil, why teams cap it at 50%, and why automating it protects engineering capacity',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 11: Being On-Call',
+      href: 'https://sre.google/sre-book/being-on-call/',
+      note: 'sustainable pager load, balanced rotations, and why operational safety beats heroics',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 8: On-Call',
+      href: 'https://sre.google/workbook/on-call/',
+      note: 'practical metrics and practices for keeping on-call rotations healthy at smaller team sizes',
+    },
+    {
+      title: 'GitLab: Postmortem of database outage of January 31',
+      href: 'https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/',
+      note: 'a real public incident illustrating the human and business risk of late-night manual operational toil',
+    },
+  ],
+}
+
 export const EVERYONE_LESSONS = [
   HOW_RELIABLE_IS_ENOUGH,
   CUSTOMER_JOURNEYS_TO_SLIS,
   SPENDING_THE_ERROR_BUDGET,
   LAUNCH_OR_FIX_LESSON,
   BLAMELESS_POSTMORTEMS,
+  WORKING_WITH_SRE,
 ]

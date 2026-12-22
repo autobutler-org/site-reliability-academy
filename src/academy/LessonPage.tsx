@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { findScenario } from '@sra/engine/decision/scenarios'
+import { findEngagementScenario } from '@sra/engine/engagement/scenarios'
 import { findJourneyScenario } from '@sra/engine/journeys/scenarios'
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
@@ -9,6 +10,7 @@ import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
 import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
+import { EngagementPlayer } from '../features/engagement'
 import { JourneysPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
 import { NinesGame } from '../features/nines'
@@ -231,6 +233,17 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
             <p>{summary}</p>
             {postmortemScenario && (
               <PostmortemPlayer scenario={postmortemScenario} newSeed={randomSeed} />
+            )}
+          </>
+        )
+      }
+      case 'engagement': {
+        const engagementScenario = findEngagementScenario(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {engagementScenario && (
+              <EngagementPlayer scenario={engagementScenario} newSeed={randomSeed} />
             )}
           </>
         )
