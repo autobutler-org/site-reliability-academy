@@ -79,7 +79,12 @@ Every lesson page has the same four parts:
   `target`, or `goal`; `'journeys'` runs a user-journeys-to-SLIs scenario from
   `@sra/engine/journeys/scenarios` (`docs/design/everyone-module-3.md`), whose `from` names a
   journey (`notebooks-journeys/write-and-save`), a measurement flaw
-  (`notebooks-journeys/server-side`), `ranking`, or `goal`.
+  (`notebooks-journeys/server-side`), `ranking`, or `goal`; `'postmortem'` runs a postmortem and
+  roadmap-ranking scenario from `@sra/engine/postmortem/scenarios`
+  (`docs/design/everyone-module-7.md`), whose `from` names a sentence
+  (`notebooks-export-postmortem/sum-2`), a rewrite flaw
+  (`notebooks-export-postmortem/blame-shifted`), a backlog item
+  (`notebooks-export-postmortem/ai-isolate-pool`), `marks`, `rewrites`, `roadmap`, or `goal`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on

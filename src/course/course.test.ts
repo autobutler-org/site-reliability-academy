@@ -5,6 +5,8 @@ import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
 import { CANDIDATE_FLAWS } from '@sra/engine/journeys'
 import { findJourneyScenario, JOURNEY_SCENARIOS } from '@sra/engine/journeys/scenarios'
 import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
+import { REWRITE_FLAWS } from '@sra/engine/postmortem'
+import { findPostmortemScenario, POSTMORTEM_SCENARIOS } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario, SLO_SCENARIOS } from '@sra/engine/slo/scenarios'
 import { MISSIONS } from '@sra/engine/terminal/missions'
 import { CHAPTERS } from '../content/chapters'
@@ -31,6 +33,7 @@ const SCENARIO_IDS = {
   path: PATH_SETS.map((set) => set.id),
   slo: SLO_SCENARIOS.map((scenario) => scenario.id),
   journeys: JOURNEY_SCENARIOS.map((scenario) => scenario.id),
+  postmortem: POSTMORTEM_SCENARIOS.map((scenario) => scenario.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 
@@ -160,6 +163,14 @@ describe('validateCourse', () => {
     expect(validateCourse(wrongJourneys, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
       'lesson "wrong-journeys" refers to unknown journeys scenario "nines-half-year"'
     )
+    const wrongPostmortem = withLesson(
+      lesson('wrong-postmortem', {
+        do: { kind: 'simulation', tool: 'postmortem', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(validateCourse(wrongPostmortem, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
+      'lesson "wrong-postmortem" refers to unknown postmortem scenario "nines-half-year"'
+    )
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -275,6 +286,19 @@ describe('lesson checklists (#19, #24)', () => {
             ...scenario.journeys.map((journey) => journey.id),
             ...CANDIDATE_FLAWS,
             'ranking',
+            'goal',
+          ]
+          return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+        }
+        case 'postmortem': {
+          const scenario = findPostmortemScenario(scenarioId)!
+          const moments = [
+            ...scenario.sentences.map((sentence) => sentence.id),
+            ...REWRITE_FLAWS,
+            ...scenario.backlog.map((item) => item.id),
+            'marks',
+            'rewrites',
+            'roadmap',
             'goal',
           ]
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
@@ -494,5 +518,34 @@ describe('Reliability for Everyone module 5 (#6)', () => {
     expect(lesson.brief).toContain('### Beats')
     expect(lesson.brief).toContain('### Handoff')
     expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
+  })
+})
+
+describe('Reliability for Everyone module 7 (#6)', () => {
+  const lesson = findLesson(COURSE, 'blameless-postmortems')!
+
+  it('lives in module 7 of Reliability for Everyone and plays the postmortem scenario', () => {
+    expect(placementFor(COURSE, 'blameless-postmortems')?.unit.id).toBe('module-07')
+    expect(placementsOf(COURSE, 'blameless-postmortems').map((p) => p.track.id)).toEqual([
+      'everyone',
+    ])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'postmortem',
+      scenario: 'notebooks-export-postmortem',
+    })
+    const scenario = findPostmortemScenario('notebooks-export-postmortem')
+    expect(scenario?.sentences.filter((s) => s.kind === 'blaming')).toHaveLength(5)
+    expect(scenario?.backlog).toHaveLength(8)
+    expect(lesson.keep).toBeUndefined()
+  })
+
+  it('carries a written video brief and checks blamelessness and roadmap follow-through', () => {
+    expect(lesson.brief).toContain('### The one thing')
+    expect(lesson.brief).toContain('### Hook')
+    expect(lesson.brief).toContain('### Beats')
+    expect(lesson.brief).toContain('### Handoff')
+    expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
+    expect(lesson.reading?.length).toBeGreaterThanOrEqual(3)
   })
 })

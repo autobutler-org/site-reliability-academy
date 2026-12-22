@@ -165,7 +165,10 @@ describe('the course map', () => {
       'href',
       '#/lesson/launch-or-fix?track=everyone'
     )
-    expect(screen.getAllByText('Coming soon').length).toBe(5)
+    expect(
+      screen.getByRole('link', { name: 'Afterwards: blameless postmortems and follow-through' })
+    ).toHaveAttribute('href', '#/lesson/blameless-postmortems?track=everyone')
+    expect(screen.getAllByText('Coming soon').length).toBe(4)
   })
 
   it('redirects an unknown track to the Practitioner map', () => {
@@ -357,7 +360,7 @@ describe('the progress page', () => {
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
     expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '1 of 9 lessons'
+      '1 of 10 lessons'
     )
   })
 })
@@ -398,5 +401,23 @@ describe('Reliability for Everyone module 4 (#6)', () => {
     await user.click(screen.getByRole('button', { name: 'Replay full quarter' }))
     expect(screen.getByText(/Budget breached · Ran out on day 64/)).toBeVisible()
     expect(screen.getByText('Pause feature launches')).toBeVisible()
+  })
+})
+
+describe('Reliability for Everyone module 7 (#6)', () => {
+  it('plays the postmortem find-rewrite and roadmap exercise on the lesson page', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/blameless-postmortems?track=everyone')
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Afterwards: blameless postmortems and follow-through',
+      })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Postmortem INC-204' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Play next quarter (Q3)' }))
+    expect(screen.getByText(/Plan went wrong:/)).toBeVisible()
   })
 })

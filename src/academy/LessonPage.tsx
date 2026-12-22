@@ -5,6 +5,7 @@ import { findScenario } from '@sra/engine/decision/scenarios'
 import { findJourneyScenario } from '@sra/engine/journeys/scenarios'
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
+import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
 import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
@@ -12,6 +13,7 @@ import { JourneysPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
 import { NinesGame } from '../features/nines'
 import { target } from '../features/nines/format'
+import { PostmortemPlayer } from '../features/postmortem'
 import { SloWorkbench } from '../features/slo'
 import { Markdown } from '../features/shared/Markdown'
 import {
@@ -219,6 +221,17 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
           <>
             <p>{summary}</p>
             {journeyScenario && <JourneysPlayer scenario={journeyScenario} newSeed={randomSeed} />}
+          </>
+        )
+      }
+      case 'postmortem': {
+        const postmortemScenario = findPostmortemScenario(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {postmortemScenario && (
+              <PostmortemPlayer scenario={postmortemScenario} newSeed={randomSeed} />
+            )}
           </>
         )
       }

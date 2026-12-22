@@ -384,3 +384,151 @@ test('Reliability for Everyone module 5: from the course map through a launch-or
   const moduleLink = page.getByRole('link', { name: 'Launch or fix?' })
   await expect(moduleLink.locator('..')).toContainText('Complete')
 })
+
+test('Reliability for Everyone module 7: from the course map through a postmortem and Q3 roadmap', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page
+    .getByRole('link', { name: 'Afterwards: blameless postmortems and follow-through' })
+    .click()
+  await expect(page).toHaveURL(/#\/lesson\/blameless-postmortems\?track=everyone$/)
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Afterwards: blameless postmortems and follow-through',
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: "GitHub's October 21 post-incident analysis" })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await noAxeViolations(page, 'module 7 lesson page, before playing')
+
+  // Part 1A: test false-positive feedback on a clean sentence, then mark all 5 blaming sentences.
+  const markRegion = page.getByRole('region', {
+    name: 'Read the postmortem and mark blaming sentences',
+  })
+  const cleanSentence = markRegion.getByRole('checkbox', {
+    name: /On Tuesday, May 12, live document saves/,
+  })
+  await cleanSentence.check()
+  await markRegion.getByRole('button', { name: 'Check marked sentences' }).click()
+  await expect(markRegion.getByText('Already blameless', { exact: true })).toBeVisible()
+  await cleanSentence.uncheck()
+
+  for (const pattern of [
+    /Alex Chen carelessly raised/,
+    /Kai Nakamura missed the spike/,
+    /Morgan Diaz delayed the rollback/,
+    /Alex Chen pushed the export limit change straight/,
+    /Engineers on the Notebooks team cut corners/,
+  ]) {
+    await markRegion.getByRole('checkbox', { name: pattern }).check()
+  }
+  await markRegion.getByRole('button', { name: 'Check marked sentences' }).click()
+  await expect(markRegion.getByText(/Marks complete:/)).toBeVisible()
+
+  // Part 1B: test all three rewrite traps first, then select the 5 blameless factual rewrites.
+  const rewriteRegion = page.getByRole('region', { name: 'Rewrite each blaming sentence' })
+  await rewriteRegion.getByRole('radio', { name: /The code reviewer failed to catch/ }).check()
+  await rewriteRegion
+    .getByRole('radio', { name: /Concerns were eventually noted internally/ })
+    .check()
+  await rewriteRegion.getByRole('radio', { name: /The team opened a revert pull request/ }).check()
+  await rewriteRegion
+    .getByRole('radio', { name: /The deployment pipeline applied configuration changes/ })
+    .check()
+  await rewriteRegion
+    .getByRole('radio', { name: /Background PDF export workers and live document saves shared/ })
+    .check()
+  await rewriteRegion.getByRole('button', { name: 'Check rewrites' }).click()
+  const trapsList = rewriteRegion.getByRole('list', { name: 'Rewrite traps spotted' })
+  await expect(trapsList).toContainText('Blame moved to someone else')
+  await expect(trapsList).toContainText('Passive voice hides what happened')
+  await expect(trapsList).toContainText('Drops the concrete fact')
+
+  for (const pattern of [
+    /A configuration change raised the PDF export worker limit/,
+    /Support lead Taylor Brooks flagged save timeouts/,
+    /Rollback started twelve minutes after the deploy/,
+  ]) {
+    await rewriteRegion.getByRole('radio', { name: pattern }).check()
+  }
+  await rewriteRegion.getByRole('button', { name: 'Check rewrites' }).click()
+  await expect(rewriteRegion.getByText(/Part 1 met:/)).toBeVisible()
+
+  // Part 2: first try doing none of the action items (incident recurs).
+  const roadmapRegion = page.getByRole('region', {
+    name: 'Rank action items against the Q3 roadmap',
+  })
+  await roadmapRegion
+    .getByLabel('Rank for District roster sync for fall renewals')
+    .selectOption('1')
+  await roadmapRegion
+    .getByLabel('Rank for Offline draft sync across tabs and mobile')
+    .selectOption('2')
+  await roadmapRegion.getByLabel('Rank for @mentions in shared notebook comments').selectOption('3')
+  await roadmapRegion.getByLabel('Rank for Custom notebook cover themes').selectOption('4')
+  await roadmapRegion.getByRole('button', { name: 'Play next quarter (Q3)' }).click()
+  await expect(roadmapRegion).toContainText('No postmortem action items')
+
+  // Next try doing all of the action items (committed renewal slips, zero features ship).
+  await roadmapRegion
+    .getByLabel('Rank for Isolate export workers onto their own database pool')
+    .selectOption('1')
+  await roadmapRegion
+    .getByLabel('Rank for Add config limit checks, canary rollout, and one-click revert')
+    .selectOption('2')
+  await roadmapRegion
+    .getByLabel('Rank for Page on customer-facing save errors instead of server crashes')
+    .selectOption('3')
+  await roadmapRegion
+    .getByLabel('Rank for Rewrite the entire PDF export service from scratch')
+    .selectOption('4')
+  await roadmapRegion.getByRole('button', { name: 'Play next quarter (Q3)' }).click()
+  await expect(roadmapRegion).toContainText('zero roadmap features shipped')
+
+  // Finally rank a balanced plan using Move up + Rank select (no dragging).
+  await roadmapRegion
+    .getByLabel('Rank for District roster sync for fall renewals')
+    .selectOption('4')
+  await roadmapRegion
+    .getByLabel('Rank for Offline draft sync across tabs and mobile')
+    .selectOption('5')
+  await roadmapRegion
+    .getByRole('button', {
+      name: 'Move Add config limit checks, canary rollout, and one-click revert up',
+    })
+    .click()
+  await roadmapRegion.getByRole('button', { name: 'Play next quarter (Q3)' }).click()
+  await expect(roadmapRegion.getByText(/Part 2 met:/)).toBeVisible()
+  await expect(page.getByText('Goal met', { exact: true })).toBeVisible()
+  await noAxeViolations(page, 'module 7 lesson page, after goal met')
+
+  // Complete the lesson checklist and mark complete, then verify on the course map.
+  const checkSection = page.getByRole('region', { name: 'Check', exact: true })
+  const checkboxes = checkSection.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', {
+    name: 'Afterwards: blameless postmortems and follow-through',
+  })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+})
