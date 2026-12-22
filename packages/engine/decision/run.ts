@@ -1,5 +1,6 @@
 import { drawOutages } from './draw'
 import type {
+  ContractStatus,
   Decision,
   DecisionScenario,
   DecisionType,
@@ -13,6 +14,19 @@ import type {
 
 /** A month is 30 days, as `ch7-slo` and `telemetry/slo.ts` count it. */
 export const MINUTES_PER_MONTH = 30 * 24 * 60
+
+export function monthsPerTurn(scenario: DecisionScenario): number {
+  return scenario.turnUnit === 'quarter' ? 3 : 1
+}
+
+export function minutesPerTurn(scenario: DecisionScenario): number {
+  return MINUTES_PER_MONTH * monthsPerTurn(scenario)
+}
+
+export function buildTurns(scenario: DecisionScenario, level: Level): number {
+  if (level.teamMonths.value <= 0) return 0
+  return Math.max(1, Math.ceil(level.teamMonths.value / monthsPerTurn(scenario)))
+}
 
 /** Every decision type, for code that lists them (the course checks `from` against these). */
 export const DECISION_TYPES: readonly DecisionType[] = [
@@ -33,9 +47,9 @@ export function levelOf(scenario: DecisionScenario, id: LevelId): Level {
   return scenario.levels[levelIndex(scenario, id)]
 }
 
-/** Minutes of full outage the level's target allows in a month: its error budget. */
-export function allowanceMinutes(level: Level): number {
-  return (1 - level.target) * MINUTES_PER_MONTH
+/** Minutes of full outage the level's target allows in a turn: its error budget. */
+export function allowanceMinutes(level: Level, months = 1): number {
+  return (1 - level.target) * MINUTES_PER_MONTH * months
 }
 
 /** The level a "Buy the next nine" card would buy, if there is one to buy. */
@@ -90,10 +104,27 @@ export function legalDecisions(scenario: DecisionScenario, state: RunState): Dec
   ]
 }
 
-/** Plays one month. Throws on a decision `legalDecisions` doesn't list. */
+function drawTurnOutages(
+  baseKey: string,
+  mean: number,
+  months: number
+): { count: number; minutes: number } {
+  if (months === 1) return drawOutages(baseKey, mean)
+  let count = 0
+  let minutes = 0
+  for (let m = 0; m < months; m++) {
+    const sample = drawOutages(`${baseKey}:m${m}`, mean / months)
+    count += sample.count
+    minutes += sample.minutes
+  }
+  return { count, minutes }
+}
+
+/** Plays one turn. Throws on a decision `legalDecisions` doesn't list. */
 export function decide(scenario: DecisionScenario, state: RunState, decision: Decision): RunState {
   if (!legalDecisions(scenario, state).some((legal) => legal.type === decision.type)) {
-    throw new Error(`"${decision.type}" is not a legal decision in month ${state.turn + 1}`)
+    const unit = scenario.turnUnit ?? 'month'
+    throw new Error(`"${decision.type}" is not a legal decision in ${unit} ${state.turn + 1}`)
   }
   const { economy } = scenario
   const before = levelOf(scenario, state.level)
@@ -110,7 +141,7 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
       break
     case 'buyNine':
       level = nextNine(scenario, state)!
-      busyMonths = level.teamMonths.value - 1
+      busyMonths = Math.max(0, buildTurns(scenario, level) - 1)
       building = busyMonths > 0 ? level.id : undefined
       spentOn = level.id
       break
@@ -127,27 +158,57 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
   if (promised) spentOn = level.id
 
   const changed = shipped !== undefined
-  // A nine takes effect at once and is paid for at once; a dropped one is paid for to the month end.
+  // A nine takes effect at once and is paid for at once; a dropped one is paid for to the turn end.
   const charged = decision.type === 'dropNine' ? before : level
 
+  const months = monthsPerTurn(scenario)
+  const turnMinutes = minutesPerTurn(scenario)
   const mean = level.downtimeWithChange.value * (changed ? 1 : economy.noChangeDowntimeShare.value)
-  const luck = drawOutages(
+  const luck = drawTurnOutages(
     `${state.seed}:${scenario.id}:${state.turn}:${level.id}:${changed}`,
-    mean
+    mean,
+    months
   )
-  const events = scenario.events.filter((event) => event.turn === state.turn)
+  const currentLevelIndex = levelIndex(scenario, level.id)
+  const turnEvents = scenario.events.filter((event) => event.turn === state.turn)
+  const activeEvents = turnEvents.filter(
+    (event) =>
+      !event.mitigatedAtLevel || currentLevelIndex < levelIndex(scenario, event.mitigatedAtLevel)
+  )
+  const mitigatedEvents = turnEvents.filter(
+    (event) =>
+      event.mitigatedAtLevel !== undefined &&
+      currentLevelIndex >= levelIndex(scenario, event.mitigatedAtLevel)
+  )
   const downtimeMinutes =
-    luck.minutes + events.reduce((sum, event) => sum + event.downtimeMinutes.value, 0)
-  const downFraction = downtimeMinutes / MINUTES_PER_MONTH
+    luck.minutes + activeEvents.reduce((sum, event) => sum + event.downtimeMinutes.value, 0)
+  const downFraction = Math.min(1, downtimeMinutes / turnMinutes)
+
+  const contract = scenario.contract
+  let contractStatus: ContractStatus | undefined
+  let contractRevenue = 0
+  if (contract) {
+    if (state.turn < contract.startTurn) {
+      contractStatus = 'upcoming'
+    } else if (currentLevelIndex < levelIndex(scenario, contract.minLevel)) {
+      contractStatus = 'unqualified'
+    } else if (1 - downFraction < contract.slaTarget) {
+      contractStatus = 'breached'
+    } else {
+      contractStatus = 'met'
+      contractRevenue = contract.revenuePerTurn.value
+    }
+  }
 
   const baseRevenue = state.subscribers * economy.price.value
-  const revenue = baseRevenue * (1 + economy.featureLift.value * state.shipped.length)
+  const revenue =
+    baseRevenue * (1 + economy.featureLift.value * state.shipped.length) + contractRevenue
   const runningCost = charged.runningCost.value
   const lostCheckouts = revenue * downFraction
   const visits = state.subscribers * economy.visitsPerSubscriber.value
   const failedVisitsInkwell = visits * downFraction
   const failedVisitsOwnSide = visits * economy.ownSideFailureRate.value
-  const allowance = allowanceMinutes(level)
+  const allowance = allowanceMinutes(level, months)
 
   const report: TurnReport = {
     turn: state.turn,
@@ -162,8 +223,11 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
     profit: revenue - economy.otherCosts.value - runningCost - lostCheckouts,
     downtimeMinutes,
     allowanceMinutes: allowance,
-    outages: luck.count + events.length,
-    events: events.map((event) => event.id),
+    outages: luck.count + activeEvents.length,
+    events: activeEvents.map((event) => event.id),
+    mitigatedEvents: mitigatedEvents.map((event) => event.id),
+    contractRevenue,
+    ...(contractStatus ? { contractStatus } : {}),
     visits,
     failedVisitsInkwell,
     failedVisitsOwnSide,
@@ -186,15 +250,23 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
   }
 }
 
-/** Which character line reacts to the month: the most newsworthy thing that happened. */
+/** Which character line reacts to the turn: the most newsworthy thing that happened. */
 function reactionFor(scenario: DecisionScenario, state: RunState, report: TurnReport): string {
   const candidates = [
     ...report.events.map((id) => `event.${id}`),
     report.decision.type === 'promise100' ? 'promised' : '',
+    ...report.mitigatedEvents.map((id) => `event.${id}.mitigated`),
     state.promised ? 'frozen' : '',
+    report.contractStatus === 'unqualified' && report.turn === scenario.contract?.startTurn
+      ? 'contractMissed'
+      : '',
+    report.contractStatus === 'met' && report.turn === scenario.contract?.startTurn
+      ? 'contractWon'
+      : '',
     report.downtimeMinutes > report.allowanceMinutes && report.allowanceMinutes > 0
       ? 'overBudget'
       : '',
+    report.failedVisitsInkwell >= 5 * report.failedVisitsOwnSide ? 'inkwellDominates' : '',
     report.failedVisitsOwnSide >= 10 * report.failedVisitsInkwell ? 'ownSideDominates' : '',
     report.decision.type === 'hold' ? 'building' : '',
     report.decision.type,
@@ -220,6 +292,7 @@ const sum = (reports: readonly TurnReport[], pick: (report: TurnReport) => numbe
 export function summarize(scenario: DecisionScenario, state: RunState): RunSummary {
   const { reports } = state
   const downtimeMinutes = sum(reports, (r) => r.downtimeMinutes)
+  const turnMinutes = minutesPerTurn(scenario)
   return {
     months: reports.length,
     finished: isFinished(scenario, state),
@@ -230,31 +303,36 @@ export function summarize(scenario: DecisionScenario, state: RunState): RunSumma
     shipped: state.shipped,
     downtimeMinutes,
     allowanceMinutes: sum(reports, (r) => r.allowanceMinutes),
-    delivered: reports.length ? 1 - downtimeMinutes / (reports.length * MINUTES_PER_MONTH) : 1,
+    delivered: reports.length ? 1 - downtimeMinutes / (reports.length * turnMinutes) : 1,
     failedVisitsInkwell: sum(reports, (r) => r.failedVisitsInkwell),
     failedVisitsOwnSide: sum(reports, (r) => r.failedVisitsOwnSide),
     cancellations: sum(reports, (r) => r.cancellations),
     finalLevel: state.level,
     promised: state.promised,
+    contractRevenue: sum(reports, (r) => r.contractRevenue),
+    contractTurnsMet: reports.filter((r) => r.contractStatus === 'met').length,
     ledger: ledger(scenario, state),
   }
 }
 
 /**
  * Each nine the run held above where it started, priced against the level below it. Uses expected
- * downtime, not the run's luck, so the verdict on a nine doesn't depend on a lucky month.
+ * downtime, not the run's luck, so the verdict on a nine doesn't depend on a lucky turn.
  *
- * - Cost: the extra running cost, plus each month the team spent on it instead of a feature, priced
+ * - Cost: the extra running cost, plus each turn the team spent on it instead of a feature, priced
  *   at the revenue that feature would have brought by the end of the run.
- * - Saved: the lost checkouts and the cancellations (priced to the end of the run) it avoided. A
- *   month spent on it is compared with a month that shipped at the level below, since that's what
- *   the team would otherwise have done.
+ * - Saved: the lost checkouts, cancellations (priced to the end of the run), mitigated outages and
+ *   contract revenue it unlocked against the level below. Expected values.
  */
 function ledger(scenario: DecisionScenario, state: RunState): LedgerRow[] {
   const { economy } = scenario
   const startIndex = levelIndex(scenario, scenario.start.level)
   const reached = Math.max(-1, ...state.reports.map((r) => levelIndex(scenario, r.level)))
   const share = economy.noChangeDowntimeShare.value
+  const turnMinutes = minutesPerTurn(scenario)
+  const contractMinIndex = scenario.contract
+    ? levelIndex(scenario, scenario.contract.minLevel)
+    : undefined
   const rows: LedgerRow[] = []
 
   for (let index = startIndex + 1; index <= reached; index++) {
@@ -283,12 +361,28 @@ function ledger(scenario: DecisionScenario, state: RunState): LedgerRow[] {
         row.featuresForgone++
         row.forgoneRevenue += economy.featureLift.value * baseRevenue * remaining
       }
-      const minutesBelow = below.downtimeWithChange.value * (spent || report.changed ? 1 : share)
+      let minutesBelow = below.downtimeWithChange.value * (spent || report.changed ? 1 : share)
       const minutesHere = nine.downtimeWithChange.value * (report.changed ? 1 : share)
-      const avoided = (minutesBelow - minutesHere) / MINUTES_PER_MONTH
+      for (const event of scenario.events) {
+        if (event.turn !== report.turn || !event.mitigatedAtLevel) continue
+        const required = levelIndex(scenario, event.mitigatedAtLevel)
+        if (index >= required && index - 1 < required) {
+          minutesBelow += event.downtimeMinutes.value
+        }
+      }
+      const avoided = (minutesBelow - minutesHere) / turnMinutes
       row.saved +=
         avoided * report.revenue +
         avoided * visits * economy.cancelRate.value * economy.price.value * remaining
+      if (
+        scenario.contract &&
+        contractMinIndex !== undefined &&
+        report.turn >= scenario.contract.startTurn &&
+        index >= contractMinIndex &&
+        index - 1 < contractMinIndex
+      ) {
+        row.saved += scenario.contract.revenuePerTurn.value
+      }
     }
     row.cost = row.runningCost + row.forgoneRevenue
     rows.push(row)

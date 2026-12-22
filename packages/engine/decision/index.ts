@@ -3,12 +3,15 @@
 export * from './types'
 export {
   allowanceMinutes,
+  buildTurns,
   decide,
   DECISION_TYPES,
   isFinished,
   legalDecisions,
   levelOf,
   MINUTES_PER_MONTH,
+  minutesPerTurn,
+  monthsPerTurn,
   nextNine,
   previousNine,
   replay,

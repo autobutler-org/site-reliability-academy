@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { NINES_HALF_YEAR } from '@sra/engine/decision/scenarios'
+import { NINES_HALF_YEAR, NINES_YEAR } from '@sra/engine/decision/scenarios'
 import type { StorageLike } from '../../progress/store'
 import { loadSimulationRuns } from './history'
 import { NinesGame } from './NinesGame'
@@ -76,5 +76,33 @@ describe('the nines game', () => {
     expect(onKeep).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: '99.99%' }))
     expect(onKeep).toHaveBeenCalledWith(0.9999)
+  })
+
+  it('plays the quarterly year-long scenario with SLA contract status and no Keep prompt', async () => {
+    const user = userEvent.setup()
+    const storage = memoryStorage()
+    render(<NinesGame scenario={NINES_YEAR} storage={storage} onKeep={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: 'Quarter 1 of 4' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Buy the next nine' }))
+    expect(screen.getByRole('heading', { name: 'Quarter 1 report' })).toBeInTheDocument()
+    expect(screen.getByText(/Starts Quarter 2/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Buy the next nine' }))
+    expect(screen.getByText(/\+\$150k \(SLA met\)/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+
+    expect(screen.getByRole('heading', { name: 'Morgan’s review' })).toBeInTheDocument()
+    expect(screen.getByText(/\$450k \(3 of 3 quarters met\)/)).toBeInTheDocument()
+    const ledger = screen.getByRole('table', { name: 'What each nine cost and saved' })
+    expect(within(ledger).getByRole('row', { name: /^99\.9%/ })).toHaveTextContent(
+      'Returned more than it cost'
+    )
+    expect(within(ledger).getByRole('row', { name: /^99\.99%/ })).toHaveTextContent(
+      'Returned more than it cost'
+    )
+    expect(screen.queryByRole('heading', { name: 'Your first SLO' })).not.toBeInTheDocument()
   })
 })

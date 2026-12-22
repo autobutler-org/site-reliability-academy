@@ -12,7 +12,7 @@ import {
   type DecisionType,
   type Sourced,
 } from '.'
-import { NINES_HALF_YEAR as SCENARIO, SCENARIOS } from './scenarios'
+import { NINES_HALF_YEAR as SCENARIO, NINES_YEAR, SCENARIOS } from './scenarios'
 
 const d = (...types: DecisionType[]): Decision[] => types.map((type) => ({ type }))
 
@@ -24,10 +24,27 @@ const STRATEGIES = {
   promise100: d('promise100', 'hold', 'hold', 'hold', 'hold', 'hold'),
 }
 
+const YEAR_STRATEGIES = {
+  underspendAt99: d('ship', 'ship', 'ship', 'ship'),
+  buy999ThenShip: d('buyNine', 'ship', 'ship', 'ship'),
+  goldenPath: d('buyNine', 'buyNine', 'ship', 'ship'),
+  overspend99999: d('buyNine', 'buyNine', 'buyNine', 'hold'),
+  promise100: d('promise100', 'hold', 'hold', 'hold'),
+}
+
+const SCENARIO_STRATEGIES: Record<string, Record<string, Decision[]>> = {
+  [SCENARIO.id]: STRATEGIES,
+  [NINES_YEAR.id]: YEAR_STRATEGIES,
+}
+
 const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1)
 
 function run(decisions: Decision[], seed = 1) {
   return summarize(SCENARIO, replay(SCENARIO, seed, decisions))
+}
+
+function runYear(decisions: Decision[], seed = 1) {
+  return summarize(NINES_YEAR, replay(NINES_YEAR, seed, decisions))
 }
 
 describe('a decision run', () => {
@@ -134,6 +151,126 @@ describe('the nines model', () => {
   })
 })
 
+describe('the year-long nines scenario (module 2)', () => {
+  it('is deterministic for a fixed seed on the golden path', () => {
+    const first = replay(NINES_YEAR, 1, YEAR_STRATEGIES.goldenPath)
+    const second = replay(NINES_YEAR, 1, YEAR_STRATEGIES.goldenPath)
+    expect(first).toEqual(second)
+
+    const summary = summarize(NINES_YEAR, first)
+    expect(summary.finished).toBe(true)
+    expect(summary.months).toBe(4)
+    expect(summary.finalLevel).toBe('99.99')
+    expect(summary.shipped).toEqual(['offline-drafts', 'team-templates'])
+    expect(summary.contractTurnsMet).toBe(3)
+    expect(summary.contractRevenue).toBe(450_000)
+    expect(summary.profit).toBeGreaterThan(800_000)
+    expect(first.reports[1].reaction).toBe('contractWon')
+    expect(first.reports[2].mitigatedEvents).toEqual(['region-outage'])
+    expect(first.reports[2].reaction).toBe('event.region-outage.mitigated')
+    expect(first.reports[3].events).toEqual(['registrar-dns'])
+    expect(first.reports[3].reaction).toBe('event.registrar-dns')
+  })
+
+  it('punishes both underspending (99%) and overspending (99.999% and 100%) across seeds', () => {
+    for (const seed of SEEDS) {
+      const golden = runYear(YEAR_STRATEGIES.goldenPath, seed)
+      const middle = runYear(YEAR_STRATEGIES.buy999ThenShip, seed)
+      const under = runYear(YEAR_STRATEGIES.underspendAt99, seed)
+      const over = runYear(YEAR_STRATEGIES.overspend99999, seed)
+      const promise = runYear(YEAR_STRATEGIES.promise100, seed)
+
+      expect(golden.profit, `seed ${seed}: golden > middle`).toBeGreaterThan(middle.profit)
+      expect(middle.profit, `seed ${seed}: middle > under`).toBeGreaterThan(under.profit)
+      expect(under.profit, `seed ${seed}: under > over`).toBeGreaterThan(over.profit)
+      expect(over.profit, `seed ${seed}: over > promise`).toBeGreaterThan(promise.profit)
+      expect(over.profit, `seed ${seed}: overspend loses money`).toBeLessThan(0)
+      expect(promise.profit, `seed ${seed}: 100% loses money`).toBeLessThan(0)
+    }
+  })
+
+  it('shows underspending failing visibly: high churn, region outage hit, and missed SLA', () => {
+    const state = replay(NINES_YEAR, 1, YEAR_STRATEGIES.underspendAt99)
+    const summary = summarize(NINES_YEAR, state)
+    expect(summary.shipped).toHaveLength(4)
+    expect(summary.contractTurnsMet).toBe(0)
+    expect(summary.contractRevenue).toBe(0)
+    expect(summary.cancellations).toBeGreaterThan(5_000)
+    expect(summary.failedVisitsInkwell).toBeGreaterThan(summary.failedVisitsOwnSide * 5)
+    expect(state.reports[1].contractStatus).toBe('unqualified')
+    expect(state.reports[2].events).toEqual(['region-outage'])
+  })
+
+  it('shows overspending to 99.999% or 100% stalling features and failing the ledger', () => {
+    const over = runYear(YEAR_STRATEGIES.overspend99999, 1)
+    expect(over.shipped).toEqual([])
+    expect(over.profit).toBeLessThan(0)
+    const fifth = over.ledger.find((row) => row.level === '99.999')
+    expect(fifth!.cost).toBeGreaterThan(fifth!.saved)
+
+    const fourth = over.ledger.find((row) => row.level === '99.99')
+    expect(fourth!.saved).toBeGreaterThan(fourth!.cost)
+
+    for (const seed of SEEDS) {
+      const promiseState = replay(NINES_YEAR, seed, YEAR_STRATEGIES.promise100.slice(0, 2))
+      expect(legalDecisions(NINES_YEAR, promiseState)).toEqual([{ type: 'hold' }])
+      const promise = runYear(YEAR_STRATEGIES.promise100, seed)
+      expect(promise.shipped).toEqual([])
+      expect(promise.delivered).toBeLessThan(1)
+      expect(promise.downtimeMinutes).toBeGreaterThanOrEqual(6)
+    }
+  })
+
+  it('credits 99.9% and 99.99% as returning more than they cost on the golden path', () => {
+    const summary = runYear(YEAR_STRATEGIES.goldenPath, 1)
+    const threeNines = summary.ledger.find((row) => row.level === '99.9')
+    const fourNines = summary.ledger.find((row) => row.level === '99.99')
+    expect(threeNines!.saved).toBeGreaterThan(threeNines!.cost)
+    expect(fourNines!.saved).toBeGreaterThan(fourNines!.cost)
+  })
+
+  it('loses the Maplewood SLA contract if the learner drops below 99.99%', () => {
+    const state = replay(NINES_YEAR, 1, d('buyNine', 'buyNine', 'dropNine', 'ship'))
+    expect(state.reports[1].contractStatus).toBe('met')
+    expect(state.reports[2].contractStatus).toBe('unqualified')
+    expect(state.reports[2].events).toEqual(['region-outage'])
+    expect(state.reports[3].contractStatus).toBe('unqualified')
+  })
+
+  it('shows users’ own Wi-Fi dominating at 99.99% and up', () => {
+    for (const seed of SEEDS) {
+      const state = replay(NINES_YEAR, seed, YEAR_STRATEGIES.goldenPath)
+      for (const report of state.reports.slice(1)) {
+        expect(report.failedVisitsOwnSide).toBeGreaterThan(report.failedVisitsInkwell)
+      }
+    }
+  })
+
+  it('rejects illegal decisions with the quarter unit in the error', () => {
+    const building = replay(NINES_YEAR, 1, d('buyNine', 'buyNine', 'buyNine'))
+    expect(legalDecisions(NINES_YEAR, building).map((x) => x.type)).toEqual(['hold', 'promise100'])
+    expect(() => decide(NINES_YEAR, building, { type: 'ship' })).toThrow(
+      /not a legal decision in quarter 4/
+    )
+  })
+
+  it('marks an SLA contract breached when downtime exceeds its target at a qualifying level', () => {
+    const strict = {
+      ...NINES_YEAR,
+      contract: { ...NINES_YEAR.contract!, slaTarget: 0.999999 },
+    }
+    const state = replay(strict, 1, d('buyNine', 'buyNine'))
+    expect(state.reports[1].contractStatus).toBe('breached')
+    expect(state.reports[1].contractRevenue).toBe(0)
+  })
+
+  it('reacts with promised when 100% is promised in Q1 even though the zone outage is mitigated', () => {
+    const state = replay(NINES_YEAR, 1, d('promise100'))
+    expect(state.reports[0].reaction).toBe('promised')
+    expect(state.reports[0].mitigatedEvents).toEqual(['zone-outage'])
+  })
+})
+
 describe('the scenarios', () => {
   function sourced(scenario: (typeof SCENARIOS)[number]): Array<[string, Sourced]> {
     return [
@@ -144,6 +281,14 @@ describe('the scenarios', () => {
         )
       ),
       ...scenario.events.map((event) => [event.id, event.downtimeMinutes] as [string, Sourced]),
+      ...(scenario.contract
+        ? [
+            [`contract.${scenario.contract.id}`, scenario.contract.revenuePerTurn] as [
+              string,
+              Sourced,
+            ],
+          ]
+        : []),
     ]
   }
 
@@ -157,15 +302,21 @@ describe('the scenarios', () => {
       }
     })
 
-    it(`${scenario.id} names real levels and has enough roadmap for every month`, () => {
+    it(`${scenario.id} names real levels and has enough roadmap for every turn`, () => {
       expect(levelOf(scenario, scenario.start.level)).toBeDefined()
       expect(scenario.roadmap.length).toBeGreaterThanOrEqual(scenario.turns)
       for (const option of scenario.keep?.options ?? []) levelOf(scenario, option.level)
+      for (const event of scenario.events) {
+        if (event.mitigatedAtLevel) levelOf(scenario, event.mitigatedAtLevel)
+      }
+      if (scenario.contract) levelOf(scenario, scenario.contract.minLevel)
       expect(scenario.levels.filter((level) => level.promise).length).toBeLessThanOrEqual(1)
     })
 
     it(`${scenario.id} has a line for every reaction a run can pick`, () => {
-      for (const decisions of Object.values(STRATEGIES)) {
+      const strategies = SCENARIO_STRATEGIES[scenario.id]
+      expect(strategies).toBeDefined()
+      for (const decisions of Object.values(strategies)) {
         for (const report of replay(scenario, 1, decisions).reports) {
           expect(scenario.lines[report.reaction], report.reaction).toBeDefined()
         }

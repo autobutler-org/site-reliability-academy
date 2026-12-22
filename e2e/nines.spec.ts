@@ -75,3 +75,75 @@ test('the nines game fits a phone', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Morgan’s review' })).toBeVisible()
   await noSideways(page, 'review')
 })
+
+test('Reliability for Everyone module 2: from the course map through a simulated year', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page.getByRole('link', { name: 'How reliable is reliable enough?' }).click()
+  await expect(page).toHaveURL(/#\/lesson\/how-reliable-is-enough\?track=everyone$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'How reliable is reliable enough?' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: "Fastly's summary of the June 8 outage" })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await noAxeViolations(page, 'module 2 lesson page, before playing')
+
+  // First run: underspend by staying at 99% all year.
+  for (let quarter = 1; quarter <= 4; quarter++) {
+    await expect(page.getByRole('heading', { name: `Quarter ${quarter} of 4` })).toBeVisible()
+    await page.getByRole('button', { name: 'Ship the next feature' }).click()
+    await expect(page.getByRole('heading', { name: `Quarter ${quarter} report` })).toBeVisible()
+    if (quarter === 2) {
+      await expect(page.getByText('Missed (needs 99.99%)')).toBeVisible()
+    }
+  }
+  await expect(page.getByRole('heading', { name: 'Morgan’s review' })).toBeFocused()
+  await expect(page.getByText('You bought no nines this run')).toBeVisible()
+
+  // Replay with the same luck on the golden path: buy 99.9% in Q1, 99.99% in Q2, ship Q3 and Q4.
+  await page.getByRole('button', { name: 'Play again with the same luck' }).click()
+  await page.getByRole('button', { name: 'Buy the next nine' }).click()
+  await page.getByRole('button', { name: 'Buy the next nine' }).click()
+  await expect(page.getByText('+$150k (SLA met)')).toBeVisible()
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Morgan’s review' })).toBeFocused()
+  await expect(page.getByText('$450k (3 of 3 quarters met)')).toBeVisible()
+  const ledger = page.getByRole('table', { name: 'What each nine cost and saved' })
+  await expect(ledger.getByRole('row', { name: /^99\.9%/ })).toContainText(
+    'Returned more than it cost'
+  )
+  await expect(ledger.getByRole('row', { name: /^99\.99%/ })).toContainText(
+    'Returned more than it cost'
+  )
+  const runs = page.getByRole('table', { name: 'Your runs of this game' })
+  await expect(runs.getByRole('row')).toHaveCount(3)
+  await noAxeViolations(page, 'module 2 lesson page, at review')
+
+  // Complete the checklist and lesson, then verify progress on the course map.
+  const checkboxes = page.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', { name: 'How reliable is reliable enough?' })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+})

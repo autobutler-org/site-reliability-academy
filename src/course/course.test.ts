@@ -5,6 +5,7 @@ import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
 import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
 import { MISSIONS } from '@sra/engine/terminal/missions'
 import { CHAPTERS } from '../content/chapters'
+import { EVERYONE_LESSONS } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import { PHASE_2_LESSONS } from './lessons/phase2'
 import {
@@ -236,7 +237,7 @@ describe('lesson checklists (#19, #24)', () => {
     return new Set()
   }
 
-  for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS]) {
+  for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS, ...EVERYONE_LESSONS]) {
     it(`${lesson.id} has four to six items, each traced to something it plays`, () => {
       expect(lesson.check.length).toBeGreaterThanOrEqual(4)
       expect(lesson.check.length).toBeLessThanOrEqual(6)
@@ -249,7 +250,7 @@ describe('lesson checklists (#19, #24)', () => {
   }
 
   it('asks why at least once a week, and never "Understand X"', () => {
-    for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS]) {
+    for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS, ...EVERYONE_LESSONS]) {
       expect(
         lesson.check.some((item) => /\bwhy\b/i.test(item.text)),
         lesson.id
@@ -336,5 +337,32 @@ describe('week 6 (#29)', () => {
       'how-to-look',
       'one-request-traced',
     ])
+  })
+})
+
+describe('Reliability for Everyone module 2 (#6)', () => {
+  const lesson = findLesson(COURSE, 'how-reliable-is-enough')!
+
+  it('lives in module 2 of Reliability for Everyone and plays the year-long nines scenario', () => {
+    expect(placementFor(COURSE, 'how-reliable-is-enough')?.unit.id).toBe('module-02')
+    expect(placementsOf(COURSE, 'how-reliable-is-enough').map((p) => p.track.id)).toEqual([
+      'everyone',
+    ])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'decision',
+      scenario: 'nines-year',
+    })
+    expect(findScenario('nines-year')?.turnUnit).toBe('quarter')
+  })
+
+  it('carries a written video brief and checks why 100% is the wrong target', () => {
+    expect(lesson.brief).toContain('### The one thing')
+    expect(lesson.brief).toContain('### Hook')
+    expect(lesson.brief).toContain('### Beats')
+    expect(lesson.brief).toContain('### Handoff')
+    expect(
+      lesson.check.some((item) => /\bwhy\b/i.test(item.text) && item.text.includes('100%'))
+    ).toBe(true)
   })
 })
