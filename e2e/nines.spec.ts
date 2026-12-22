@@ -305,3 +305,82 @@ test('Reliability for Everyone module 4: from the course map through a quarterly
   const moduleLink = page.getByRole('link', { name: 'The error budget' })
   await expect(moduleLink.locator('..')).toContainText('Complete')
 })
+
+test('Reliability for Everyone module 5: from the course map through a launch-or-fix quarter', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page.getByRole('link', { name: 'Launch or fix?' }).click()
+  await expect(page).toHaveURL(/#\/lesson\/launch-or-fix\?track=everyone$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Launch or fix?' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Postmortem of database outage of January 31' })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { name: 'Inkwell Notebooks error budget policy' })
+  ).toBeVisible()
+  await noAxeViolations(page, 'module 5 lesson page, before playing')
+
+  // Run 1: override every freeze to see an override work out once and then blow up.
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+  await expect(page.getByRole('heading', { name: 'Sprint 1 report' })).toBeVisible()
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+  await expect(page.getByText(/Sprint 3 is now in a feature freeze/)).toBeVisible()
+
+  // Sprint 3 override works out once.
+  await page.getByRole('button', { name: 'Override the freeze and ship anyway' }).click()
+  await expect(page.getByText(/Oakridge loved the demo/)).toBeVisible()
+
+  // Sprint 4 override hits the 75-minute connection-pool outage.
+  await page.getByRole('button', { name: 'Override the freeze and ship anyway' }).click()
+  await expect(page.getByText(/The override luck ran out/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Override the freeze and ship anyway' }).click()
+  await page.getByRole('button', { name: 'Override the freeze and ship anyway' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Morgan’s review' })).toBeFocused()
+  await expect(page.getByText(/You overrode the freeze 4 times/)).toBeVisible()
+
+  // Run 2: replay with the same luck and honor the freeze.
+  await page.getByRole('button', { name: 'Play again with the same luck' }).click()
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+  await page.getByRole('button', { name: 'Honor the freeze: fix reliability' }).click()
+  await expect(page.getByText(/Freeze lifted/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+  await expect(page.getByText(/rode straight through it/)).toBeVisible()
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+  await page.getByRole('button', { name: 'Ship the next feature' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Morgan’s review' })).toBeFocused()
+  await expect(page.getByText(/You honored the freeze when the budget ran out/)).toBeVisible()
+  const runs = page.getByRole('table', { name: 'Your runs of this game' })
+  await expect(runs.getByRole('row')).toHaveCount(3)
+  await noAxeViolations(page, 'module 5 lesson page, at review')
+
+  // Complete the lesson checklist and mark complete, then verify on the course map.
+  const checkSection = page.getByRole('region', { name: 'Check', exact: true })
+  const checkboxes = checkSection.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', { name: 'Launch or fix?' })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+})

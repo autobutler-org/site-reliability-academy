@@ -35,16 +35,57 @@ export interface Feature {
   name: string
 }
 
-/** One turn's calendar unit: monthly (week 3) or quarterly (Everyone module 2). */
-export type TurnUnit = 'month' | 'quarter'
+export type TurnUnit = 'month' | 'quarter' | 'sprint'
 
-/** An outage during a turn. When `mitigatedAtLevel` is set, that level and above ride through it. */
 export interface ScriptedEvent {
   id: string
-  /** Zero-based turn index. */
   turn: number
   downtimeMinutes: Sourced
   readonly mitigatedAtLevel?: LevelId
+  readonly mitigatedByFix?: string
+  readonly onlyWhenChanged?: boolean
+  readonly onlyWhenOverriding?: boolean
+}
+
+export interface PolicyClause {
+  readonly id: string
+  readonly trigger: string
+  readonly action: string
+}
+
+export interface ErrorBudgetPolicy {
+  readonly id: string
+  readonly title: string
+  readonly sloLabel: string
+  readonly windowTurns: number
+  readonly windowBudgetMinutes: Sourced
+  readonly cautionShare: number
+  readonly freezeAtMinutes: number
+  readonly clauses: readonly PolicyClause[]
+}
+
+export type PolicyPosture = 'healthy' | 'caution' | 'frozen'
+
+export type PolicyAction = 'followed' | 'honoredFreeze' | 'overrodeFreeze'
+
+export interface PolicyStatus {
+  readonly windowDowntimeMinutes: number
+  readonly budgetMinutes: number
+  readonly remainingMinutes: number
+  readonly remainingShare: number
+  readonly posture: PolicyPosture
+}
+
+export interface ReliabilityFix {
+  readonly id: string
+  readonly name: string
+  readonly summary: string
+}
+
+export interface TurnBriefing {
+  readonly turn: number
+  readonly summary: string
+  readonly pressure: readonly Line[]
 }
 
 /**
@@ -106,7 +147,8 @@ export interface SloChoice {
   options: KeepOption[]
 }
 
-export type DecisionType = 'ship' | 'buyNine' | 'dropNine' | 'promise100' | 'hold'
+export type DecisionType =
+  'ship' | 'buyNine' | 'dropNine' | 'promise100' | 'hold' | 'fix' | 'override'
 
 export type Decision = { type: DecisionType }
 
@@ -124,13 +166,17 @@ export interface DecisionScenario {
   /** Lowest target first. A `promise` level, if any, comes last. */
   levels: Level[]
   roadmap: Feature[]
+  readonly fixes?: readonly ReliabilityFix[]
+  readonly policy?: ErrorBudgetPolicy
+  readonly briefings?: readonly TurnBriefing[]
+  readonly overrideDowntimeMultiplier?: Sourced
   economy: Economy
   events: ScriptedEvent[]
   readonly contract?: SlaContract
   /** Character lines by key. `decide` picks one key per turn (`TurnReport.reaction`). */
   lines: Record<string, Line>
   /** Card titles and descriptions, by decision type. */
-  cards: Record<DecisionType, { title: string; description: string }>
+  cards: Partial<Record<DecisionType, { title: string; description: string }>>
   keep?: SloChoice
 }
 
@@ -144,6 +190,7 @@ export interface TurnReport {
   changed: boolean
   /** The feature that shipped this month, if one did. */
   shipped?: string
+  readonly fixed?: string
   /** The level the team's time went to this month instead of a feature, if any. */
   spentOn?: LevelId
   revenue: number
@@ -163,6 +210,10 @@ export interface TurnReport {
   readonly contractRevenue: number
   /** Status of the scenario's SLA contract this turn, when the scenario has one. */
   readonly contractStatus?: ContractStatus
+  readonly policyPostureBefore?: PolicyPosture
+  readonly policyPostureAfter?: PolicyPosture
+  readonly rollingBudgetRemaining?: number
+  readonly policyAction?: PolicyAction
   visits: number
   failedVisitsInkwell: number
   failedVisitsOwnSide: number
@@ -187,6 +238,9 @@ export interface RunState {
   promised: boolean
   /** Feature ids, in the order they shipped. */
   shipped: string[]
+  readonly fixes: readonly string[]
+  readonly overrides: number
+  readonly freezesHonored: number
   subscribers: number
   decisions: Decision[]
   reports: TurnReport[]
@@ -216,6 +270,10 @@ export interface RunSummary {
   lostCheckouts: number
   profit: number
   shipped: string[]
+  readonly fixes: readonly string[]
+  readonly overrides: number
+  readonly freezesHonored: number
+  readonly finalRollingBudgetRemaining?: number
   downtimeMinutes: number
   allowanceMinutes: number
   /** The availability actually delivered over the run. */

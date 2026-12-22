@@ -182,3 +182,81 @@
   padding-top: 1rem;
   border-top: 1px solid var(--border);
 }
+
+.policyHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.postureBadge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  background: var(--chrome);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+
+.postureHealthy {
+  color: var(--success-text);
+  border-color: var(--success);
+}
+
+.postureCaution {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.postureFrozen {
+  color: var(--danger-text);
+  border-color: var(--danger);
+}
+
+.policyMeta {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+
+.clauses {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.clause {
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+}
+
+.clauseActive {
+  border-color: var(--accent);
+  background: var(--chrome);
+}
+
+.briefing {
+  margin: 0.5rem 0 0.75rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.barSafe {
+  background: var(--success);
+}
+
+.takeaway {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--accent);
+  background: var(--chrome);
+  border-radius: 0 6px 6px 0;
+  margin: 0.75rem 0 0;
+}

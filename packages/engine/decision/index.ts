@@ -13,6 +13,7 @@ export {
   minutesPerTurn,
   monthsPerTurn,
   nextNine,
+  policyStatus,
   previousNine,
   replay,
   startRun,

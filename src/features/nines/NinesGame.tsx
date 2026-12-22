@@ -9,6 +9,7 @@ import {
   levelOf,
   monthsPerTurn,
   nextNine,
+  policyStatus,
   previousNine,
   replay,
   startRun,
@@ -16,8 +17,12 @@ import {
   type Decision,
   type DecisionScenario,
   type DecisionType,
+  type ErrorBudgetPolicy,
   type KeepOption,
   type Line,
+  type PolicyAction,
+  type PolicyPosture,
+  type PolicyStatus,
   type RunState,
   type RunSummary,
   type TurnReport,
@@ -25,7 +30,16 @@ import {
 import { characters } from '../../content/characters'
 import type { StorageLike } from '../../progress/store'
 import { Avatar } from '../shared/Avatar'
-import { count, delivered, minutes, money, periodCopy, plural, target } from './format'
+import {
+  count,
+  delivered,
+  minutes,
+  money,
+  periodCopy,
+  plural,
+  signedMinutes,
+  target,
+} from './format'
 import { loadSimulationRuns, recordSimulationRun, type SimulationRun } from './history'
 import styles from './Nines.module.css'
 
@@ -88,6 +102,7 @@ export function NinesGame({ scenario, storage, onKeep }: NinesGameProps) {
   const level = levelOf(scenario, state.level)
   const period = periodCopy(scenario.turnUnit)
   const months = monthsPerTurn(scenario)
+  const activePolicy = scenario.policy ? policyStatus(scenario, state) : undefined
 
   return (
     <div className={styles.game}>
@@ -97,8 +112,14 @@ export function NinesGame({ scenario, storage, onKeep }: NinesGameProps) {
           ? `All ${scenario.turns} ${period.plural} played`
           : `${period.capitalized} ${state.turn + 1} of ${scenario.turns}`}
         {' · '}Target {level.label}
-        {' · '}Error budget {minutes(allowanceMinutes(level, months))} a {period.singular}
+        {activePolicy
+          ? ` · Rolling budget ${signedMinutes(activePolicy.remainingMinutes)} (${postureLabel(activePolicy.posture)})`
+          : ` · Error budget ${minutes(allowanceMinutes(level, months))} a ${period.singular}`}
       </p>
+
+      {scenario.policy && activePolicy && (
+        <PolicyCard policy={scenario.policy} status={activePolicy} />
+      )}
 
       {last && (
         <ReportCard
@@ -163,6 +184,95 @@ function Message({ line }: { line: Line | undefined }) {
   )
 }
 
+function postureLabel(posture: PolicyPosture): string {
+  switch (posture) {
+    case 'healthy':
+      return 'Clear to ship'
+    case 'caution':
+      return 'Caution — budget low'
+    case 'frozen':
+      return 'Feature freeze'
+  }
+}
+
+function postureClass(posture: PolicyPosture): string {
+  switch (posture) {
+    case 'healthy':
+      return styles.postureHealthy
+    case 'caution':
+      return styles.postureCaution
+    case 'frozen':
+      return styles.postureFrozen
+  }
+}
+
+function policyActionLabel(action: PolicyAction | undefined): string {
+  switch (action) {
+    case 'honoredFreeze':
+      return 'Honored freeze'
+    case 'overrodeFreeze':
+      return 'Overrode freeze'
+    case 'followed':
+      return 'Followed policy'
+    default:
+      return ''
+  }
+}
+
+function PolicyCard({ policy, status }: { policy: ErrorBudgetPolicy; status: PolicyStatus }) {
+  const id = useId()
+  const activeClauseId = status.posture === 'frozen' ? 'freeze' : status.posture
+  const usedPercent = Math.min(
+    100,
+    Math.max(0, (status.windowDowntimeMinutes / Math.max(status.budgetMinutes, 1)) * 100)
+  )
+
+  return (
+    <section className={styles.card} aria-labelledby={id}>
+      <div className={styles.policyHeader}>
+        <h3 id={id}>{policy.title}</h3>
+        <span className={`${styles.postureBadge} ${postureClass(status.posture)}`}>
+          {postureLabel(status.posture)}
+        </span>
+      </div>
+      <p className={styles.policyMeta}>
+        SLO: {policy.sloLabel} · Rolling 30-day budget:{' '}
+        <strong>{signedMinutes(status.remainingMinutes)}</strong> of {minutes(status.budgetMinutes)}{' '}
+        remaining
+      </p>
+      <div className={styles.bars} aria-hidden="true">
+        <div className={styles.barRow}>
+          <span className={styles.barLabel}>Budget used</span>
+          <span className={styles.barTrack}>
+            <span
+              className={`${styles.bar} ${status.posture === 'frozen' ? styles.barInkwell : styles.barSafe}`}
+              style={{ width: `${Math.max(2, usedPercent)}%` }}
+            />
+          </span>
+          <span className={styles.barValue}>{minutes(status.windowDowntimeMinutes)}</span>
+        </div>
+      </div>
+      <ul className={styles.clauses}>
+        {policy.clauses.map((clause) => {
+          const active = clause.id === activeClauseId
+          return (
+            <li
+              key={clause.id}
+              className={active ? `${styles.clause} ${styles.clauseActive}` : styles.clause}
+            >
+              <strong>
+                {clause.trigger}
+                {active ? ' (active now)' : ''}:
+              </strong>{' '}
+              {clause.action}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 const CARD_ORDER: DecisionType[] = ['hold', 'ship', 'buyNine', 'dropNine', 'promise100']
 
 function Choices({
@@ -174,14 +284,88 @@ function Choices({
   state: RunState
   onChoose: (decision: Decision) => void
 }) {
-  const legal = new Set(legalDecisions(scenario, state).map((decision) => decision.type))
+  const legalList = legalDecisions(scenario, state)
+  const legal = new Set(legalList.map((decision) => decision.type))
   const descriptionId = useId()
   const next = nextNine(scenario, state)
   const below = previousNine(scenario, state)
   const building = state.building ? levelOf(scenario, state.building) : undefined
   const feature = scenario.roadmap[state.shipped.length]
+  const nextFix = scenario.fixes?.[state.fixes.length]
   const period = periodCopy(scenario.turnUnit)
   const months = monthsPerTurn(scenario)
+  const activePolicy = scenario.policy ? policyStatus(scenario, state) : undefined
+  const briefing = scenario.briefings?.find((entry) => entry.turn === state.turn)
+
+  if (scenario.policy && activePolicy) {
+    const frozen = activePolicy.posture === 'frozen'
+    const policyCards: Array<{
+      type: DecisionType
+      title: string
+      detail: string
+      primary: boolean
+    }> = legalList.map(({ type }) => {
+      if (type === 'fix') {
+        const title = frozen
+          ? 'Honor the freeze: fix reliability'
+          : (scenario.cards.fix?.title ?? 'Pay down reliability work')
+        const detail = nextFix
+          ? `${frozen ? 'Follows the agreed policy. ' : ''}Builds ${nextFix.name}: ${nextFix.summary}`
+          : (scenario.cards.fix?.description ?? '')
+        return { type, title, detail, primary: frozen }
+      }
+      if (type === 'override') {
+        const title = scenario.cards.override?.title ?? 'Override the freeze and ship anyway'
+        const detail = feature
+          ? `Breaks the agreed policy. Ships ${feature.name} during a freeze${nextFix ? ` and leaves ${nextFix.name} unbuilt` : ''}.`
+          : (scenario.cards.override?.description ?? '')
+        return { type, title, detail, primary: false }
+      }
+      const title = scenario.cards.ship?.title ?? 'Ship the next feature'
+      const detail = feature
+        ? `Next up: ${feature.name}. ${scenario.cards.ship?.description ?? ''}`
+        : 'The roadmap is done.'
+      return { type, title, detail, primary: !frozen }
+    })
+
+    return (
+      <section className={styles.card} aria-labelledby="nines-month">
+        <h3 id="nines-month">
+          {period.capitalized} {state.turn + 1} of {scenario.turns}
+        </h3>
+        {briefing ? (
+          <div className={styles.briefing}>
+            <p className={styles.choiceDetail}>{briefing.summary}</p>
+            {briefing.pressure.map((line, index) => (
+              <Message key={`${line.speaker}-${index}`} line={line} />
+            ))}
+          </div>
+        ) : (
+          <Message line={scenario.lines.ask} />
+        )}
+        <ul className={styles.choices}>
+          {policyCards.map((card) => {
+            const id = `${descriptionId}-${card.type}`
+            return (
+              <li key={card.type} className={styles.choice}>
+                <button
+                  type="button"
+                  className={card.primary ? 'button' : 'button button-secondary'}
+                  aria-describedby={id}
+                  onClick={() => onChoose({ type: card.type })}
+                >
+                  {card.title}
+                </button>
+                <p id={id} className={styles.choiceDetail}>
+                  {card.detail}
+                </p>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+    )
+  }
 
   // Why a card can't be played this turn, when it can't.
   const blocked = state.promised
@@ -197,15 +381,19 @@ function Choices({
         ? `The team keeps building ${building.label}: ${plural(state.busyMonths, `more ${period.singular}`)}.`
         : '',
     ship: feature
-      ? `Next up: ${feature.name}. ${scenario.cards.ship.description}`
+      ? `Next up: ${feature.name}. ${scenario.cards.ship?.description ?? ''}`
       : 'The roadmap is done.',
     buyNine: next
-      ? `${next.label}: ${next.buys} Takes ${plural(buildTurns(scenario, next), period.teamUnit)} and ${money(next.runningCost.value)} a ${period.singular} to run. Error budget ${minutes(allowanceMinutes(next, months))} a ${period.singular}. ${scenario.cards.buyNine.description}`
+      ? `${next.label}: ${next.buys} Takes ${plural(buildTurns(scenario, next), period.teamUnit)} and ${money(next.runningCost.value)} a ${period.singular} to run. Error budget ${minutes(allowanceMinutes(next, months))} a ${period.singular}. ${scenario.cards.buyNine?.description ?? ''}`
       : 'There is no nine left to buy. Only a promise.',
     dropNine: below
-      ? `${below.label}: ${money(below.runningCost.value)} a ${period.singular} to run, error budget ${minutes(allowanceMinutes(below, months))} a ${period.singular}. ${scenario.cards.dropNine.description}`
+      ? `${below.label}: ${money(below.runningCost.value)} a ${period.singular} to run, error budget ${minutes(allowanceMinutes(below, months))} a ${period.singular}. ${scenario.cards.dropNine?.description ?? ''}`
       : 'There is no lower target.',
-    promise100: state.promised ? 'Already promised.' : scenario.cards.promise100.description,
+    promise100: state.promised
+      ? 'Already promised.'
+      : (scenario.cards.promise100?.description ?? ''),
+    fix: scenario.cards.fix?.description ?? '',
+    override: scenario.cards.override?.description ?? '',
   }
 
   const cards = CARD_ORDER.filter((type) => type !== 'hold' || legal.has('hold'))
@@ -229,7 +417,7 @@ function Choices({
                 aria-describedby={id}
                 onClick={() => onChoose({ type })}
               >
-                {scenario.cards[type].title}
+                {scenario.cards[type]?.title}
               </button>
               <p id={id} className={styles.choiceDetail}>
                 {!enabled && blocked && type !== 'promise100' ? blocked : details[type]}
@@ -273,6 +461,7 @@ function ReportCard({
 }) {
   const total = summarize(scenario, state)
   const feature = scenario.roadmap.find((f) => f.id === report.shipped)
+  const fix = scenario.fixes?.find((f) => f.id === report.fixed)
   const period = periodCopy(scenario.turnUnit)
   const id = useId()
   return (
@@ -294,6 +483,24 @@ function ReportCard({
             </tr>
           </thead>
           <tbody>
+            {scenario.policy && (
+              <>
+                <Row
+                  label="Error budget policy"
+                  now={policyActionLabel(report.policyAction)}
+                  sofar={
+                    total.overrides === 0 ? '0 overrides' : plural(total.overrides, 'override')
+                  }
+                />
+                {report.rollingBudgetRemaining !== undefined && report.policyPostureAfter && (
+                  <Row
+                    label="Rolling 30-day budget"
+                    now={`${signedMinutes(report.rollingBudgetRemaining)} (${postureLabel(report.policyPostureAfter)})`}
+                    sofar={minutes(scenario.policy.windowBudgetMinutes.value)}
+                  />
+                )}
+              </>
+            )}
             <Row label="Revenue" now={money(report.revenue)} sofar={money(total.revenue)} />
             {scenario.contract && (
               <Row
@@ -318,26 +525,37 @@ function ReportCard({
               now={feature ? feature.name : 'None'}
               sofar={`${total.shipped.length} of ${scenario.roadmap.length}`}
             />
+            {scenario.fixes && (
+              <Row
+                label="Reliability work"
+                now={fix ? fix.name : 'None'}
+                sofar={plural(total.fixes.length, 'fix', 'fixes')}
+              />
+            )}
             <Row
               label="Downtime"
               now={minutes(report.downtimeMinutes)}
               sofar={minutes(total.downtimeMinutes)}
             />
-            <Row
-              label="Error budget"
-              now={minutes(report.allowanceMinutes)}
-              sofar={minutes(total.allowanceMinutes)}
-            />
-            <Row
-              label="Visits that failed because of Inkwell"
-              now={count(report.failedVisitsInkwell)}
-              sofar={count(total.failedVisitsInkwell)}
-            />
-            <Row
-              label="Visits that failed on the user’s own phone or Wi-Fi"
-              now={count(report.failedVisitsOwnSide)}
-              sofar={count(total.failedVisitsOwnSide)}
-            />
+            {!scenario.policy && (
+              <>
+                <Row
+                  label="Error budget"
+                  now={minutes(report.allowanceMinutes)}
+                  sofar={minutes(total.allowanceMinutes)}
+                />
+                <Row
+                  label="Visits that failed because of Inkwell"
+                  now={count(report.failedVisitsInkwell)}
+                  sofar={count(total.failedVisitsInkwell)}
+                />
+                <Row
+                  label="Visits that failed on the user’s own phone or Wi-Fi"
+                  now={count(report.failedVisitsOwnSide)}
+                  sofar={count(total.failedVisitsOwnSide)}
+                />
+              </>
+            )}
             <Row
               label="Cancellations (our weakest guess)"
               now={count(report.cancellations)}
@@ -346,11 +564,13 @@ function ReportCard({
           </tbody>
         </table>
       </div>
-      <Bars
-        inkwell={report.failedVisitsInkwell}
-        own={report.failedVisitsOwnSide}
-        periodLabel={period.singular}
-      />
+      {!scenario.policy && (
+        <Bars
+          inkwell={report.failedVisitsInkwell}
+          own={report.failedVisitsOwnSide}
+          periodLabel={period.singular}
+        />
+      )}
       <p className={styles.note}>Inkwell’s numbers are made up. The shape is real.</p>
     </section>
   )
@@ -430,13 +650,19 @@ function Review({
   const runs = pastRuns(scenario, history)
   const keep = scenario.keep
   const period = periodCopy(scenario.turnUnit)
+  const reviewLine =
+    scenario.policy && summary.overrides === 0 && summary.freezesHonored > 0
+      ? (scenario.lines.reviewHonored ?? scenario.lines.review)
+      : scenario.policy && summary.overrides > 0
+        ? (scenario.lines.reviewOverridden ?? scenario.lines.review)
+        : scenario.lines.review
 
   return (
     <section className={styles.card} aria-labelledby="nines-review">
       <h3 id="nines-review" ref={headingRef} tabIndex={-1}>
         Morgan’s review
       </h3>
-      <Message line={scenario.lines.review} />
+      <Message line={reviewLine} />
 
       {summary.promised && (
         <p className={styles.endCard}>
@@ -467,19 +693,48 @@ function Review({
                   : 'None'
               }
             />
+            {scenario.fixes && (
+              <Total
+                label="Reliability fixes"
+                value={
+                  summary.fixes.length
+                    ? summary.fixes
+                        .map((id) => scenario.fixes?.find((f) => f.id === id)?.name)
+                        .join(', ')
+                    : 'None'
+                }
+              />
+            )}
+            {scenario.policy && (
+              <>
+                <Total
+                  label="Policy overrides"
+                  value={
+                    summary.overrides === 0
+                      ? '0 (policy honored)'
+                      : plural(summary.overrides, 'override')
+                  }
+                />
+                <Total label="Freezes honored" value={String(summary.freezesHonored)} />
+              </>
+            )}
             <Total
               label="Downtime"
               value={`${minutes(summary.downtimeMinutes)} (budget ${minutes(summary.allowanceMinutes)})`}
             />
             <Total label="Availability delivered" value={delivered(summary.delivered)} />
-            <Total
-              label="Visits that failed because of Inkwell"
-              value={count(summary.failedVisitsInkwell)}
-            />
-            <Total
-              label="Visits that failed on the user’s own phone or Wi-Fi"
-              value={count(summary.failedVisitsOwnSide)}
-            />
+            {!scenario.policy && (
+              <>
+                <Total
+                  label="Visits that failed because of Inkwell"
+                  value={count(summary.failedVisitsInkwell)}
+                />
+                <Total
+                  label="Visits that failed on the user’s own phone or Wi-Fi"
+                  value={count(summary.failedVisitsOwnSide)}
+                />
+              </>
+            )}
             {scenario.contract && (
               <Total
                 label={`${scenario.contract.name} (${target(scenario.contract.slaTarget)} SLA)`}
@@ -490,44 +745,59 @@ function Review({
         </table>
       </div>
 
-      <h4>What each nine cost</h4>
-      {summary.ledger.length === 0 ? (
-        <p>You bought no nines this run, so there is nothing to weigh.</p>
+      {scenario.policy ? (
+        <>
+          <h4>The error budget policy</h4>
+          <p className={styles.takeaway}>
+            {summary.overrides === 0 && summary.freezesHonored > 0
+              ? 'You honored the freeze when the budget ran out. Skipping one launch felt expensive in the moment and paid off when traffic surged. Because both sides followed the written rule agreed before the quarter started, nobody had to argue case by case.'
+              : summary.overrides > 0
+                ? `You overrode the freeze ${plural(summary.overrides, 'time')}. The first override looked harmless, which is how policies quietly erode — until the unfixed risk caught up with customers. An error budget policy only removes the argument when both sides honor it under pressure.`
+                : 'You kept the budget green all quarter without hitting a freeze, though spending every sprint on fixes left roadmap value on the table. The error budget exists to be spent when healthy and honored when empty.'}
+          </p>
+        </>
       ) : (
         <>
-          <p className={styles.note}>
-            Cost is the extra running cost plus the features the team didn’t ship while building it,
-            priced at the revenue they would have brought. Saved is the lost checkouts and
-            cancellations it avoided
-            {scenario.contract ? ', plus any contract revenue it unlocked' : ''}.
-          </p>
-          <div className={styles.tableWrap}>
-            <table className={styles.table}>
-              <caption className="visually-hidden">What each nine cost and saved</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Nine</th>
-                  <th scope="col">Cost</th>
-                  <th scope="col">Saved</th>
-                  <th scope="col">Verdict</th>
-                </tr>
-              </thead>
-              <tbody>
-                {summary.ledger.map((row) => (
-                  <tr key={row.level}>
-                    <th scope="row">{levelOf(scenario, row.level).label}</th>
-                    <td>{money(row.cost)}</td>
-                    <td>{money(row.saved)}</td>
-                    <td>
-                      {row.cost > row.saved
-                        ? 'Cost more than it returned'
-                        : 'Returned more than it cost'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <h4>What each nine cost</h4>
+          {summary.ledger.length === 0 ? (
+            <p>You bought no nines this run, so there is nothing to weigh.</p>
+          ) : (
+            <>
+              <p className={styles.note}>
+                Cost is the extra running cost plus the features the team didn’t ship while building
+                it, priced at the revenue they would have brought. Saved is the lost checkouts and
+                cancellations it avoided
+                {scenario.contract ? ', plus any contract revenue it unlocked' : ''}.
+              </p>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <caption className="visually-hidden">What each nine cost and saved</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Nine</th>
+                      <th scope="col">Cost</th>
+                      <th scope="col">Saved</th>
+                      <th scope="col">Verdict</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summary.ledger.map((row) => (
+                      <tr key={row.level}>
+                        <th scope="row">{levelOf(scenario, row.level).label}</th>
+                        <td>{money(row.cost)}</td>
+                        <td>{money(row.saved)}</td>
+                        <td>
+                          {row.cost > row.saved
+                            ? 'Cost more than it returned'
+                            : 'Returned more than it cost'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -542,9 +812,20 @@ function Review({
           <thead>
             <tr>
               <th scope="col">Run</th>
-              <th scope="col">Ended at</th>
-              <th scope="col">Features</th>
-              <th scope="col">Downtime</th>
+              {scenario.policy ? (
+                <>
+                  <th scope="col">Overrides</th>
+                  <th scope="col">Features</th>
+                  <th scope="col">Fixes</th>
+                  <th scope="col">Availability</th>
+                </>
+              ) : (
+                <>
+                  <th scope="col">Ended at</th>
+                  <th scope="col">Features</th>
+                  <th scope="col">Downtime</th>
+                </>
+              )}
               <th scope="col">Profit</th>
             </tr>
           </thead>
@@ -552,9 +833,20 @@ function Review({
             {runs.map((run, index) => (
               <tr key={index}>
                 <th scope="row">{index === runs.length - 1 ? 'This run' : index + 1}</th>
-                <td>{levelOf(scenario, run.finalLevel).label}</td>
-                <td>{run.shipped.length}</td>
-                <td>{minutes(run.downtimeMinutes)}</td>
+                {scenario.policy ? (
+                  <>
+                    <td>{run.overrides}</td>
+                    <td>{run.shipped.length}</td>
+                    <td>{run.fixes.length}</td>
+                    <td>{delivered(run.delivered)}</td>
+                  </>
+                ) : (
+                  <>
+                    <td>{levelOf(scenario, run.finalLevel).label}</td>
+                    <td>{run.shipped.length}</td>
+                    <td>{minutes(run.downtimeMinutes)}</td>
+                  </>
+                )}
                 <td>{money(run.profit)}</td>
               </tr>
             ))}

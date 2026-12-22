@@ -5,6 +5,7 @@ import {
   decide,
   legalDecisions,
   levelOf,
+  policyStatus,
   replay,
   startRun,
   summarize,
@@ -12,7 +13,7 @@ import {
   type DecisionType,
   type Sourced,
 } from '.'
-import { NINES_HALF_YEAR as SCENARIO, NINES_YEAR, SCENARIOS } from './scenarios'
+import { LAUNCH_OR_FIX, NINES_HALF_YEAR as SCENARIO, NINES_YEAR, SCENARIOS } from './scenarios'
 
 const d = (...types: DecisionType[]): Decision[] => types.map((type) => ({ type }))
 
@@ -32,9 +33,18 @@ const YEAR_STRATEGIES = {
   promise100: d('promise100', 'hold', 'hold', 'hold'),
 }
 
+const LAUNCH_OR_FIX_STRATEGIES = {
+  honorPolicy: d('ship', 'ship', 'fix', 'ship', 'ship', 'ship'),
+  proactiveFix: d('ship', 'ship', 'fix', 'fix', 'ship', 'ship'),
+  overrideOnceThenHonor: d('ship', 'ship', 'override', 'fix', 'fix', 'fix'),
+  overrideAlways: d('ship', 'ship', 'override', 'override', 'override', 'override'),
+  fixAlways: d('fix', 'fix', 'fix', 'fix', 'fix', 'fix'),
+}
+
 const SCENARIO_STRATEGIES: Record<string, Record<string, Decision[]>> = {
   [SCENARIO.id]: STRATEGIES,
   [NINES_YEAR.id]: YEAR_STRATEGIES,
+  [LAUNCH_OR_FIX.id]: LAUNCH_OR_FIX_STRATEGIES,
 }
 
 const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1)
@@ -45,6 +55,10 @@ function run(decisions: Decision[], seed = 1) {
 
 function runYear(decisions: Decision[], seed = 1) {
   return summarize(NINES_YEAR, replay(NINES_YEAR, seed, decisions))
+}
+
+function runLaunchOrFix(decisions: Decision[], seed = 1) {
+  return summarize(LAUNCH_OR_FIX, replay(LAUNCH_OR_FIX, seed, decisions))
 }
 
 describe('a decision run', () => {
@@ -271,6 +285,116 @@ describe('the year-long nines scenario (module 2)', () => {
   })
 })
 
+describe('the launch-or-fix policy scenario (module 5)', () => {
+  it('replays a deterministic golden quarter for seed 1 when honoring the policy throughout', () => {
+    const first = replay(LAUNCH_OR_FIX, 1, LAUNCH_OR_FIX_STRATEGIES.honorPolicy)
+    const second = replay(LAUNCH_OR_FIX, 1, LAUNCH_OR_FIX_STRATEGIES.honorPolicy)
+    expect(first).toEqual(second)
+
+    const summary = summarize(LAUNCH_OR_FIX, first)
+    expect(summary.finished).toBe(true)
+    expect(summary.months).toBe(6)
+    expect(summary.overrides).toBe(0)
+    expect(summary.freezesHonored).toBe(1)
+    expect(summary.shipped).toEqual([
+      'shared-workspaces',
+      'realtime-comments',
+      'district-admin-dashboard',
+      'offline-sync',
+      'bulk-pdf-export',
+    ])
+    expect(summary.fixes).toEqual(['connection-pool-hardening'])
+    expect(summary.contractTurnsMet).toBe(6)
+    expect(summary.contractRevenue).toBe(210_000)
+    expect(summary.delivered).toBeGreaterThanOrEqual(0.999)
+    expect(summary.finalRollingBudgetRemaining).toBeGreaterThan(0)
+
+    expect(first.reports[0].policyPostureAfter).toBe('healthy')
+    expect(first.reports[1].policyPostureAfter).toBe('frozen')
+    expect(first.reports[1].reaction).toBe('event.search-index-spike')
+    expect(first.reports[2].policyAction).toBe('honoredFreeze')
+    expect(first.reports[2].policyPostureAfter).not.toBe('frozen')
+    expect(first.reports[2].reaction).toBe('freezeRecovered')
+    expect(first.reports[3].mitigatedEvents).toEqual(['onboarding-pool-exhaustion'])
+    expect(first.reports[3].reaction).toBe('event.onboarding-pool-exhaustion.mitigated')
+  })
+
+  it('replays a deterministic golden quarter for seed 1 when overriding every time', () => {
+    const state = replay(LAUNCH_OR_FIX, 1, LAUNCH_OR_FIX_STRATEGIES.overrideAlways)
+    const summary = summarize(LAUNCH_OR_FIX, state)
+
+    expect(summary.finished).toBe(true)
+    expect(summary.overrides).toBe(4)
+    expect(summary.freezesHonored).toBe(0)
+    expect(summary.shipped).toHaveLength(6)
+    expect(summary.fixes).toEqual([])
+    expect(summary.delivered).toBeLessThan(0.999)
+    expect(summary.contractTurnsMet).toBe(4)
+    expect(summary.finalRollingBudgetRemaining).toBeLessThan(0)
+
+    expect(state.reports[2].policyAction).toBe('overrodeFreeze')
+    expect(state.reports[2].contractStatus).toBe('met')
+    expect(state.reports[2].reaction).toBe('overrideWorkedOnce')
+    expect(state.reports[2].policyPostureAfter).toBe('frozen')
+
+    expect(state.reports[3].events).toEqual(['onboarding-pool-exhaustion'])
+    expect(state.reports[3].contractStatus).toBe('breached')
+    expect(state.reports[3].reaction).toBe('event.onboarding-pool-exhaustion')
+
+    expect(state.reports[5].events).toEqual(['quarter-end-cascade'])
+    expect(state.reports[5].contractStatus).toBe('breached')
+    expect(state.reports[5].reaction).toBe('event.quarter-end-cascade')
+  })
+
+  it('shows honoring the policy beating both overriding every time and never shipping across seeds', () => {
+    for (const seed of SEEDS) {
+      const honor = runLaunchOrFix(LAUNCH_OR_FIX_STRATEGIES.honorPolicy, seed)
+      const override = runLaunchOrFix(LAUNCH_OR_FIX_STRATEGIES.overrideAlways, seed)
+      const fixAll = runLaunchOrFix(LAUNCH_OR_FIX_STRATEGIES.fixAlways, seed)
+      const recover = runLaunchOrFix(LAUNCH_OR_FIX_STRATEGIES.overrideOnceThenHonor, seed)
+
+      expect(honor.profit, `seed ${seed}: honor > recover`).toBeGreaterThan(recover.profit)
+      expect(honor.profit, `seed ${seed}: honor > override`).toBeGreaterThan(override.profit)
+      expect(honor.profit, `seed ${seed}: honor > fixAlways`).toBeGreaterThan(fixAll.profit)
+      expect(recover.profit, `seed ${seed}: recover > override`).toBeGreaterThan(override.profit)
+      expect(honor.delivered, `seed ${seed}: honor meets 99.9% SLO`).toBeGreaterThanOrEqual(0.999)
+      expect(override.delivered, `seed ${seed}: override breaches 99.9% SLO`).toBeLessThan(0.999)
+      expect(honor.overrides, `seed ${seed}`).toBe(0)
+      expect(override.overrides, `seed ${seed}`).toBe(4)
+    }
+  })
+
+  it('keeps sprint 3 override looking harmless and sprint 4 override blowing up across seeds', () => {
+    for (const seed of SEEDS) {
+      const state = replay(LAUNCH_OR_FIX, seed, LAUNCH_OR_FIX_STRATEGIES.overrideAlways)
+      expect(state.reports[2].contractStatus, `seed ${seed} sprint 3 SLA`).toBe('met')
+      expect(state.reports[2].policyPostureAfter, `seed ${seed} sprint 3 still frozen`).toBe(
+        'frozen'
+      )
+      expect(state.reports[3].events, `seed ${seed} sprint 4 outage`).toEqual([
+        'onboarding-pool-exhaustion',
+      ])
+      expect(state.reports[3].contractStatus, `seed ${seed} sprint 4 SLA`).toBe('breached')
+    }
+  })
+
+  it('enforces legal policy decisions: no override when healthy, no plain ship when frozen', () => {
+    const start = startRun(LAUNCH_OR_FIX, 1)
+    expect(policyStatus(LAUNCH_OR_FIX, start)?.posture).toBe('healthy')
+    expect(legalDecisions(LAUNCH_OR_FIX, start).map((x) => x.type)).toEqual(['ship', 'fix'])
+    expect(() => decide(LAUNCH_OR_FIX, start, { type: 'override' })).toThrow(
+      /not a legal decision in sprint 1/
+    )
+
+    const frozen = replay(LAUNCH_OR_FIX, 1, d('ship', 'ship'))
+    expect(policyStatus(LAUNCH_OR_FIX, frozen)?.posture).toBe('frozen')
+    expect(legalDecisions(LAUNCH_OR_FIX, frozen).map((x) => x.type)).toEqual(['fix', 'override'])
+    expect(() => decide(LAUNCH_OR_FIX, frozen, { type: 'ship' })).toThrow(
+      /not a legal decision in sprint 3/
+    )
+  })
+})
+
 describe('the scenarios', () => {
   function sourced(scenario: (typeof SCENARIOS)[number]): Array<[string, Sourced]> {
     return [
@@ -289,6 +413,17 @@ describe('the scenarios', () => {
             ],
           ]
         : []),
+      ...(scenario.policy
+        ? [
+            [
+              `policy.${scenario.policy.id}.windowBudgetMinutes`,
+              scenario.policy.windowBudgetMinutes,
+            ] as [string, Sourced],
+          ]
+        : []),
+      ...(scenario.overrideDowntimeMultiplier
+        ? [['overrideDowntimeMultiplier', scenario.overrideDowntimeMultiplier] as [string, Sourced]]
+        : []),
     ]
   }
 
@@ -305,9 +440,14 @@ describe('the scenarios', () => {
     it(`${scenario.id} names real levels and has enough roadmap for every turn`, () => {
       expect(levelOf(scenario, scenario.start.level)).toBeDefined()
       expect(scenario.roadmap.length).toBeGreaterThanOrEqual(scenario.turns)
+      if (scenario.policy) {
+        expect(scenario.fixes?.length ?? 0).toBeGreaterThanOrEqual(scenario.turns)
+      }
+      const fixIds = new Set((scenario.fixes ?? []).map((fix) => fix.id))
       for (const option of scenario.keep?.options ?? []) levelOf(scenario, option.level)
       for (const event of scenario.events) {
         if (event.mitigatedAtLevel) levelOf(scenario, event.mitigatedAtLevel)
+        if (event.mitigatedByFix) expect(fixIds.has(event.mitigatedByFix), event.id).toBe(true)
       }
       if (scenario.contract) levelOf(scenario, scenario.contract.minLevel)
       expect(scenario.levels.filter((level) => level.promise).length).toBeLessThanOrEqual(1)

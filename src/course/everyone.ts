@@ -1,6 +1,7 @@
 import {
   CUSTOMER_JOURNEYS_TO_SLIS,
   HOW_RELIABLE_IS_ENOUGH,
+  LAUNCH_OR_FIX_LESSON,
   SPENDING_THE_ERROR_BUDGET,
 } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
@@ -80,7 +81,8 @@ export const EVERYONE: Track = {
           5,
           'Launch or fix?',
           'Play product owner across a quarter of trade-offs, with a policy to honor',
-          'The error budget policy, and why it removes the argument'
+          'The error budget policy, and why it removes the argument',
+          [LAUNCH_OR_FIX_LESSON]
         ),
         module(
           6,

@@ -7,6 +7,8 @@ import type {
   LedgerRow,
   Level,
   LevelId,
+  PolicyAction,
+  PolicyStatus,
   RunState,
   RunSummary,
   TurnReport,
@@ -16,7 +18,9 @@ import type {
 export const MINUTES_PER_MONTH = 30 * 24 * 60
 
 export function monthsPerTurn(scenario: DecisionScenario): number {
-  return scenario.turnUnit === 'quarter' ? 3 : 1
+  if (scenario.turnUnit === 'quarter') return 3
+  if (scenario.turnUnit === 'sprint') return 0.5
+  return 1
 }
 
 export function minutesPerTurn(scenario: DecisionScenario): number {
@@ -35,6 +39,8 @@ export const DECISION_TYPES: readonly DecisionType[] = [
   'dropNine',
   'promise100',
   'hold',
+  'fix',
+  'override',
 ]
 
 function levelIndex(scenario: DecisionScenario, id: LevelId): number {
@@ -67,6 +73,39 @@ function promiseLevel(scenario: DecisionScenario): Level | undefined {
   return scenario.levels.find((level) => level.promise)
 }
 
+function policyStatusForReports(
+  scenario: DecisionScenario,
+  reports: readonly Pick<TurnReport, 'downtimeMinutes'>[]
+): PolicyStatus | undefined {
+  const { policy } = scenario
+  if (!policy) return undefined
+  const windowReports = reports.slice(-policy.windowTurns)
+  const windowDowntimeMinutes = windowReports.reduce((total, r) => total + r.downtimeMinutes, 0)
+  const budgetMinutes = policy.windowBudgetMinutes.value
+  const remainingMinutes = budgetMinutes - windowDowntimeMinutes
+  const remainingShare = budgetMinutes > 0 ? remainingMinutes / budgetMinutes : 0
+  const posture =
+    remainingMinutes <= policy.freezeAtMinutes
+      ? 'frozen'
+      : remainingShare <= policy.cautionShare
+        ? 'caution'
+        : 'healthy'
+  return {
+    windowDowntimeMinutes,
+    budgetMinutes,
+    remainingMinutes,
+    remainingShare,
+    posture,
+  }
+}
+
+export function policyStatus(
+  scenario: DecisionScenario,
+  state: RunState
+): PolicyStatus | undefined {
+  return policyStatusForReports(scenario, state.reports)
+}
+
 export function startRun(scenario: DecisionScenario, seed: number): RunState {
   levelIndex(scenario, scenario.start.level)
   return {
@@ -77,6 +116,9 @@ export function startRun(scenario: DecisionScenario, seed: number): RunState {
     busyMonths: 0,
     promised: false,
     shipped: [],
+    fixes: [],
+    overrides: 0,
+    freezesHonored: 0,
     subscribers: scenario.economy.subscribers.value,
     decisions: [],
     reports: [],
@@ -93,6 +135,21 @@ export function isFinished(scenario: DecisionScenario, state: RunState): boolean
  */
 export function legalDecisions(scenario: DecisionScenario, state: RunState): Decision[] {
   if (isFinished(scenario, state)) return []
+  const policy = policyStatus(scenario, state)
+  if (policy) {
+    const canShip = state.shipped.length < scenario.roadmap.length
+    const canFix = state.fixes.length < (scenario.fixes?.length ?? 0)
+    if (policy.posture === 'frozen') {
+      return [
+        ...(canFix ? [{ type: 'fix' } as const] : []),
+        ...(canShip ? [{ type: 'override' } as const] : []),
+      ]
+    }
+    return [
+      ...(canShip ? [{ type: 'ship' } as const] : []),
+      ...(canFix ? [{ type: 'fix' } as const] : []),
+    ]
+  }
   if (state.promised) return [{ type: 'hold' }]
   const promise: Decision[] = promiseLevel(scenario) ? [{ type: 'promise100' }] : []
   if (state.busyMonths > 0) return [{ type: 'hold' }, ...promise]
@@ -109,7 +166,7 @@ function drawTurnOutages(
   mean: number,
   months: number
 ): { count: number; minutes: number } {
-  if (months === 1) return drawOutages(baseKey, mean)
+  if (months <= 1) return drawOutages(baseKey, mean)
   let count = 0
   let minutes = 0
   for (let m = 0; m < months; m++) {
@@ -128,16 +185,22 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
   }
   const { economy } = scenario
   const before = levelOf(scenario, state.level)
+  const policyBefore = policyStatus(scenario, state)
   let level = before
   let busyMonths = Math.max(0, state.busyMonths - 1)
   let building = busyMonths > 0 ? state.building : undefined
   let spentOn = state.busyMonths > 0 ? state.building : undefined
   let shipped: string | undefined
+  let fixed: string | undefined
   let promised = state.promised
 
   switch (decision.type) {
     case 'ship':
+    case 'override':
       shipped = scenario.roadmap[state.shipped.length].id
+      break
+    case 'fix':
+      fixed = scenario.fixes?.[state.fixes.length]?.id
       break
     case 'buyNine':
       level = nextNine(scenario, state)!
@@ -158,28 +221,33 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
   if (promised) spentOn = level.id
 
   const changed = shipped !== undefined
-  // A nine takes effect at once and is paid for at once; a dropped one is paid for to the turn end.
+  const overriding = decision.type === 'override'
+  const nextFixes = fixed ? [...state.fixes, fixed] : state.fixes
   const charged = decision.type === 'dropNine' ? before : level
 
   const months = monthsPerTurn(scenario)
   const turnMinutes = minutesPerTurn(scenario)
-  const mean = level.downtimeWithChange.value * (changed ? 1 : economy.noChangeDowntimeShare.value)
+  const baseMean =
+    level.downtimeWithChange.value * (changed ? 1 : economy.noChangeDowntimeShare.value)
+  const mean = overriding ? baseMean * (scenario.overrideDowntimeMultiplier?.value ?? 1) : baseMean
   const luck = drawTurnOutages(
     `${state.seed}:${scenario.id}:${state.turn}:${level.id}:${changed}`,
     mean,
     months
   )
   const currentLevelIndex = levelIndex(scenario, level.id)
-  const turnEvents = scenario.events.filter((event) => event.turn === state.turn)
-  const activeEvents = turnEvents.filter(
+  const turnEvents = scenario.events.filter(
     (event) =>
-      !event.mitigatedAtLevel || currentLevelIndex < levelIndex(scenario, event.mitigatedAtLevel)
+      event.turn === state.turn &&
+      (!event.onlyWhenChanged || changed) &&
+      (!event.onlyWhenOverriding || overriding)
   )
-  const mitigatedEvents = turnEvents.filter(
-    (event) =>
-      event.mitigatedAtLevel !== undefined &&
-      currentLevelIndex >= levelIndex(scenario, event.mitigatedAtLevel)
-  )
+  const isMitigated = (event: (typeof turnEvents)[number]) =>
+    (event.mitigatedAtLevel !== undefined &&
+      currentLevelIndex >= levelIndex(scenario, event.mitigatedAtLevel)) ||
+    (event.mitigatedByFix !== undefined && state.fixes.includes(event.mitigatedByFix))
+  const activeEvents = turnEvents.filter((event) => !isMitigated(event))
+  const mitigatedEvents = turnEvents.filter(isMitigated)
   const downtimeMinutes =
     luck.minutes + activeEvents.reduce((sum, event) => sum + event.downtimeMinutes.value, 0)
   const downFraction = Math.min(1, downtimeMinutes / turnMinutes)
@@ -210,12 +278,22 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
   const failedVisitsOwnSide = visits * economy.ownSideFailureRate.value
   const allowance = allowanceMinutes(level, months)
 
+  const policyAfter = policyStatusForReports(scenario, [...state.reports, { downtimeMinutes }])
+  const policyAction: PolicyAction | undefined = policyBefore
+    ? overriding
+      ? 'overrodeFreeze'
+      : policyBefore.posture === 'frozen' && decision.type === 'fix'
+        ? 'honoredFreeze'
+        : 'followed'
+    : undefined
+
   const report: TurnReport = {
     turn: state.turn,
     decision,
     level: level.id,
     changed,
     ...(shipped ? { shipped } : {}),
+    ...(fixed ? { fixed } : {}),
     ...(spentOn ? { spentOn } : {}),
     revenue,
     runningCost,
@@ -228,6 +306,14 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
     mitigatedEvents: mitigatedEvents.map((event) => event.id),
     contractRevenue,
     ...(contractStatus ? { contractStatus } : {}),
+    ...(policyBefore ? { policyPostureBefore: policyBefore.posture } : {}),
+    ...(policyAfter
+      ? {
+          policyPostureAfter: policyAfter.posture,
+          rollingBudgetRemaining: policyAfter.remainingMinutes,
+        }
+      : {}),
+    ...(policyAction ? { policyAction } : {}),
     visits,
     failedVisitsInkwell,
     failedVisitsOwnSide,
@@ -244,6 +330,9 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
     building,
     promised,
     shipped: shipped ? [...state.shipped, shipped] : state.shipped,
+    fixes: nextFixes,
+    overrides: state.overrides + (overriding ? 1 : 0),
+    freezesHonored: state.freezesHonored + (policyAction === 'honoredFreeze' ? 1 : 0),
     subscribers: state.subscribers - report.cancellations,
     decisions: [...state.decisions, decision],
     reports: [...state.reports, report],
@@ -256,6 +345,12 @@ function reactionFor(scenario: DecisionScenario, state: RunState, report: TurnRe
     ...report.events.map((id) => `event.${id}`),
     report.decision.type === 'promise100' ? 'promised' : '',
     ...report.mitigatedEvents.map((id) => `event.${id}.mitigated`),
+    report.policyAction === 'overrodeFreeze' && state.overrides === 0 ? 'overrideWorkedOnce' : '',
+    report.policyAction === 'overrodeFreeze' ? 'override' : '',
+    report.policyAction === 'honoredFreeze' && report.policyPostureAfter !== 'frozen'
+      ? 'freezeRecovered'
+      : '',
+    report.policyAction === 'honoredFreeze' ? 'freezeHeld' : '',
     state.promised ? 'frozen' : '',
     report.contractStatus === 'unqualified' && report.turn === scenario.contract?.startTurn
       ? 'contractMissed'
@@ -293,6 +388,7 @@ export function summarize(scenario: DecisionScenario, state: RunState): RunSumma
   const { reports } = state
   const downtimeMinutes = sum(reports, (r) => r.downtimeMinutes)
   const turnMinutes = minutesPerTurn(scenario)
+  const finalPolicy = policyStatus(scenario, state)
   return {
     months: reports.length,
     finished: isFinished(scenario, state),
@@ -301,6 +397,10 @@ export function summarize(scenario: DecisionScenario, state: RunState): RunSumma
     lostCheckouts: sum(reports, (r) => r.lostCheckouts),
     profit: sum(reports, (r) => r.profit),
     shipped: state.shipped,
+    fixes: state.fixes,
+    overrides: state.overrides,
+    freezesHonored: state.freezesHonored,
+    ...(finalPolicy ? { finalRollingBudgetRemaining: finalPolicy.remainingMinutes } : {}),
     downtimeMinutes,
     allowanceMinutes: sum(reports, (r) => r.allowanceMinutes),
     delivered: reports.length ? 1 - downtimeMinutes / (reports.length * turnMinutes) : 1,

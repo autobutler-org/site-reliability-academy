@@ -161,7 +161,11 @@ describe('the course map', () => {
       'href',
       '#/lesson/spending-the-error-budget?track=everyone'
     )
-    expect(screen.getAllByText('Coming soon').length).toBe(6)
+    expect(screen.getByRole('link', { name: 'Launch or fix?' })).toHaveAttribute(
+      'href',
+      '#/lesson/launch-or-fix?track=everyone'
+    )
+    expect(screen.getAllByText('Coming soon').length).toBe(5)
   })
 
   it('redirects an unknown track to the Practitioner map', () => {
@@ -353,7 +357,7 @@ describe('the progress page', () => {
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
     expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '1 of 8 lessons'
+      '1 of 9 lessons'
     )
   })
 })
