@@ -1,0 +1,244 @@
+.calculator {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.headerRow,
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.description {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+}
+
+.badges,
+.buttonGroup,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.messages {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.message {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.variantBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.note,
+.hint {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.quantityList,
+.workedList {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.quantityCard {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.quantityLegend {
+  font-weight: 700;
+  font-size: var(--text-sm);
+  padding: 0 var(--space-1);
+}
+
+.inputRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, auto);
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.controlField,
+.fixedUnit {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.controlLabel {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.input,
+.select {
+  font: inherit;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  min-height: 2.25rem;
+  min-width: 0;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.fixedUnitValue {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--chrome);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.feedbackPass,
+.feedbackError {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.feedbackPass {
+  border-left: 4px solid var(--success);
+}
+
+.feedbackError {
+  border-left: 4px solid var(--danger);
+}
+
+.feedbackHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mistakeName {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--danger-text);
+}
+
+.feedbackText {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.statusRegion {
+  min-height: 1.5rem;
+}
+
+.statusPass,
+.statusWarning {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.statusPass {
+  color: var(--success-text);
+}
+
+.statusWarning {
+  color: var(--danger-text);
+}
+
+.workedCard {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--paper);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.workedHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.step {
+  overflow-wrap: anywhere;
+}
+
+.stepLabel {
+  color: var(--text-muted);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
