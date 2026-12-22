@@ -26,13 +26,14 @@ export interface CheckItem {
    * `<scenario id>/<event id, SLI id, "target", or "goal">` for an SLO workbench simulation,
    * `<scenario id>/<journey id, flaw id, "ranking", or "goal">` for a journeys simulation,
    * `<scenario id>/<sentence id, rewrite flaw id, backlog item id, "marks", "rewrites", "roadmap", or "goal">`
-   * for a postmortem simulation, `<mission id>/goal` for terminal missions. Tests check that it
+   * for a postmortem simulation, `<scenario id>/<team id, model id, trap id, response id, "capacity", "toil", "health-report", or "goal">`
+   * for an engagement simulation, `<mission id>/goal` for terminal missions. Tests check that it
    * exists.
    */
   from?: string
 }
 
-export type SimulationTool = 'decision' | 'path' | 'slo' | 'journeys' | 'postmortem'
+export type SimulationTool = 'decision' | 'path' | 'slo' | 'journeys' | 'postmortem' | 'engagement'
 
 /** One yes-or-no check a learner scores their own Keep against. Its `id` is permanent. */
 export interface RubricItem {
@@ -53,8 +54,9 @@ export type LessonDo =
    * `@sra/engine/decision/scenarios` (docs/design/nines-game.md), a path scenario set from
    * `@sra/engine/netpath/scenarios` (docs/design/week-6-follow-the-packet.md), an SLO scenario
    * from `@sra/engine/slo/scenarios` (docs/design/slo-workbench.md), a journeys scenario from
-   * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md), or a postmortem scenario
-   * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md).
+   * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md), a postmortem scenario
+   * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md), or an engagement
+   * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md).
    */
   | { kind: 'simulation'; tool: SimulationTool; scenario: string; summary: string }
   | { kind: 'terminal'; missions: string[]; summary: string }

@@ -532,3 +532,114 @@ test('Reliability for Everyone module 7: from the course map through a postmorte
   })
   await expect(moduleLink.locator('..')).toContainText('Complete')
 })
+
+test('Reliability for Everyone module 8: from the course map through SRE engagement models and on-call health', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page
+    .getByRole('link', {
+      name: 'Working with SRE: engagement models, on-call health, and toil',
+    })
+    .click()
+  await expect(page).toHaveURL(/#\/lesson\/working-with-sre\?track=everyone$/)
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Working with SRE: engagement models, on-call health, and toil',
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: "GitLab's postmortem of the January 31, 2017 database outage" })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await expect(page.getByRole('table')).toHaveCount(3)
+  await expect(page.getByRole('img', { name: /60 engineer-weeks/ })).toBeVisible()
+  await noAxeViolations(page, 'module 8 lesson page, before playing')
+
+  // Part 1: test over-capacity enforcement first, then a tempting misfit, then the best fit.
+  const part1 = page.getByRole('region', {
+    name: 'Choose an engagement model for three Inkwell teams',
+  })
+  const billingGroup = part1.getByRole('group', { name: 'Billing & Checkout' })
+  const webGroup = part1.getByRole('group', { name: 'Notebooks Web & Search' })
+  const betaGroup = part1.getByRole('group', { name: 'Classroom Templates Beta' })
+
+  await billingGroup.getByRole('radio', { name: /Embedded \(3 units\)/ }).check()
+  await webGroup.getByRole('radio', { name: /Embedded \(3 units\)/ }).check()
+  await betaGroup.getByRole('radio', { name: /Self-managed \(0 units\)/ }).check()
+  await part1.getByRole('button', { name: 'Play next two quarters' }).click()
+  await expect(part1.getByText('Over SRE capacity', { exact: true })).toBeVisible()
+
+  // Try Classroom Templates Beta's tempting misfit (Embedded) within capacity (0 + 1 + 3 = 4).
+  await billingGroup.getByRole('radio', { name: /Self-managed \(0 units\)/ }).check()
+  await webGroup.getByRole('radio', { name: /Platform \(1 unit\)/ }).check()
+  await betaGroup.getByRole('radio', { name: /Embedded \(3 units\)/ }).check()
+  await part1.getByRole('button', { name: 'Play next two quarters' }).click()
+  await expect(part1.getByText('Tempting misfit', { exact: true })).toBeVisible()
+
+  // Assign the optimal 4-unit plan (Embedded + Platform + Self-managed).
+  await billingGroup.getByRole('radio', { name: /Embedded \(3 units\)/ }).check()
+  await webGroup.getByRole('radio', { name: /Platform \(1 unit\)/ }).check()
+  await betaGroup.getByRole('radio', { name: /Self-managed \(0 units\)/ }).check()
+  await part1.getByRole('button', { name: 'Play next two quarters' }).click()
+  await expect(part1.getByText(/Part 1 met:/)).toBeVisible()
+
+  // Part 2: test harmful reactions (add alert, try harder, hire a hero), then pick helpful asks & offers.
+  const part2 = page.getByRole('region', {
+    name: 'Read the on-call health report and choose what to ask for and offer',
+  })
+  await part2.getByRole('checkbox', { name: /Add tighter CPU/ }).check()
+  await part2.getByRole('checkbox', { name: /try harder/ }).check()
+  await part2.getByRole('checkbox', { name: /hero bonus/ }).check()
+  await part2.getByRole('button', { name: 'Check asks and offers' }).click()
+
+  const trapsList = part2.getByRole('list', { name: 'Harmful reactions spotted' })
+  await expect(trapsList).toContainText('Adding more noisy alerts')
+  await expect(trapsList).toContainText('Asking people to try harder')
+  await expect(trapsList).toContainText('Rewarding or hiring a hero')
+
+  await part2.getByRole('checkbox', { name: /Add tighter CPU/ }).uncheck()
+  await part2.getByRole('checkbox', { name: /try harder/ }).uncheck()
+  await part2.getByRole('checkbox', { name: /hero bonus/ }).uncheck()
+
+  for (const pattern of [
+    /Delete or downgrade the 96 non-actionable pages/,
+    /Automate the top two toil drivers/,
+    /Document billing runbooks/,
+    /Protect dedicated roadmap capacity/,
+    /Co-sign an SLO and error budget policy/,
+  ]) {
+    await part2.getByRole('checkbox', { name: pattern }).check()
+  }
+  await part2.getByRole('button', { name: 'Check asks and offers' }).click()
+  await expect(part2.getByText(/Part 2 met:/)).toBeVisible()
+  await expect(page.getByText('Goal met', { exact: true })).toBeVisible()
+  await noAxeViolations(page, 'module 8 lesson page, after goal met')
+
+  // Complete the lesson checklist and mark complete, then verify persistence and course map status.
+  const checkSection = page.getByRole('region', { name: 'Check', exact: true })
+  const checkboxes = checkSection.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', {
+    name: 'Working with SRE: engagement models, on-call health, and toil',
+  })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+})
