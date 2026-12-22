@@ -1,4 +1,5 @@
 import {
+  BLAMELESS_POSTMORTEMS,
   CUSTOMER_JOURNEYS_TO_SLIS,
   HOW_RELIABLE_IS_ENOUGH,
   LAUNCH_OR_FIX_LESSON,
@@ -94,7 +95,8 @@ export const EVERYONE: Track = {
           7,
           'Afterwards',
           'Read a postmortem, rewrite blaming sentences, rank action items against a roadmap',
-          'Blamelessness, and why follow-through is a product decision'
+          'Blamelessness, and why follow-through is a product decision',
+          [BLAMELESS_POSTMORTEMS]
         ),
         module(
           8,

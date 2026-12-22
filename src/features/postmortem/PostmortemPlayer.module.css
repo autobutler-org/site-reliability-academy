@@ -1,0 +1,454 @@
+.player {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.description {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.messages {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.message {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.sectionIntro {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.document {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-3);
+}
+
+.docHeader {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.docTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.metaGrid dt {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.metaGrid dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.docSection {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.docSectionHeading {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-tight);
+}
+
+.sentenceList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sentenceItem {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sentenceLabel,
+.sentenceLabelMarked {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.sentenceLabelMarked {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 0 var(--accent);
+}
+
+.sentenceLabel input,
+.sentenceLabelMarked input {
+  margin-top: 0.25rem;
+  accent-color: var(--accent);
+}
+
+.sentenceBody {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.sentenceText {
+  font-size: var(--text-sm);
+}
+
+.sentenceTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.actionPreviewList {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.actionPreviewItem {
+  color: var(--text);
+}
+
+.rewriteGroups {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.fieldset {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.legend {
+  font-weight: 700;
+  font-size: var(--text-md);
+  padding: 0 var(--space-1);
+}
+
+.originalQuote {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+.blameHint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.candidateList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.optionCard,
+.optionCardSelected {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.optionCardSelected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.optionCard input,
+.optionCardSelected input {
+  margin-top: 0.25rem;
+  accent-color: var(--accent);
+}
+
+.optionText {
+  font-size: var(--text-sm);
+}
+
+.backlogList {
+  list-style: none;
+  margin: var(--space-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.backlogItemScheduled,
+.backlogItemDeferred,
+.backlogItemCutLine {
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.backlogItemScheduled {
+  border-left: 4px solid var(--success);
+}
+
+.backlogItemDeferred,
+.backlogItemCutLine {
+  border-left: 4px solid var(--border-strong);
+}
+
+.backlogItemCutLine {
+  margin-top: var(--space-2);
+  border-top: 2px dashed var(--border-control);
+}
+
+.cutBanner {
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: var(--chrome);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.backlogTop {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.backlogTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rankTag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--chrome);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.reorderControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rankLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.rankSelect {
+  font: inherit;
+  padding: 0.25rem var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  min-height: 2rem;
+}
+
+.backlogSummary {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.backlogMeta {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.counter {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.feedbackRegion {
+  margin-top: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.feedbackGood,
+.feedbackMiss {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: var(--text-sm);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.feedbackGood {
+  border-left: 4px solid var(--success);
+  color: var(--success-text);
+}
+
+.feedbackMiss {
+  border-left: 4px solid var(--danger);
+  color: var(--danger-text);
+}
+
+.feedbackHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+.feedbackText {
+  margin: 0;
+  color: var(--text);
+}
+
+.scoreGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.scoreCard {
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.scoreCard dt {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.scoreCard dd {
+  margin: var(--space-1) 0 0;
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+
+.flawList,
+.eventList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.flawItem {
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

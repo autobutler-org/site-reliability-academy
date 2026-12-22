@@ -1,4 +1,5 @@
 import type { SimulationLesson } from '../types'
+import BLAMELESS_POSTMORTEMS_BRIEF from './briefs/blameless-postmortems.md?raw'
 import CUSTOMER_JOURNEYS_BRIEF from './briefs/customer-journeys-to-slis.md?raw'
 import HOW_RELIABLE_BRIEF from './briefs/how-reliable-is-enough.md?raw'
 import LAUNCH_OR_FIX_BRIEF from './briefs/launch-or-fix.md?raw'
@@ -230,9 +231,74 @@ export const LAUNCH_OR_FIX_LESSON: SimulationLesson = {
   ],
 }
 
+export const BLAMELESS_POSTMORTEMS: SimulationLesson = {
+  id: 'blameless-postmortems',
+  title: 'Afterwards: blameless postmortems and follow-through',
+  summary:
+    'Read a draft postmortem from an Inkwell Notebooks outage, find and rewrite blaming sentences without losing the facts, and rank the action items against next quarter’s product roadmap.',
+  brief: BLAMELESS_POSTMORTEMS_BRIEF,
+  do: {
+    kind: 'simulation',
+    tool: 'postmortem',
+    scenario: 'notebooks-export-postmortem',
+    summary:
+      'Mark the five blaming sentences in the May 12 postmortem, choose blameless rewrites that preserve the facts, and rank the action items alongside Q3 roadmap features within a 10-week capacity limit to watch the following quarter play out.',
+  },
+  check: [
+    {
+      id: 'spot-blame-vs-fact',
+      text: 'Tell the difference between a factual statement of what happened and a sentence that blames a person or team',
+      from: 'notebooks-export-postmortem/marks',
+    },
+    {
+      id: 'why-not-shift-blame',
+      text: 'Explain why moving blame from the change author to a reviewer, Support, or Sales still fails to prevent the next outage',
+      from: 'notebooks-export-postmortem/blame-shifted',
+    },
+    {
+      id: 'why-not-passive-or-vague',
+      text: 'Explain why evasive passive voice or dropping concrete operational facts weakens a postmortem even when it sounds polite',
+      from: 'notebooks-export-postmortem/passive-hides-fact',
+    },
+    {
+      id: 'why-follow-through-is-product',
+      text: 'Explain why postmortem follow-through is a product decision: what went wrong when doing zero action items and when doing all of them',
+      from: 'notebooks-export-postmortem/roadmap',
+    },
+    {
+      id: 'prevention-vs-detection-and-size',
+      text: 'Distinguish preventive fixes from detection-only alerts, and explain why right-sized isolation beat an expensive full rewrite under shared capacity',
+      from: 'notebooks-export-postmortem/ai-isolate-pool',
+    },
+  ],
+  reading: [
+    {
+      title: 'Site Reliability Engineering, chapter 15: Postmortem Culture: Learning from Failure',
+      href: 'https://sre.google/sre-book/postmortem-culture/',
+      note: 'why blameless postmortems surface real systemic causes instead of hiding mistakes',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 10: Postmortem Culture: Learning from Failure',
+      href: 'https://sre.google/workbook/postmortem-culture/',
+      note: 'how to review postmortems, track action items, and turn lessons into completed engineering work',
+    },
+    {
+      title: 'Etsy Code as Craft: Blameless PostMortems and a Just Culture',
+      href: 'https://codeascraft.com/2012/05/22/blameless-postmortems/',
+      note: "John Allspaw's classic essay on why assuming good intent produces better incident analysis",
+    },
+    {
+      title: 'GitHub: October 21 post-incident analysis',
+      href: 'https://github.blog/news-insights/company-news/oct21-post-incident-analysis/',
+      note: 'a real public postmortem explaining a 24-hour outage clearly, without blame, and with concrete follow-ups',
+    },
+  ],
+}
+
 export const EVERYONE_LESSONS = [
   HOW_RELIABLE_IS_ENOUGH,
   CUSTOMER_JOURNEYS_TO_SLIS,
   SPENDING_THE_ERROR_BUDGET,
   LAUNCH_OR_FIX_LESSON,
+  BLAMELESS_POSTMORTEMS,
 ]
