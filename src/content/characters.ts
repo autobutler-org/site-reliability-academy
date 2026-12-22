@@ -38,6 +38,13 @@ export const characters: Record<string, Character> = {
     role: 'Support lead',
     color: '#f59f00',
   },
+  jordan: {
+    id: 'jordan',
+    name: 'Jordan Hayes',
+    initials: 'JH',
+    role: 'Sales lead',
+    color: '#0b7285',
+  },
 
   // The bots (planning.md → "Flack (#12)"): each posts to one Flack channel and never appears in
   // person anywhere else. `isBot` shows the "BOT" badge next to their name in Flack.

@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { NINES_HALF_YEAR, NINES_YEAR } from '@sra/engine/decision/scenarios'
+import { LAUNCH_OR_FIX, NINES_HALF_YEAR, NINES_YEAR } from '@sra/engine/decision/scenarios'
 import type { StorageLike } from '../../progress/store'
 import { loadSimulationRuns } from './history'
 import { NinesGame } from './NinesGame'
@@ -104,5 +104,56 @@ describe('the nines game', () => {
       'Returned more than it cost'
     )
     expect(screen.queryByRole('heading', { name: 'Your first SLO' })).not.toBeInTheDocument()
+  })
+
+  it('plays the launch-or-fix policy quarter: override works once then fails, honoring pays off', async () => {
+    const user = userEvent.setup()
+    const storage = memoryStorage()
+    render(<NinesGame scenario={LAUNCH_OR_FIX} storage={storage} onKeep={vi.fn()} />)
+
+    expect(
+      screen.getByRole('heading', { name: 'Inkwell Notebooks error budget policy' })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Sprint 1 of 6' })).toBeInTheDocument()
+    expect(screen.getByText(/Jordan Hayes:/)).toBeInTheDocument()
+
+    // Run 1: override every freeze.
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+    expect(screen.getByText(/Sprint 3 is now in a feature freeze/)).toBeInTheDocument()
+
+    // Sprint 3 override works out once.
+    await user.click(screen.getByRole('button', { name: 'Override the freeze and ship anyway' }))
+    expect(screen.getByText(/Oakridge loved the demo/)).toBeInTheDocument()
+
+    // Sprint 4 override triggers the 75-minute connection-pool outage.
+    await user.click(screen.getByRole('button', { name: 'Override the freeze and ship anyway' }))
+    expect(screen.getByText(/The override luck ran out/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Override the freeze and ship anyway' }))
+    await user.click(screen.getByRole('button', { name: 'Override the freeze and ship anyway' }))
+
+    expect(screen.getByRole('heading', { name: 'Morgan’s review' })).toBeInTheDocument()
+    expect(screen.getByText(/You overrode the freeze 4 times/)).toBeInTheDocument()
+
+    // Run 2: replay with same luck and honor the freeze.
+    await user.click(screen.getByRole('button', { name: 'Play again with the same luck' }))
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+    await user.click(screen.getByRole('button', { name: 'Honor the freeze: fix reliability' }))
+    expect(screen.getByText(/Freeze lifted/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+    expect(screen.getByText(/rode straight through it/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+    await user.click(screen.getByRole('button', { name: 'Ship the next feature' }))
+
+    expect(screen.getByText(/You honored the freeze when the budget ran out/)).toBeInTheDocument()
+    const runs = screen.getByRole('table', { name: 'Your runs of this game' })
+    const rows = within(runs).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent(/^1460/)
+    expect(rows[1]).toHaveTextContent(/^This run051/)
   })
 })

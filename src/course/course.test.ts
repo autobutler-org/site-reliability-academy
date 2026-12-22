@@ -470,3 +470,29 @@ describe('Reliability for Everyone module 4 (#6)', () => {
     expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
   })
 })
+
+describe('Reliability for Everyone module 5 (#6)', () => {
+  const lesson = findLesson(COURSE, 'launch-or-fix')!
+
+  it('lives in module 5 of Reliability for Everyone and plays the launch-or-fix decision scenario', () => {
+    expect(placementFor(COURSE, 'launch-or-fix')?.unit.id).toBe('module-05')
+    expect(placementsOf(COURSE, 'launch-or-fix').map((p) => p.track.id)).toEqual(['everyone'])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'decision',
+      scenario: 'launch-or-fix',
+    })
+    const scenario = findScenario('launch-or-fix')
+    expect(scenario?.turnUnit).toBe('sprint')
+    expect(scenario?.policy).toBeDefined()
+    expect(scenario?.keep).toBeUndefined()
+  })
+
+  it('carries a written video brief and checks why the error budget policy removes the argument', () => {
+    expect(lesson.brief).toContain('### The one thing')
+    expect(lesson.brief).toContain('### Hook')
+    expect(lesson.brief).toContain('### Beats')
+    expect(lesson.brief).toContain('### Handoff')
+    expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
+  })
+})

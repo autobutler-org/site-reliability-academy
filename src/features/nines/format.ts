@@ -17,6 +17,11 @@ export function minutes(value: number): string {
   return `${Math.round(value).toLocaleString('en-US')} min`
 }
 
+export function signedMinutes(value: number): string {
+  if (value < 0) return `−${minutes(Math.abs(value))}`
+  return minutes(value)
+}
+
 /** "9,000". You can't have a fraction of a failed visit. */
 export function count(value: number): string {
   return Math.round(value).toLocaleString('en-US')
@@ -50,6 +55,14 @@ export function periodCopy(unit: TurnUnit = 'month'): PeriodCopy {
       plural: 'quarters',
       teamUnit: 'quarter',
       capitalized: 'Quarter',
+    }
+  }
+  if (unit === 'sprint') {
+    return {
+      singular: 'sprint',
+      plural: 'sprints',
+      teamUnit: 'sprint',
+      capitalized: 'Sprint',
     }
   }
   return {

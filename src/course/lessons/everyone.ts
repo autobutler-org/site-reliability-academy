@@ -1,6 +1,7 @@
 import type { SimulationLesson } from '../types'
 import CUSTOMER_JOURNEYS_BRIEF from './briefs/customer-journeys-to-slis.md?raw'
 import HOW_RELIABLE_BRIEF from './briefs/how-reliable-is-enough.md?raw'
+import LAUNCH_OR_FIX_BRIEF from './briefs/launch-or-fix.md?raw'
 import SPENDING_THE_ERROR_BUDGET_BRIEF from './briefs/spending-the-error-budget.md?raw'
 
 /**
@@ -170,8 +171,68 @@ export const CUSTOMER_JOURNEYS_TO_SLIS: SimulationLesson = {
   ],
 }
 
+export const LAUNCH_OR_FIX_LESSON: SimulationLesson = {
+  id: 'launch-or-fix',
+  title: 'Launch or fix?',
+  summary:
+    'Play product owner for Inkwell Notebooks across a six-sprint quarter with a written error budget policy. Weigh sales pressure against engineering risk, and see what honoring a feature freeze buys compared to overriding it.',
+  brief: LAUNCH_OR_FIX_BRIEF,
+  do: {
+    kind: 'simulation',
+    tool: 'decision',
+    scenario: 'launch-or-fix',
+    summary:
+      'Run Inkwell Notebooks across six two-week sprints against a rolling 30-day error budget and a written policy agreed before Sprint 1. Each sprint, choose between launching a feature and paying down reliability work — then replay with the same luck to compare honoring the policy against overriding it.',
+  },
+  check: [
+    {
+      id: 'policy-removes-argument',
+      text: 'Explain why agreeing on an error budget policy before a quarter begins removes recurring arguments between product and engineering',
+      from: 'launch-or-fix/fix',
+    },
+    {
+      id: 'ship-when-green',
+      text: 'Explain why launching features while the rolling error budget is positive is expected under the policy, rather than hoarding unused budget',
+      from: 'launch-or-fix/ship',
+    },
+    {
+      id: 'freeze-feels-expensive-pays-off',
+      text: 'Describe why honoring a feature freeze feels costly in the sprint it happens, and how it pays off over the rest of the quarter',
+      from: 'launch-or-fix/fix',
+    },
+    {
+      id: 'override-works-once-trap',
+      text: 'Explain why overriding a freeze can look harmless the first time and still leave the product exposed to a larger failure later',
+      from: 'launch-or-fix/override',
+    },
+    {
+      id: 'rolling-budget-recovery',
+      text: 'Say what brings a team out of a feature freeze under a rolling-window error budget policy',
+      from: 'launch-or-fix/fix',
+    },
+  ],
+  reading: [
+    {
+      title: 'The Site Reliability Workbook, Appendix B: Example Error Budget Policy',
+      href: 'https://sre.google/workbook/error-budget-policy/',
+      note: 'a concrete template for what product and engineering agree to do when an error budget runs out',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 2: Implementing SLOs',
+      href: 'https://sre.google/workbook/implementing-slos/',
+      note: 'how rolling error budgets and policies turn reliability numbers into roadmap decisions',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 3: Embracing Risk',
+      href: 'https://sre.google/sre-book/embracing-risk/',
+      note: 'why a shared error budget aligns product velocity with operational stability',
+    },
+  ],
+}
+
 export const EVERYONE_LESSONS = [
   HOW_RELIABLE_IS_ENOUGH,
   CUSTOMER_JOURNEYS_TO_SLIS,
   SPENDING_THE_ERROR_BUDGET,
+  LAUNCH_OR_FIX_LESSON,
 ]
