@@ -544,8 +544,14 @@ same open questions. Where the build differs from the text above:
    `git-init-template` are GPL-2.0-only. These numbers replace the ones under questions 1 and 2
    above.
 
-Not built, for the reason #25 gives: the `git-what-changed` lesson page with its link forward to
-week 14, and the Playwright golden path that plays it. Both need the site to serve a snapshot.
+Left for #26, once questions 1, 2 and 6 are answered. The first two are shared with #25's lesson
+pages:
+
+- a browser host that fetches a snapshot and starts `v86`;
+- the terminal hook taking either runtime;
+- the `git-what-changed` lesson page, with its link forward to week 14's "what changed?";
+- the Playwright golden path that plays it: Show me and Enter, then Reset;
+- something that builds the snapshots for the `e2e` job, which needs Docker and about 6 minutes.
 
 ## Licensing
 
