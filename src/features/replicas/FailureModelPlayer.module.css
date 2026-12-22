@@ -1,0 +1,290 @@
+.player {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.headerRow,
+.statusRow,
+.verdictHeader,
+.replicaHeader,
+.traceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.headerRow {
+  margin-bottom: var(--space-3);
+}
+
+.statusRow {
+  align-items: center;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.description,
+.note,
+.topologyText,
+.replicaData,
+.traceDetail {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.badgeRow,
+.buttonGroup,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.scenarioList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.scenarioTab {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.scenarioTab[aria-current='step'] {
+  border-color: var(--accent);
+  background: var(--chrome);
+  font-weight: 700;
+}
+
+.tabStatus {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.statusInfo,
+.statusPass {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.statusInfo {
+  color: var(--text);
+}
+
+.statusPass {
+  color: var(--success-text);
+}
+
+.messages {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.message {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.sectionBlock {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.topologyBlock {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.topologyText {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+.zoneGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3);
+}
+
+.zoneCard {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.zoneTitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.replicaList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.replicaCard,
+.replicaCardDown {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.replicaCardDown {
+  border-style: dashed;
+  border-color: var(--danger);
+}
+
+.replicaData {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.stepList,
+.traceList {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.stepItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.predictionForm {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.choiceGroup {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--paper);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.choiceLegend {
+  font-weight: 700;
+  font-size: var(--text-sm);
+  padding: 0 var(--space-1);
+}
+
+.choiceOption {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.verdictMatch,
+.verdictMiss {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.verdictMatch {
+  border-left: 4px solid var(--success);
+}
+
+.verdictMiss {
+  border-left: 4px solid var(--danger);
+}
+
+.comparisonList {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.comparisonRow {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.comparisonRow dt {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.comparisonRow dd {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.explanation {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.traceItem {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.traceHeader {
+  justify-content: flex-start;
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
