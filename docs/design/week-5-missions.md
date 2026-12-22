@@ -437,10 +437,10 @@ the course-progress shape doesn't change. See open questions.
 | `v86` 0.5.476: `build/v86.wasm`             | 2.0 MB, before compression      | Measured, same                                                                                                         |
 | `just-bash` 3.6.1: `dist/bundle/browser.js` | 1.26 MB, before compression     | Measured, same. What it adds to the built site after Vite is not                                                       |
 | `@xterm/xterm` 6.0.0: `lib/xterm.mjs`       | 345 KB, before compression      | Measured, same                                                                                                         |
-| Alpine image for missions 5–10              | 7.7 MB kernel, 5.3 MB initramfs | Measured, 2026-12-21 (#25). Not downloaded by a learner: only the snapshot build reads them. Git isn't in it yet (#26) |
-| One mission snapshot                        | 10.7–11.1 MB with zstd          | Measured, #25, with 128 MB of guest memory. About 10.5 MB of each is the same booted box                               |
-| Restore to prompt                           | 0.6–1.7 s                       | Measured, #25, under Node on a fast desktop CPU. Not measured in a browser or on a slow machine                        |
-| Agent round trip for a probe                | 0.1 s; 1.8–2.3 s for a goal     | Measured, #25. A whole goal check is slow because `ps` and `ss` walk `/proc` in the emulator                           |
+| Alpine image for missions 5–12              | 7.7 MB kernel, 9.8 MB initramfs | Measured, 2026-12-21 (#25, #26). Not downloaded by a learner: only the snapshot build reads them. Git added 4.5 MB     |
+| One mission snapshot                        | 14.4–15.0 MB with zstd          | Measured, #26, with 128 MB of guest memory. Nearly all of each is the same booted box. It was 10.7–11.1 MB without Git |
+| Restore to prompt                           | 0.7–1.9 s                       | Measured, #26, under Node on a fast desktop CPU. Not measured in a browser or on a slow machine                        |
+| Agent round trip for a probe                | 0.1 s; 1.0–2.3 s for a goal     | Measured, #26. A whole goal check is slow because `ps` and `ss` walk `/proc` in the emulator                           |
 
 GitHub Pages documents a 1 GB limit on a published site and a soft bandwidth limit of 100 GB a month
 ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)).
@@ -506,6 +506,52 @@ Left for the follow-up once those are answered: the two lesson pages (`linux-dis
 `linux-processes`), a browser host that fetches a snapshot and starts `v86`, the terminal hook
 taking either runtime, a Playwright golden path for `disk-full`, the source notice, and
 measurements in a browser under CPU throttling.
+
+### What #26 built, and where it differs from this note
+
+The two Git missions, on #25's box and runtime: `git` in the image, the three Git probes in the
+guest agent, and the missions in the engine. They run in Node only, like #25's six, and wait on the
+same open questions. Where the build differs from the text above:
+
+1. **A seed picks one of a few prepared repositories; it doesn't make commits.** For the first
+   seconds after a restore the emulator runs everything about ten times slower. A seed step that
+   made five commits and pushed them took a reset to 5–7 seconds, over the budget on a fast
+   desktop. So `setup` builds every variant before the snapshot is saved and the seed step moves
+   one into place, which is 0.6 seconds. `git-what-changed` has twelve (four timeouts, three
+   feature flags) and `git-lost-work` eight (what the three lost commits say). Authors, commit
+   times and messages differ between variants but aren't seeded on their own.
+2. **`git-lost-work` checks content, not ancestry.** The goal reads `app/limits.py` on
+   `rate-limiter` and looks for the line each lost commit added, which is the note's "or the same
+   content", so a cherry-pick passes as well as moving the branch. It names the experiment when
+   that is what came back, and says how many of the three commits did.
+3. **In `git-lost-work` the learner starts on `main`.** Alex went back to it after the reset. That
+   makes the newest reflog entry a checkout, so `git reset --hard HEAD@{1}`, the first answer a
+   search gives, moves `main` and fails that part.
+4. **What a goal compares against is a ref in `origin`.** A goal can't know a commit ID the guest
+   made, so `setup` records them under `refs/sra` in the bare `origin` (where `main` was, the
+   commit behind the page), and `origin` hides those from `git fetch` and `git ls-remote`. The
+   lost commit's ID is in a file under `/var/lib/sra`, because putting it in a ref would make the
+   lost commits reachable.
+5. **The box's clock is the story's.** `setup` sets it to 2026-11-03, a little after the page, and
+   a snapshot keeps its clock. `git log --since=09:00` and the reflog's dates then agree with what
+   Morgan and Alex say.
+6. **Show me's commands start with `cd <repository> &&` and use `git --no-pager`.** The first
+   makes each one work wherever the learner's shell is. The second is because Show me types a
+   command and the learner presses Enter: a pager would be left waiting for `q`. The learner's own
+   `git log` pages as usual, and the second hint says how to leave it.
+7. **Git is in every snapshot.** A snapshot holds the whole root filesystem, so each grew by about
+   3.6 MB and the eight are 116 MB together. `packages.txt` now lists 47 packages; `git` and
+   `git-init-template` are GPL-2.0-only. These numbers replace the ones under questions 1 and 2
+   above.
+
+Left for #26, once questions 1, 2 and 6 are answered. The first two are shared with #25's lesson
+pages:
+
+- a browser host that fetches a snapshot and starts `v86`;
+- the terminal hook taking either runtime;
+- the `git-what-changed` lesson page, with its link forward to week 14's "what changed?";
+- the Playwright golden path that plays it: Show me and Enter, then Reset;
+- something that builds the snapshots for the `e2e` job, which needs Docker and about 6 minutes.
 
 ## Licensing
 

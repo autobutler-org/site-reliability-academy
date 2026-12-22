@@ -1,0 +1,8 @@
+# The learner's own Git identity in the box: `git revert` and `git commit` need one.
+[user]
+	name = On Call
+	email = oncall@inkwell.example
+[init]
+	defaultBranch = main
+[advice]
+	detachedHead = false

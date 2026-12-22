@@ -8,7 +8,9 @@
 # the tools print; packages/engine/terminal/agent.ts turns that into typed results.
 
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-export PATH
+# root's home, as in the learner's shell: Git reads its identity from there.
+HOME=/root
+export PATH HOME
 port=/dev/ttyS1
 content_limit=65536
 
@@ -44,6 +46,20 @@ collect() {
         ;;
     crontab)
         crontab -u "$2" -l
+        ;;
+    gitRef)
+        # The argument is "<repository> <ref>".
+        git -C "${2%% *}" rev-parse --verify --quiet "${2#* }^{commit}"
+        ;;
+    gitIsAncestor)
+        # "<repository> <ancestor> <descendant>"
+        refs="${2#* }"
+        git -C "${2%% *}" merge-base --is-ancestor "${refs% *}" "${refs#* }"
+        ;;
+    gitShow)
+        # "<repository> <ref>:<path>"
+        git -C "${2%% *}" cat-file -e "${2#* }" || return 1
+        git -C "${2%% *}" cat-file blob "${2#* }" | head -c "$content_limit" | base64
         ;;
     run)
         # A mission's setup and seed steps. Their output goes to a file, not a pipe: a daemon

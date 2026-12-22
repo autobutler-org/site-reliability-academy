@@ -17,16 +17,16 @@ describe('requests to the guest agent', () => {
     expect(runRequest('r7', 'true; false')).toBe('r7 run true; false\n')
   })
 
-  it('has no Git probes yet', () => {
-    const git: Probe[] = [
-      { kind: 'gitRef', repo: '/r', ref: 'main' },
-      { kind: 'gitIsAncestor', repo: '/r', ancestor: 'a', descendant: 'b' },
-      { kind: 'gitShow', repo: '/r', ref: 'main', path: 'f' },
-    ]
-    for (const probe of git) {
-      expect(() => probeRequest('r1', probe)).toThrow(probe.kind)
-      expect(() => parseReply(probe, ok())).toThrow(probe.kind)
-    }
+  it('name the repository, then the ref, for the Git probes', () => {
+    expect(probeRequest('r1', { kind: 'gitRef', repo: '/r', ref: 'main' })).toBe(
+      'r1 gitRef /r main\n'
+    )
+    expect(
+      probeRequest('r2', { kind: 'gitIsAncestor', repo: '/r', ancestor: 'a', descendant: 'b' })
+    ).toBe('r2 gitIsAncestor /r a b\n')
+    expect(probeRequest('r3', { kind: 'gitShow', repo: '/r', ref: 'main', path: 'app/f' })).toBe(
+      'r3 gitShow /r main:app/f\n'
+    )
   })
 })
 
@@ -184,5 +184,39 @@ describe('parseReply', () => {
       kind: 'crontab',
       lines: [],
     })
+  })
+
+  it('reads a commit id, or null for a ref that does not exist', () => {
+    const probe: Probe = { kind: 'gitRef', repo: '/r', ref: 'main' }
+    const id = '122d37d224c2ad4bb2db8404fbac667067029066'
+    expect(parseReply(probe, ok(id))).toEqual({ kind: 'gitRef', commit: id })
+    expect(parseReply(probe, failed)).toEqual({ kind: 'gitRef', commit: null })
+    expect(parseReply(probe, ok('fatal: not a git repository'))).toEqual({
+      kind: 'gitRef',
+      commit: null,
+    })
+    expect(parseReply(probe, ok())).toEqual({ kind: 'gitRef', commit: null })
+  })
+
+  it('reads whether one commit is an ancestor of another from the exit code', () => {
+    const probe: Probe = { kind: 'gitIsAncestor', repo: '/r', ancestor: 'a', descendant: 'b' }
+    expect(parseReply(probe, ok())).toEqual({ kind: 'gitIsAncestor', isAncestor: true })
+    expect(parseReply(probe, failed)).toEqual({ kind: 'gitIsAncestor', isAncestor: false })
+    expect(parseReply(probe, { code: 128, lines: [] })).toEqual({
+      kind: 'gitIsAncestor',
+      isAncestor: false,
+    })
+  })
+
+  it('reads a file at a commit, or null when the commit has no such file', () => {
+    const probe: Probe = { kind: 'gitShow', repo: '/r', ref: 'main', path: 'flags.conf' }
+    const content = 'gift_cards=on\ncafé=off\n'
+    const base64 = btoa(String.fromCharCode(...new TextEncoder().encode(content)))
+    expect(parseReply(probe, ok(base64.slice(0, 10), base64.slice(10)))).toEqual({
+      kind: 'gitShow',
+      content,
+    })
+    expect(parseReply(probe, ok())).toEqual({ kind: 'gitShow', content: '' })
+    expect(parseReply(probe, failed)).toEqual({ kind: 'gitShow', content: null })
   })
 })

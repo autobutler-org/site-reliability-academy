@@ -1,0 +1,131 @@
+#!/bin/sh
+# git-what-changed: one commit in a week of config changes lowered billing's timeout, and its
+# message doesn't say so. `seed old=<ms> flag=<name>` picks which timeout and which feature flag.
+set -eu
+. /opt/sra/lib.sh
+origin=/srv/git/inkwell-config.git
+repo=/srv/inkwell-config
+variants=/var/lib/sra/git-what-changed
+
+# morning OLD FLAG NUMBER: the commits behind the page, on top of the week before.
+morning() {
+    local old="$1" flag="$2" who tidy note
+    who="$(full_name "$(echo Kai Alex Morgan | cut -d' ' -f$(($3 % 3 + 1)))")"
+    tidy=$((12 + $3))
+    note=$((tidy + 3 + $3 % 4))
+
+    set_key billing.conf upstream_timeout_ms "$old"
+    as 'Morgan Diaz' "$yesterday 16:$tidy:00" \
+        git commit -q -a -m "billing: wait $old ms for payments, their slow days got slower"
+    set_key search.conf shards 5
+    as 'Alex Chen' "$today 09:$note:00" git commit -q -a -m 'search: a fifth shard'
+
+    sed -i -e '/^[a-z_]*=/s/=/ = /' \
+        -e "s/^upstream_timeout_ms = .*/upstream_timeout_ms = $((old / 10))/" billing.conf
+    as "$who" "$today 10:$tidy:00" git commit -q -a -m 'tidy billing config'
+    git push -q origin HEAD:refs/sra/change
+
+    sed -i 's/^# owner: .*/# owner: payments team, #billing-oncall in Flack/' billing.conf
+    as 'Kai Nakamura' "$today 10:$note:00" git commit -q -a -m 'billing: say where to find the owners'
+    set_key flags.conf "$flag" on
+    as 'Morgan Diaz' "$today 10:$((note + 4 + $3 % 3)):00" \
+        git commit -q -a -m "turn on $flag for the sale"
+    git push -q origin main main:refs/sra/start
+}
+
+case "$1" in
+setup)
+    date -s "$today 10:52:00" >/dev/null
+    repository "$origin" "$repo"
+    cd "$repo"
+    cat >billing.conf <<'CONF'
+# billing: checkout and invoices
+# owner: payments team
+
+[server]
+port=8443
+workers=4
+
+[upstream]
+upstream_host=payments.internal
+upstream_timeout_ms=3000
+upstream_retries=2
+
+[limits]
+max_invoice_lines=200
+CONF
+    cat >web.conf <<'CONF'
+# web: the storefront
+port=8080
+workers=4
+rate_limit_per_min=600
+request_timeout_ms=10000
+CONF
+    cat >search.conf <<'CONF'
+# search: the catalog index
+port=9200
+shards=2
+query_timeout_ms=1000
+cache_minutes=5
+CONF
+    cat >flags.conf <<'CONF'
+# feature flags: on or off
+saved_carts=off
+gift_cards=off
+express_checkout=off
+order_notes=off
+CONF
+    git add .
+    as 'Morgan Diaz' '2026-10-27 09:12:00' git commit -q -m 'start the config repository'
+    while read -r day time who file key value message; do
+        set_key "$file" "$key" "$value"
+        as "$(full_name "$who")" "2026-$day $time:00" git commit -q -a -m "$message"
+    done <<'COMMITS'
+10-27 09:40 Kai web.conf workers 6 web: six workers for the morning peak
+10-27 11:05 Alex search.conf cache_minutes 10 search: cache results for ten minutes
+10-27 14:22 Morgan billing.conf max_invoice_lines 250 billing: allow 250 lines on an invoice
+10-27 16:48 Kai web.conf request_timeout_ms 8000 web: give up on a request after 8 s
+10-28 09:17 Alex search.conf shards 3 search: a third shard for the new catalog
+10-28 10:31 Kai billing.conf workers 6 billing: six workers, to match web
+10-28 13:02 Morgan flags.conf order_notes on turn on order_notes
+10-28 15:44 Alex web.conf rate_limit_per_min 900 web: raise the rate limit to 900
+10-29 09:08 Kai search.conf query_timeout_ms 800 search: time a query out at 800 ms
+10-29 10:55 Alex search.conf cache_minutes 5 search: back to a five-minute cache
+10-29 14:36 Morgan billing.conf upstream_retries 3 billing: retry payments three times
+10-29 16:10 Kai web.conf workers 8 web: eight workers
+10-30 09:26 Alex billing.conf max_invoice_lines 300 billing: allow 300 lines on an invoice
+10-30 11:41 Morgan web.conf request_timeout_ms 10000 web: back to a 10 s request timeout
+10-30 13:13 Kai search.conf shards 4 search: a fourth shard
+10-30 15:57 Alex billing.conf upstream_host payments.inkwell.internal billing: use the new payments address
+10-31 09:33 Morgan web.conf rate_limit_per_min 1200 web: raise the rate limit for the weekend
+10-31 10:49 Kai billing.conf upstream_retries 2 billing: two retries are enough
+10-31 14:04 Alex search.conf query_timeout_ms 1000 search: back to a 1 s query timeout
+10-31 16:21 Kai web.conf workers 6 web: back to six workers
+11-02 09:15 Morgan web.conf rate_limit_per_min 900 web: the weekend is over, back to 900
+11-02 10:38 Alex search.conf cache_minutes 15 search: cache results for fifteen minutes
+11-02 13:27 Kai billing.conf workers 8 billing: eight workers for the sale
+11-02 15:09 Alex web.conf request_timeout_ms 12000 web: allow 12 s while exports are slow
+COMMITS
+    git push -q origin main
+
+    mkdir -p "$variants"
+    mv /srv/git "$repo" "$variants/"
+    number=0
+    for old in 4000 5000 6000 8000; do
+        for flag in gift_cards saved_carts express_checkout; do
+            copy_of "$variants/git" /srv/git
+            copy_of "$variants/inkwell-config" "$repo"
+            cd "$repo"
+            morning "$old" "$flag" "$number"
+            keep_copy "$repo"
+            mkdir "$variants/$old-$flag"
+            mv /srv/git "$repo" "$variants/$old-$flag/"
+            number=$((number + 1))
+        done
+    done
+    rm -rf "$variants/git" "$variants/inkwell-config"
+    ;;
+seed)
+    mv "$variants/$old-$flag/git" "$variants/$old-$flag/inkwell-config" /srv/
+    ;;
+esac
