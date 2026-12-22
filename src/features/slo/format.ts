@@ -41,6 +41,8 @@ export function incidentShapeLabel(shape: IncidentShape): string {
       return 'Slow degradation'
     case 'spike':
       return 'Traffic spike'
+    case 'flappy-blip':
+      return 'Flappy blip'
     default:
       return shape satisfies never
   }

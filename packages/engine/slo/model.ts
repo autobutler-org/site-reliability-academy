@@ -11,8 +11,11 @@ import type {
   SliId,
   SloEvaluation,
   SloScenario,
+  TimedTrafficBucket,
   TrafficBucket,
   TrafficIncident,
+  TrafficPeriod,
+  TrafficSpec,
 } from './types'
 
 export const HOURS_PER_DAY = 24
@@ -84,6 +87,29 @@ export function sliCounts(bucket: TrafficBucket, sli: SliId): EventCounts {
   }
 }
 
+export function incidentStartMinute(incident: TrafficIncident): number {
+  return (
+    (incident.startDay - 1) * MINUTES_PER_DAY +
+    incident.startHour * 60 +
+    (incident.startMinute ?? 0)
+  )
+}
+
+export function incidentDurationMinutes(incident: TrafficIncident): number {
+  return incident.durationMinutes ?? Math.round(incident.durationHours * 60)
+}
+
+export function isIncidentActiveAtMinute(incident: TrafficIncident, minuteOffset: number): boolean {
+  const start = incidentStartMinute(incident)
+  const duration = incidentDurationMinutes(incident)
+  if (minuteOffset < start || minuteOffset >= start + duration) return false
+  if (!incident.dutyCycle) return true
+  const cycleLength = incident.dutyCycle.onMinutes + incident.dutyCycle.offMinutes
+  if (cycleLength <= 0) return false
+  const position = (minuteOffset - start) % cycleLength
+  return position < incident.dutyCycle.onMinutes
+}
+
 function activeIncidentsAt(
   incidents: readonly TrafficIncident[],
   bucketIndex: number
@@ -94,6 +120,131 @@ function activeIncidentsAt(
   })
 }
 
+function buildTrafficBucket(
+  spec: TrafficSpec,
+  keyPrefix: string,
+  index: number,
+  day: number,
+  hour: number,
+  fractionalHour: number,
+  hourScale: number,
+  active: readonly TrafficIncident[]
+): TrafficBucket {
+  const diurnal = 1 + 0.35 * Math.sin(((fractionalHour - 8) / HOURS_PER_DAY) * 2 * Math.PI)
+  const weekendFactor = day % 7 === 6 || day % 7 === 0 ? 0.85 : 1
+  const reqNoise = 1 + 0.08 * noise(`${keyPrefix}:req:${index}`)
+  const requests =
+    spec.baseRequestsPerHour.value <= 0
+      ? 0
+      : Math.max(
+          1,
+          Math.round(
+            spec.baseRequestsPerHour.value * hourScale * diurnal * weekendFactor * reqNoise
+          )
+        )
+
+  const baseErr = spec.baseline.errorRate.value * (1 + 0.35 * noise(`${keyPrefix}:err:${index}`))
+  const incidentErr = active.reduce(
+    (sum, inc) =>
+      sum + inc.addedErrorRate.value * (1 + 0.1 * noise(`${keyPrefix}:inc:${inc.id}:err:${index}`)),
+    0
+  )
+  const errorRate = clamp(Math.max(0, baseErr) + Math.max(0, incidentErr), 0, 1)
+  const errors = drawCount(requests * errorRate, requests, `${keyPrefix}:errDraw:${index}`)
+  const succeeded = requests - errors
+
+  const baseSlow1000 =
+    spec.baseline.slow1000msRate.value * (1 + 0.35 * noise(`${keyPrefix}:s1000:${index}`))
+  const incidentSlow1000 = active.reduce(
+    (sum, inc) =>
+      sum +
+      inc.addedSlow1000msRate.value *
+        (1 + 0.1 * noise(`${keyPrefix}:inc:${inc.id}:s1000:${index}`)),
+    0
+  )
+  const slow1000Rate = clamp(Math.max(0, baseSlow1000) + Math.max(0, incidentSlow1000), 0, 1)
+
+  const baseSlow300 =
+    spec.baseline.slow300msRate.value * (1 + 0.35 * noise(`${keyPrefix}:s300:${index}`))
+  const incidentSlow300 = active.reduce(
+    (sum, inc) =>
+      sum +
+      inc.addedSlow300msRate.value * (1 + 0.1 * noise(`${keyPrefix}:inc:${inc.id}:s300:${index}`)),
+    0
+  )
+  const slow300Rate = clamp(
+    Math.max(slow1000Rate, Math.max(0, baseSlow300) + Math.max(0, incidentSlow300)),
+    0,
+    1
+  )
+
+  const slowOver1000ms = drawCount(
+    succeeded * slow1000Rate,
+    succeeded,
+    `${keyPrefix}:s1000Draw:${index}`
+  )
+  const slowOver300ms = Math.max(
+    slowOver1000ms,
+    drawCount(succeeded * slow300Rate, succeeded, `${keyPrefix}:s300Draw:${index}`)
+  )
+
+  return {
+    index,
+    day,
+    hour,
+    requests,
+    errors,
+    slowOver300ms,
+    slowOver1000ms,
+    incidents: active.map((inc) => inc.id),
+  }
+}
+
+export function generatePeriod(spec: TrafficSpec, seed: number, bucketMinutes = 60): TrafficPeriod {
+  const stepMinutes = Math.max(1, Math.round(bucketMinutes))
+  const totalMinutes = spec.windowDays * MINUTES_PER_DAY
+  const totalBuckets = Math.floor(totalMinutes / stepMinutes)
+  const keyPrefix = `${spec.id}:${seed}:m${stepMinutes}`
+  const hourScale = stepMinutes / 60
+
+  const buckets: readonly TimedTrafficBucket[] = Array.from(
+    { length: totalBuckets },
+    (_, index) => {
+      const startMinute = index * stepMinutes
+      const day = Math.floor(startMinute / MINUTES_PER_DAY) + 1
+      const minuteOfDay = startMinute % MINUTES_PER_DAY
+      const hour = Math.floor(minuteOfDay / 60)
+      const minute = minuteOfDay % 60
+      const active = spec.incidents.filter((inc) => isIncidentActiveAtMinute(inc, startMinute))
+      const base = buildTrafficBucket(
+        spec,
+        keyPrefix,
+        index,
+        day,
+        hour,
+        hour + minute / 60,
+        hourScale,
+        active
+      )
+
+      return {
+        ...base,
+        minute,
+        startMinute,
+      }
+    }
+  )
+
+  return {
+    scenarioId: spec.id,
+    seed,
+    windowDays: spec.windowDays,
+    bucketMinutes: stepMinutes,
+    buckets,
+    incidents: spec.incidents,
+  }
+}
+
 export function generateMonth(scenario: SloScenario, seed: number): MonthTraffic {
   const totalBuckets = scenario.windowDays * HOURS_PER_DAY
   const keyPrefix = `${scenario.id}:${seed}`
@@ -102,76 +253,7 @@ export function generateMonth(scenario: SloScenario, seed: number): MonthTraffic
     const day = Math.floor(index / HOURS_PER_DAY) + 1
     const hour = index % HOURS_PER_DAY
     const active = activeIncidentsAt(scenario.incidents, index)
-
-    const diurnal = 1 + 0.35 * Math.sin(((hour - 8) / HOURS_PER_DAY) * 2 * Math.PI)
-    const weekendFactor = day % 7 === 6 || day % 7 === 0 ? 0.85 : 1
-    const reqNoise = 1 + 0.08 * noise(`${keyPrefix}:req:${index}`)
-    const requests =
-      scenario.baseRequestsPerHour.value <= 0
-        ? 0
-        : Math.max(
-            1,
-            Math.round(scenario.baseRequestsPerHour.value * diurnal * weekendFactor * reqNoise)
-          )
-
-    const baseErr =
-      scenario.baseline.errorRate.value * (1 + 0.35 * noise(`${keyPrefix}:err:${index}`))
-    const incidentErr = active.reduce(
-      (sum, inc) =>
-        sum +
-        inc.addedErrorRate.value * (1 + 0.1 * noise(`${keyPrefix}:inc:${inc.id}:err:${index}`)),
-      0
-    )
-    const errorRate = clamp(Math.max(0, baseErr) + Math.max(0, incidentErr), 0, 1)
-    const errors = drawCount(requests * errorRate, requests, `${keyPrefix}:errDraw:${index}`)
-    const succeeded = requests - errors
-
-    const baseSlow1000 =
-      scenario.baseline.slow1000msRate.value * (1 + 0.35 * noise(`${keyPrefix}:s1000:${index}`))
-    const incidentSlow1000 = active.reduce(
-      (sum, inc) =>
-        sum +
-        inc.addedSlow1000msRate.value *
-          (1 + 0.1 * noise(`${keyPrefix}:inc:${inc.id}:s1000:${index}`)),
-      0
-    )
-    const slow1000Rate = clamp(Math.max(0, baseSlow1000) + Math.max(0, incidentSlow1000), 0, 1)
-
-    const baseSlow300 =
-      scenario.baseline.slow300msRate.value * (1 + 0.35 * noise(`${keyPrefix}:s300:${index}`))
-    const incidentSlow300 = active.reduce(
-      (sum, inc) =>
-        sum +
-        inc.addedSlow300msRate.value *
-          (1 + 0.1 * noise(`${keyPrefix}:inc:${inc.id}:s300:${index}`)),
-      0
-    )
-    const slow300Rate = clamp(
-      Math.max(slow1000Rate, Math.max(0, baseSlow300) + Math.max(0, incidentSlow300)),
-      0,
-      1
-    )
-
-    const slowOver1000ms = drawCount(
-      succeeded * slow1000Rate,
-      succeeded,
-      `${keyPrefix}:s1000Draw:${index}`
-    )
-    const slowOver300ms = Math.max(
-      slowOver1000ms,
-      drawCount(succeeded * slow300Rate, succeeded, `${keyPrefix}:s300Draw:${index}`)
-    )
-
-    return {
-      index,
-      day,
-      hour,
-      requests,
-      errors,
-      slowOver300ms,
-      slowOver1000ms,
-      incidents: active.map((inc) => inc.id),
-    }
+    return buildTrafficBucket(scenario, keyPrefix, index, day, hour, hour, 1, active)
   })
 
   return {

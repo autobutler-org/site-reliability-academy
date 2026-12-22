@@ -14,7 +14,12 @@ export interface SliDefinition {
   readonly eventNoun: string
 }
 
-export type IncidentShape = 'hard-outage' | 'slow-degradation' | 'spike'
+export type IncidentShape = 'hard-outage' | 'slow-degradation' | 'spike' | 'flappy-blip'
+
+export interface IncidentDutyCycle {
+  readonly onMinutes: number
+  readonly offMinutes: number
+}
 
 export interface TrafficIncident {
   readonly id: string
@@ -23,7 +28,10 @@ export interface TrafficIncident {
   readonly shape: IncidentShape
   readonly startDay: number
   readonly startHour: number
+  readonly startMinute?: number
   readonly durationHours: number
+  readonly durationMinutes?: number
+  readonly dutyCycle?: IncidentDutyCycle
   readonly addedErrorRate: Sourced
   readonly addedSlow300msRate: Sourced
   readonly addedSlow1000msRate: Sourced
@@ -44,6 +52,28 @@ export interface TrafficBucket {
   readonly slowOver300ms: number
   readonly slowOver1000ms: number
   readonly incidents: readonly string[]
+}
+
+export interface TimedTrafficBucket extends TrafficBucket {
+  readonly minute: number
+  readonly startMinute: number
+}
+
+export interface TrafficSpec {
+  readonly id: string
+  readonly windowDays: number
+  readonly baseRequestsPerHour: Sourced
+  readonly baseline: TrafficBaseline
+  readonly incidents: readonly TrafficIncident[]
+}
+
+export interface TrafficPeriod {
+  readonly scenarioId: string
+  readonly seed: number
+  readonly windowDays: number
+  readonly bucketMinutes: number
+  readonly buckets: readonly TimedTrafficBucket[]
+  readonly incidents: readonly TrafficIncident[]
 }
 
 export interface MonthTraffic {

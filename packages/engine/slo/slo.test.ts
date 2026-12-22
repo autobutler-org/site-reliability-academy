@@ -5,7 +5,11 @@ import {
   checkGoal,
   evaluateSlo,
   generateMonth,
+  generatePeriod,
   HOURS_PER_DAY,
+  incidentDurationMinutes,
+  incidentStartMinute,
+  isIncidentActiveAtMinute,
   MINUTES_PER_DAY,
   reduceWorkbench,
   SLI_CATALOG,
@@ -129,6 +133,50 @@ describe('month generation and golden snapshot', () => {
     const evaluation = evaluateSlo(month, 'availability', 0.999)
     expect(evaluation.attained).toBe(1)
     expect(evaluation.outcome).toEqual({ status: 'within-budget', met: true })
+  })
+
+  it('generates deterministic sub-hourly periods and honors duty-cycled flappy blips', () => {
+    const blipScenario: SloScenario = {
+      ...CHECKOUT_BUDGET_RUNOUT,
+      id: 'sub-hourly-blip',
+      windowDays: 2,
+      incidents: [
+        {
+          id: 'flappy',
+          title: 'Flappy blip',
+          summary: 'Intermittent 5-minute bursts',
+          shape: 'flappy-blip',
+          startDay: 1,
+          startHour: 2,
+          startMinute: 10,
+          durationHours: 1,
+          durationMinutes: 45,
+          dutyCycle: { onMinutes: 5, offMinutes: 15 },
+          addedErrorRate: { value: 0.2, assumption: 'Burst error rate' },
+          addedSlow300msRate: { value: 0, assumption: 'None' },
+          addedSlow1000msRate: { value: 0, assumption: 'None' },
+        },
+      ],
+    }
+
+    const period = generatePeriod(blipScenario, 7, 5)
+    expect(period.buckets).toHaveLength(2 * 24 * 12)
+    expect(period.bucketMinutes).toBe(5)
+    expect(incidentStartMinute(blipScenario.incidents[0])).toBe(130)
+    expect(incidentDurationMinutes(blipScenario.incidents[0])).toBe(45)
+    expect(isIncidentActiveAtMinute(blipScenario.incidents[0], 130)).toBe(true)
+    expect(isIncidentActiveAtMinute(blipScenario.incidents[0], 135)).toBe(false)
+    expect(isIncidentActiveAtMinute(blipScenario.incidents[0], 150)).toBe(true)
+    expect(isIncidentActiveAtMinute(blipScenario.incidents[0], 175)).toBe(false)
+    expect(
+      isIncidentActiveAtMinute(
+        { ...blipScenario.incidents[0], dutyCycle: { onMinutes: 0, offMinutes: 0 } },
+        130
+      )
+    ).toBe(false)
+
+    const activeBuckets = period.buckets.filter((b) => b.incidents.includes('flappy'))
+    expect(activeBuckets.map((b) => b.startMinute)).toEqual([130, 150, 170])
   })
 })
 
