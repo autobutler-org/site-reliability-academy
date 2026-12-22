@@ -1,0 +1,137 @@
+#!/bin/sh
+# git-lost-work: Alex reset a branch three commits back. The commits are only in the reflog, next
+# to an older reset of an experiment Alex meant to drop, and a stash of something else.
+# `seed window=<s> burst=<n> per_minute=<n>` picks what the lost commits say.
+set -eu
+. /opt/sra/lib.sh
+origin=/srv/git/web.git
+repo=/srv/work/web
+variants=/var/lib/sra/git-lost-work
+limits=app/limits.py
+
+# alex 'DATE TIME' COMMAND...
+alex() {
+    as 'Alex Chen' "$@"
+}
+
+# afternoon WINDOW BURST PER_MINUTE NUMBER: three commits, the reset that lost them, and a walk
+# back to main, so the newest reflog entry is not the one to go back to.
+afternoon() {
+    local reset=$((31 + $4 * 2)) count more wire
+    case $(($4 % 3)) in
+    0)
+        count='limits: count requests per account'
+        more='limits: allow a short burst'
+        wire='limits: a limit per minute for every account'
+        ;;
+    1)
+        count='rate limiter: a window of requests for each account'
+        more='rate limiter: let a burst through'
+        wire='rate limiter: refuse an account over its minute'
+        ;;
+    2)
+        count='throttle: remember each account for one window'
+        more='throttle: a burst on top of the window'
+        wire='throttle: the most an account gets in a minute'
+        ;;
+    esac
+    echo "WINDOW_SECONDS = $1" >>"$limits"
+    alex "$today 13:$((reset - 20)):00" git commit -q -a -m "$count"
+    echo "BURST = $2" >>"$limits"
+    alex "$today 14:$((reset - 9)):00" git commit -q -a -m "$more"
+    echo "PER_MINUTE = $3" >>"$limits"
+    alex "$today 15:$((reset - 5)):00" git commit -q -a -m "$wire"
+    git rev-parse --short HEAD
+    alex "$today 16:$reset:00" git reset -q --hard HEAD~3
+    alex "$today 16:$((reset + 2)):00" git checkout -q main
+}
+
+case "$1" in
+setup)
+    date -s "$today 16:55:00" >/dev/null
+    repository "$origin" "$repo"
+    cd "$repo"
+    mkdir app
+    cat >README.md <<'TEXT'
+# web
+
+Inkwell's storefront. `app/server.py` routes a request to its handler.
+TEXT
+    cat >app/server.py <<'CODE'
+"""Inkwell's storefront."""
+
+from handlers import cart, checkout, search
+
+ROUTES = {"/cart": cart, "/checkout": checkout, "/search": search}
+
+
+def handle(request):
+    return ROUTES[request.path](request)
+CODE
+    cat >app/handlers.py <<'CODE'
+"""One function per page."""
+
+
+def cart(request):
+    return "cart"
+
+
+def checkout(request):
+    return "checkout"
+
+
+def search(request):
+    return "search"
+CODE
+    git add .
+    as 'Morgan Diaz' '2026-10-26 10:03:00' git commit -q -m 'web: routes and handlers'
+    while read -r day time who file old new message; do
+        sed -i "s/$old/$new/" "$file"
+        as "$(full_name "$who")" "2026-$day $time:00" git commit -q -a -m "$message"
+    done <<'COMMITS'
+10-27 11:20 Kai app/handlers.py "search" "results" search: name the page for what it shows
+10-28 15:02 Alex app/handlers.py "cart" "basket" cart: call it a basket, like the page does
+10-29 09:47 Morgan README.md routes sends readme: say what the server does
+10-30 14:31 Kai app/handlers.py "checkout" "pay" checkout: the page is called pay now
+10-31 10:12 Alex README.md storefront shop readme: the shop, not the storefront
+COMMITS
+    git push -q origin main main:refs/sra/main
+
+    alex "$yesterday 10:11:00" git checkout -q -b rate-limiter
+    printf '"""A token bucket, kept in Redis."""\n\nREDIS = "redis.inkwell.internal:6379"\n' >app/bucket.py
+    git add app/bucket.py
+    alex "$yesterday 10:29:00" git commit -q -m 'experiment: a token bucket in redis'
+    echo 'REFILL_SCRIPT = "refill.lua"' >>app/bucket.py
+    alex "$yesterday 11:16:00" git commit -q -a -m 'experiment: refill the bucket from a lua script'
+    alex "$yesterday 11:41:00" git reset -q --hard HEAD~2
+
+    printf '"""Request limits for web."""\n\n' >"$limits"
+    git add "$limits"
+    alex "$yesterday 14:23:00" git commit -q -m 'limits: a module for request limits'
+    # Stashed before the afternoon's commits, so the stash doesn't keep them reachable.
+    echo 'On call: the runbook is in the wiki, under web.' >>README.md
+    alex "$yesterday 15:31:00" git stash push -q -m 'readme: where the runbook is'
+
+    mkdir -p "$variants"
+    mv "$repo" "$variants/web"
+    number=0
+    for window in 30 60; do
+        for burst in 10 20; do
+            for per_minute in 300 600; do
+                variant="$variants/$window-$burst-$per_minute"
+                mkdir "$variant"
+                copy_of "$variants/web" "$repo"
+                cd "$repo"
+                afternoon "$window" "$burst" "$per_minute" "$number" >"$variant/lost"
+                keep_copy "$repo"
+                mv "$repo" "$variant/"
+                number=$((number + 1))
+            done
+        done
+    done
+    rm -rf "$variants/web"
+    ;;
+seed)
+    mv "$variants/$window-$burst-$per_minute/web" /srv/work/
+    ;;
+esac

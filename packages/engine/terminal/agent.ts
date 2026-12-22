@@ -30,9 +30,11 @@ export function probeRequest(id: string, probe: Probe): string {
     case 'crontab':
       return `${id} crontab ${probe.user}\n`
     case 'gitRef':
+      return `${id} gitRef ${probe.repo} ${probe.ref}\n`
     case 'gitIsAncestor':
+      return `${id} gitIsAncestor ${probe.repo} ${probe.ancestor} ${probe.descendant}\n`
     case 'gitShow':
-      throw new Error(`the guest agent can't answer a ${probe.kind} probe yet`)
+      return `${id} gitShow ${probe.repo} ${probe.ref}:${probe.path}\n`
     default: {
       const unhandled: never = probe
       return unhandled
@@ -117,6 +119,7 @@ function listeners(lines: readonly string[]): readonly Listener[] {
   })
 }
 
+const COMMIT_ID = /^[0-9a-f]{40}$/
 const FILE_TYPE_MASK = 0xf000
 const REGULAR_FILE = 0x8000
 const DIRECTORY = 0x4000
@@ -172,10 +175,17 @@ export function parseReply(probe: Probe, reply: AgentReply): ProbeResult {
       return { kind: 'listeners', listeners: listeners(reply.lines) }
     case 'crontab':
       return { kind: 'crontab', lines: reply.code === 0 ? reply.lines : [] }
-    case 'gitRef':
+    case 'gitRef': {
+      const commit = reply.lines[0] ?? ''
+      return { kind: 'gitRef', commit: reply.code === 0 && COMMIT_ID.test(commit) ? commit : null }
+    }
     case 'gitIsAncestor':
+      return { kind: 'gitIsAncestor', isAncestor: reply.code === 0 }
     case 'gitShow':
-      throw new Error(`the guest agent can't answer a ${probe.kind} probe yet`)
+      return {
+        kind: 'gitShow',
+        content: reply.code === 0 ? utf8(reply.lines.join('')).slice(0, PROBE_CONTENT_LIMIT) : null,
+      }
     default: {
       const unhandled: never = probe
       return unhandled

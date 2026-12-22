@@ -129,9 +129,10 @@ describe('the linux runtime', () => {
       cron: { kind: 'crontab', lines: ['0 2 * * * backup'] },
     })
     expect(box.requests.slice(1)).toEqual(['disk /var/log', 'crontab root'])
-    await expect(
-      runtime.probe({ git: { kind: 'gitRef', repo: '/r', ref: 'main' } })
-    ).rejects.toThrow('gitRef')
+    expect(await runtime.probe({ git: { kind: 'gitRef', repo: '/r', ref: 'main' } })).toEqual({
+      git: { kind: 'gitRef', commit: null },
+    })
+    expect(box.requests.at(-1)).toBe('gitRef /r main')
   })
 
   it('gives up on a box that does not answer, and takes the next request', async () => {

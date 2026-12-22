@@ -23,12 +23,15 @@ RUN release="$(basename /lib/modules/*)" \
 FROM ${ALPINE} AS box
 RUN apk add --no-cache \
         busybox-openrc \
+        git \
         iproute2-ss \
         lsof \
         openrc \
         procps-ng \
         socat \
-    && rm -rf /var/cache/apk/* /etc/motd
+    && rm -rf /var/cache/apk/* /etc/motd \
+    # The box has no network: Git's HTTP programs would only make every snapshot bigger.
+    && rm /usr/libexec/git-core/git-http-* /usr/libexec/git-core/git-remote-* /usr/bin/git-shell
 COPY --from=daemon /inkwelld /usr/local/bin/inkwelld
 RUN for name in admin backup billing digest metrics report rollup search web; do \
         cp /usr/local/bin/inkwelld "/usr/local/bin/${name}"; \

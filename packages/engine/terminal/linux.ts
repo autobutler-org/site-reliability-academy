@@ -52,3 +52,21 @@ export function freeShare(observed: Observed, probe: string): number {
 }
 
 export const percent = (share: number): string => `${Math.floor(share * 100)}%`
+
+export function shownOf(observed: Observed, probe: string): string | null {
+  const result = observed[probe]
+  return result?.kind === 'gitShow' ? result.content : null
+}
+
+export function commitOf(observed: Observed, probe: string): string | null {
+  const result = observed[probe]
+  return result?.kind === 'gitRef' ? result.commit : null
+}
+
+export function isAncestor(observed: Observed, probe: string): boolean {
+  const result = observed[probe]
+  return result?.kind === 'gitIsAncestor' && result.isAncestor
+}
+
+export const sets = (content: string | null, key: string, value: string | number): boolean =>
+  new RegExp(`^\\s*${key}\\s*=\\s*${value}\\s*$`, 'm').test(content ?? '')

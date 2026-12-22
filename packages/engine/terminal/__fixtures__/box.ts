@@ -58,6 +58,15 @@ export const listeners = (ports: Readonly<Record<number, number>>): ProbeResult 
 
 export const crontab = (...lines: string[]): ProbeResult => ({ kind: 'crontab', lines })
 
+export const shown = (content: string | null): ProbeResult => ({ kind: 'gitShow', content })
+
+export const commit = (id: string | null): ProbeResult => ({ kind: 'gitRef', commit: id })
+
+export const ancestor = (isAncestor: boolean): ProbeResult => ({
+  kind: 'gitIsAncestor',
+  isAncestor,
+})
+
 export const withProbe = (observed: Observed, name: string, result: ProbeResult): Observed => ({
   ...observed,
   [name]: result,

@@ -8,6 +8,8 @@ import { isDone, nextSuggestion, type Mission, type Seeded } from '@sra/engine/t
 import {
   DISK_FULL,
   DISK_STILL_FULL,
+  GIT_LOST_WORK,
+  GIT_WHAT_CHANGED,
   LINUX_MISSIONS,
   PORT_TAKEN,
   RELOAD_WITHOUT_RESTART,
@@ -68,7 +70,7 @@ const firstSeed = (mission: Mission, matches: (seeded: Seeded) => boolean): numb
   return seed
 }
 
-const variants = (mission: Mission, fact: string, values: readonly string[]) =>
+const variants = (mission: Mission, fact: string, values: readonly (string | number)[]) =>
   values.map((value) => firstSeed(mission, (seeded) => seeded.facts[fact] === value))
 
 const SEEDS: Readonly<Record<string, readonly number[]>> = {
@@ -78,6 +80,8 @@ const SEEDS: Readonly<Record<string, readonly number[]>> = {
   [RELOAD_WITHOUT_RESTART.id]: [1],
   [RUNAWAY_JOB.id]: [1, 2],
   [TOO_MANY_OPEN_FILES.id]: [1],
+  [GIT_WHAT_CHANGED.id]: [1, 2],
+  [GIT_LOST_WORK.id]: variants(GIT_LOST_WORK, 'window', [30, 60]),
 }
 
 const goalOf = async (mission: Mission, runtime: LinuxRuntime, seeded: Seeded) =>
@@ -266,6 +270,106 @@ describe('a recipe that fails in a real box', () => {
     expect((await part(TOO_MANY_OPEN_FILES, runtime, seeded, 'running'))?.met).toBe(false)
     const later = await runtime.run('sleep 9; tail -n 4 /var/log/billing/billing.log')
     expect(later.lines.join('\n')).toContain('Too many open files')
+    runtime.destroy()
+  })
+
+  const CONFIG = 'cd /srv/inkwell-config'
+  const lostRecord = (seeded: Seeded) => {
+    const probe = GIT_LOST_WORK.probes(seeded).lost
+    return probe.kind === 'file' ? probe.path : ''
+  }
+  const WEB = 'cd /srv/work/web'
+
+  it('git-what-changed: a week of commits, and the page’s morning by the box’s own clock', async () => {
+    const { runtime, seeded } = await started(GIT_WHAT_CHANGED, 1)
+    const all = await runtime.run(`${CONFIG} && git rev-list --count HEAD`)
+    expect(Number(all.lines[0])).toBeGreaterThanOrEqual(28)
+    const morning = await runtime.run(`${CONFIG} && git log --since=09:00 --format=%s`)
+    expect(morning.lines).toEqual([
+      `turn on ${seeded.facts.flag} for the sale`,
+      'billing: say where to find the owners',
+      'tidy billing config',
+      'search: a fifth shard',
+    ])
+    const hidden = await runtime.run(`${CONFIG} && git ls-remote origin`)
+    expect(hidden.lines.join('\n')).not.toContain('refs/sra')
+    runtime.destroy()
+  })
+
+  it('git-what-changed: a revert that is not pushed ships nothing', async () => {
+    const { runtime, seeded } = await tried(
+      GIT_WHAT_CHANGED,
+      1,
+      `${CONFIG} && git revert --no-edit "$(git -C /srv/git/inkwell-config.git rev-parse refs/sra/change)"`
+    )
+    const timeout = await part(GIT_WHAT_CHANGED, runtime, seeded, 'timeout')
+    expect(timeout?.met).toBe(false)
+    expect(timeout?.text).toContain('pushed')
+    runtime.destroy()
+  })
+
+  it('git-what-changed: reset --hard and a forced push loses the flag and rewrites history', async () => {
+    const { runtime, seeded } = await tried(
+      GIT_WHAT_CHANGED,
+      1,
+      `${CONFIG} && git reset --hard HEAD~3 && git push --force origin main`
+    )
+    expect((await part(GIT_WHAT_CHANGED, runtime, seeded, 'timeout'))?.met).toBe(true)
+    expect((await part(GIT_WHAT_CHANGED, runtime, seeded, 'flag'))?.met).toBe(false)
+    expect((await part(GIT_WHAT_CHANGED, runtime, seeded, 'history'))?.met).toBe(false)
+    runtime.destroy()
+  })
+
+  it('git-what-changed: the last commit to touch the file is not the one', async () => {
+    const { runtime, seeded } = await tried(
+      GIT_WHAT_CHANGED,
+      2,
+      `${CONFIG} && git revert --no-edit "$(git log -1 --format=%h -- billing.conf)" && git push origin main`
+    )
+    expect((await part(GIT_WHAT_CHANGED, runtime, seeded, 'timeout'))?.met).toBe(false)
+    expect((await part(GIT_WHAT_CHANGED, runtime, seeded, 'history'))?.met).toBe(true)
+    runtime.destroy()
+  })
+
+  it('git-lost-work: the lost commits are only in the reflog, under the later of two resets', async () => {
+    const { runtime, seeded } = await started(GIT_LOST_WORK, 1)
+    const lost = (await runtime.run(`cat ${lostRecord(seeded)}`)).lines[0]
+    const reachable = await runtime.run(`${WEB} && git log --all --format=%h`)
+    expect(reachable.lines.length).toBeGreaterThan(5)
+    expect(reachable.lines).not.toContain(lost)
+    const reflog = await runtime.run(`${WEB} && git reflog --date=iso rate-limiter`)
+    const resets = reflog.lines.flatMap((line, index) => (line.includes('reset:') ? [index] : []))
+    expect(resets).toHaveLength(2)
+    expect(reflog.lines[resets[0]]).toContain('2026-11-03 16:')
+    expect(reflog.lines[resets[0] + 1]).toContain(lost)
+    expect(reflog.lines[resets[1]]).toContain('2026-11-02')
+    runtime.destroy()
+  })
+
+  it('git-lost-work: the stash is something else, and the newest reflog entry moves main', async () => {
+    const { runtime, seeded } = await tried(GIT_LOST_WORK, 1, `${WEB} && git stash pop`)
+    expect((await part(GIT_LOST_WORK, runtime, seeded, 'recovered'))?.met).toBe(false)
+    expect((await part(GIT_LOST_WORK, runtime, seeded, 'main'))?.met).toBe(true)
+    await runtime.run(`${WEB} && git reset --hard 'HEAD@{1}'`)
+    expect((await part(GIT_LOST_WORK, runtime, seeded, 'recovered'))?.met).toBe(false)
+    expect((await part(GIT_LOST_WORK, runtime, seeded, 'main'))?.met).toBe(false)
+    runtime.destroy()
+  })
+
+  it('git-lost-work: the other reset is the experiment, and a cherry-pick of the right one passes', async () => {
+    const { runtime, seeded } = await tried(
+      GIT_LOST_WORK,
+      1,
+      `${WEB} && git checkout -q rate-limiter && git reset --hard "$(git log -g --grep=lua -1 --format=%h rate-limiter)"`
+    )
+    expect((await part(GIT_LOST_WORK, runtime, seeded, 'recovered'))?.text).toContain('experiment')
+    await runtime.reset()
+    const lost = (await runtime.run(`cat ${lostRecord(seeded)}`)).lines[0]
+    const picked = await runtime.run(
+      `${WEB} && git checkout -q rate-limiter && git cherry-pick ${lost}~3..${lost}`
+    )
+    expect(picked.code, picked.lines.join('\n')).toBe(0)
+    expect(await goalOf(GIT_LOST_WORK, runtime, seeded)).toSatisfy(isDone)
     runtime.destroy()
   })
 })

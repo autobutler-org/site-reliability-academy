@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
-import { crontab, dir, disk, file, listeners, proc, processes, withProbe } from './__fixtures__/box'
+import {
+  ancestor,
+  commit,
+  crontab,
+  dir,
+  disk,
+  file,
+  listeners,
+  proc,
+  processes,
+  shown,
+  withProbe,
+} from './__fixtures__/box'
 import { isDone, nextSuggestion, situationOf } from './mission'
 import {
   DISK_FULL,
   DISK_STILL_FULL,
+  GIT_LOST_WORK,
+  GIT_WHAT_CHANGED,
   LINUX_MISSIONS,
   PORT_TAKEN,
   RELOAD_WITHOUT_RESTART,
@@ -77,7 +91,42 @@ const SEEDED: Readonly<Record<string, (seeded: Seeded) => Observed>> = {
     processes: processes({ ...BILLING, nofile: 64 }),
     conf: file('# Billing.\nrc_ulimit="-n 64"\nopts="--leak-every 3000"\n'),
   }),
+  [GIT_WHAT_CHANGED.id]: (s) => ({
+    shipped: shown(billingConf(`upstream_timeout_ms = ${s.facts.bad}`)),
+    flags: shown(flagsConf(s, 'on')),
+    kept: ancestor(true),
+    local: shown(billingConf(`upstream_timeout_ms = ${s.facts.bad}`)),
+    change: commit(TIDY),
+  }),
+  [GIT_LOST_WORK.id]: (s) => ({
+    limits: shown(limitsPy(s, 0)),
+    experiment: shown(null),
+    main: commit(MAIN),
+    start: commit(MAIN),
+    lost: file(`${LOST_TIP}\n`),
+  }),
 }
+
+const MAIN = '122d37d224c2ad4bb2db8404fbac667067029066'
+const TIDY = '50455eb0a71e4b3c1db29a58857c8e00aa7f2e57'
+const LOST_TIP = 'bd709e1'
+
+const billingConf = (timeout: string) =>
+  `# billing: checkout and invoices\n\n[upstream]\nupstream_host = payments.internal\n${timeout}\n`
+
+const flagsConf = (seeded: Seeded, value: string) =>
+  `# feature flags: on or off\norder_notes=on\n${seeded.facts.flag}=${value}\n`
+
+const limitsPy = (seeded: Seeded, lines: number) =>
+  [
+    '"""Request limits for web."""',
+    '',
+    `WINDOW_SECONDS = ${seeded.facts.window}`,
+    `BURST = ${seeded.facts.burst}`,
+    `PER_MINUTE = ${seeded.facts.per_minute}`,
+  ]
+    .slice(0, 2 + lines)
+    .join('\n') + '\n'
 
 const goalOn = (mission: Mission, seeded: Seeded, observed: Observed) => {
   const parts = mission.goal(seeded, observed)
@@ -141,7 +190,15 @@ describe('every linux mission', () => {
   }
 
   it('differs between seeds where the design seeds it', () => {
-    const seeded = [DISK_FULL, DISK_STILL_FULL, PORT_TAKEN, RELOAD_WITHOUT_RESTART, RUNAWAY_JOB]
+    const seeded = [
+      DISK_FULL,
+      DISK_STILL_FULL,
+      PORT_TAKEN,
+      RELOAD_WITHOUT_RESTART,
+      RUNAWAY_JOB,
+      GIT_WHAT_CHANGED,
+      GIT_LOST_WORK,
+    ]
     for (const mission of seeded) {
       const facts = new Set(SEEDS.map((seed) => JSON.stringify(mission.seed(seed).facts)))
       expect(facts.size, mission.id).toBeGreaterThan(2)
@@ -388,5 +445,139 @@ describe('too-many-open-files', () => {
     expect(nextSuggestion(TOO_MANY_OPEN_FILES, seeded, edited, shown)?.command).toBe(
       'rc-service billing restart'
     )
+  })
+})
+
+describe('git-what-changed', () => {
+  const reverted = (seeded: Seeded) => shown(billingConf(`upstream_timeout_ms=${seeded.facts.old}`))
+
+  it('passes once origin has the old timeout, by a revert or by an edit in the new style', () => {
+    for (const seed of SEEDS) {
+      const { seeded, observed } = start(GIT_WHAT_CHANGED, seed)
+      expect(seeded.facts.bad).toBe(Number(seeded.facts.old) / 10)
+      const pushed = withProbe(observed, 'shipped', reverted(seeded))
+      expect(goalOn(GIT_WHAT_CHANGED, seeded, pushed).done, `seed ${seed}`).toBe(true)
+      const edited = shown(billingConf(`upstream_timeout_ms = ${seeded.facts.old}`))
+      expect(goalOn(GIT_WHAT_CHANGED, seeded, withProbe(observed, 'shipped', edited)).done).toBe(
+        true
+      )
+    }
+  })
+
+  it('a revert that was not pushed is not shipped, and the goal says so', () => {
+    const { seeded, observed } = start(GIT_WHAT_CHANGED)
+    expect(goalOn(GIT_WHAT_CHANGED, seeded, observed).text('timeout')).toContain('still slow')
+    const local = withProbe(observed, 'local', reverted(seeded))
+    const goal = goalOn(GIT_WHAT_CHANGED, seeded, local)
+    expect(goal.met('timeout')).toBe(false)
+    expect(goal.text('timeout')).toContain('pushed')
+  })
+
+  it('reset --hard and a forced push loses the flag and rewrites history', () => {
+    const { seeded, observed } = start(GIT_WHAT_CHANGED)
+    const forced = {
+      ...observed,
+      shipped: reverted(seeded),
+      flags: shown(flagsConf(seeded, 'off')),
+      kept: ancestor(false),
+    }
+    const goal = goalOn(GIT_WHAT_CHANGED, seeded, forced)
+    expect(goal.met('timeout')).toBe(true)
+    expect(goal.met('flag')).toBe(false)
+    expect(goal.text('flag')).toContain(String(seeded.facts.flag))
+    expect(goal.met('history')).toBe(false)
+    expect(goal.text('history')).toContain('rewritten')
+  })
+
+  it('reverting the last commit to touch the file, or the flag, is not the fix', () => {
+    const { seeded, observed } = start(GIT_WHAT_CHANGED)
+    const noFlag = withProbe(observed, 'flags', shown(flagsConf(seeded, 'off')))
+    const goal = goalOn(GIT_WHAT_CHANGED, seeded, noFlag)
+    expect(goal.met('timeout')).toBe(false)
+    expect(goal.met('flag')).toBe(false)
+    expect(goal.met('history')).toBe(true)
+  })
+
+  it('Show me reads the log, shows the commit, reverts it and pushes', () => {
+    const { seeded, observed } = start(GIT_WHAT_CHANGED)
+    const shownKeys = new Set<string>()
+    const next = (o: Observed) => {
+      const suggestion = nextSuggestion(GIT_WHAT_CHANGED, seeded, o, shownKeys)
+      if (suggestion) shownKeys.add(suggestion.key)
+      return suggestion?.command
+    }
+    expect(next(observed)).toContain('cd /srv/inkwell-config && git --no-pager log --since=09:00')
+    expect(next(observed)).toBe('cd /srv/inkwell-config && git --no-pager show 50455eb')
+    expect(next(observed)).toBe('cd /srv/inkwell-config && git revert --no-edit 50455eb')
+    const local = withProbe(observed, 'local', reverted(seeded))
+    expect(next(local)).toBe('cd /srv/inkwell-config && git status -sb')
+    expect(next(local)).toBe('cd /srv/inkwell-config && git push origin main')
+    expect(next(withProbe(local, 'shipped', reverted(seeded)))).toBeUndefined()
+  })
+})
+
+describe('git-lost-work', () => {
+  const restored = (seeded: Seeded, observed: Observed) =>
+    withProbe(observed, 'limits', shown(limitsPy(seeded, 3)))
+
+  it('passes when the three commits’ work is on rate-limiter and main has not moved', () => {
+    for (const seed of SEEDS) {
+      const { seeded, observed } = start(GIT_LOST_WORK, seed)
+      const { window, burst, per_minute } = seeded.facts
+      expect(GIT_LOST_WORK.probes(seeded).lost).toEqual({
+        kind: 'file',
+        path: `/var/lib/sra/git-lost-work/${window}-${burst}-${per_minute}/lost`,
+      })
+      expect(goalOn(GIT_LOST_WORK, seeded, restored(seeded, observed)).done, `seed ${seed}`).toBe(
+        true
+      )
+      expect(goalOn(GIT_LOST_WORK, seeded, observed).met('main')).toBe(true)
+    }
+  })
+
+  it('says how much came back when a cherry-pick stopped short', () => {
+    const { seeded, observed } = start(GIT_LOST_WORK)
+    const two = withProbe(observed, 'limits', shown(limitsPy(seeded, 2)))
+    expect(goalOn(GIT_LOST_WORK, seeded, two).text('recovered')).toContain('2 of')
+    expect(goalOn(GIT_LOST_WORK, seeded, observed).text('recovered')).toContain('isn’t on')
+    const noFile = withProbe(observed, 'limits', shown(null))
+    expect(goalOn(GIT_LOST_WORK, seeded, noFile).met('recovered')).toBe(false)
+  })
+
+  it('the other reset in the reflog brings back the experiment, not the afternoon', () => {
+    const { seeded, observed } = start(GIT_LOST_WORK)
+    const wrong = {
+      ...observed,
+      limits: shown(null),
+      experiment: shown('REDIS = "redis.inkwell.internal:6379"\n'),
+    }
+    const goal = goalOn(GIT_LOST_WORK, seeded, wrong)
+    expect(goal.met('recovered')).toBe(false)
+    expect(goal.text('recovered')).toContain('experiment')
+  })
+
+  it('moving main instead of rate-limiter fails its own part', () => {
+    const { seeded, observed } = start(GIT_LOST_WORK)
+    const moved = withProbe(observed, 'main', commit('bd709e127364fabe4dd9691159ed5d6d08a06eca'))
+    const goal = goalOn(GIT_LOST_WORK, seeded, restored(seeded, moved))
+    expect(goal.met('recovered')).toBe(true)
+    expect(goal.met('main')).toBe(false)
+    const deleted = withProbe(observed, 'main', commit(null))
+    expect(goalOn(GIT_LOST_WORK, seeded, deleted).met('main')).toBe(false)
+  })
+
+  it('Show me reads the reflog, then points the branch at the commit the seed recorded', () => {
+    const { seeded, observed } = start(GIT_LOST_WORK)
+    const shownKeys = new Set(['0:look'])
+    expect(nextSuggestion(GIT_LOST_WORK, seeded, observed, shownKeys)?.command).toBe(
+      'cd /srv/work/web && git --no-pager reflog --date=iso rate-limiter'
+    )
+    shownKeys.add('1:look')
+    expect(nextSuggestion(GIT_LOST_WORK, seeded, observed, shownKeys)?.command).toBe(
+      `cd /srv/work/web && git checkout rate-limiter && git reset --hard ${LOST_TIP}`
+    )
+    expect(
+      nextSuggestion(GIT_LOST_WORK, seeded, restored(seeded, observed), new Set())
+    ).toBeUndefined()
   })
 })

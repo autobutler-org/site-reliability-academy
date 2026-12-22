@@ -3,6 +3,8 @@ import { CONFIG_BAD_LINE } from './configBadLine'
 import { CONFIG_HUNT } from './configHunt'
 import { DISK_FULL } from './diskFull'
 import { DISK_STILL_FULL } from './diskStillFull'
+import { GIT_LOST_WORK } from './gitLostWork'
+import { GIT_WHAT_CHANGED } from './gitWhatChanged'
 import { LOG_ONE_REQUEST } from './logOneRequest'
 import { LOG_WHAT_BROKE } from './logWhatBroke'
 import { PORT_TAKEN } from './portTaken'
@@ -15,6 +17,8 @@ export {
   CONFIG_HUNT,
   DISK_FULL,
   DISK_STILL_FULL,
+  GIT_LOST_WORK,
+  GIT_WHAT_CHANGED,
   LOG_ONE_REQUEST,
   LOG_WHAT_BROKE,
   PORT_TAKEN,
@@ -37,6 +41,8 @@ export const LINUX_MISSIONS: readonly Mission[] = [
   RELOAD_WITHOUT_RESTART,
   RUNAWAY_JOB,
   TOO_MANY_OPEN_FILES,
+  GIT_WHAT_CHANGED,
+  GIT_LOST_WORK,
 ]
 
 export const MISSIONS: readonly Mission[] = [...SHELL_MISSIONS, ...LINUX_MISSIONS]
