@@ -11,9 +11,17 @@
     "noUnusedParameters": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "resolveJsonModule": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "eslint.config.test.ts", "e2e"]
+  "include": [
+    "vite.config.ts",
+    "vitest.missions.config.ts",
+    "playwright.config.ts",
+    "eslint.config.test.ts",
+    "e2e",
+    "images"
+  ]
 }

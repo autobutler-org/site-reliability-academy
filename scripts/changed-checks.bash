@@ -50,6 +50,7 @@ while IFS= read -r path; do
         '' | docs/*) ;;
         src/* | e2e/* | index.html | play.html | playwright.config.ts | vite.config.ts) need code e2e ;;
         packages/engine/* | packages/domain/* | packages/content/*) need code e2e ;;
+        images/*) need code ;;
         scripts/* | git/*) need scripts ;;
         */*) need "${CHECKS[@]}" ;;
         *.md) ;;

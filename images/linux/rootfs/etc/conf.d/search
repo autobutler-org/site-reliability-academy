@@ -1,0 +1,4 @@
+# Search runs the release /srv/search/current points at.
+command="/srv/search/current/bin/search"
+directory="/srv/search/current"
+opts="--listen 8080"

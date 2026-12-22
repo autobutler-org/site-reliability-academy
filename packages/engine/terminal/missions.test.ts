@@ -9,6 +9,7 @@ import {
   LOG_ONE_REQUEST,
   LOG_WHAT_BROKE,
   MISSIONS,
+  SHELL_MISSIONS,
 } from './missions'
 import { chooser, hasWord, HOME, shellSetup } from './seeding'
 import type { Mission, Seeded } from './types'
@@ -26,11 +27,10 @@ const append = (files: Record<string, string>, path: string, text: string) => ({
 })
 
 describe('every terminal mission', () => {
-  it('has a unique kebab-case id, a shell runtime here, two or three hints and a solution', () => {
+  it('has a unique kebab-case id, two or three hints and a solution', () => {
     expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length)
     for (const mission of MISSIONS) {
       expect(mission.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-      expect(mission.runtime).toBe('shell')
       expect(mission.hints.length).toBeGreaterThanOrEqual(2)
       expect(mission.solution.length).toBeGreaterThan(0)
       expect(findMission(mission.id)).toBe(mission)
@@ -38,7 +38,7 @@ describe('every terminal mission', () => {
     expect(findMission('nope')).toBeUndefined()
   })
 
-  for (const mission of MISSIONS) {
+  for (const mission of SHELL_MISSIONS) {
     describe(mission.id, () => {
       it('seeds the same box twice for one seed, and different boxes for different seeds', () => {
         expect(mission.seed(42)).toEqual(mission.seed(42))

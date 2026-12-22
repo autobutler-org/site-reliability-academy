@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs once while the image builds. It makes the filler the disk missions copy into place, so
+# filling a disk after a snapshot is restored is a few copies, not a slow loop in the emulator.
+set -eu
+filler=/opt/sra/filler
+mkdir -p "$filler"
+
+awk 'BEGIN {
+    for (i = 0; ; i++)
+        printf "2026-11-03T%02d:%02d:%02dZ INFO billing[412] charge ok id=req-%06d ms=%d\n",
+            int(i / 3600) % 24, int(i / 60) % 60, i % 60, i, 20 + (i * 7) % 180
+}' | head -c 1048576 >"$filler/log.1m"
+
+awk 'BEGIN {
+    srand(5)
+    for (i = 0; i < 9000; i++)
+        printf "2026-10-%02dT%02d:%02d:%02dZ INFO billing[%d] charge ok id=req-%06d ms=%d\n",
+            1 + int(rand() * 28), int(rand() * 24), int(rand() * 60), int(rand() * 60),
+            300 + int(rand() * 400), int(rand() * 999999), int(rand() * 900)
+}' | gzip -9 >"$filler/archive.gz"
+
+for service in admin backup billing metrics search web; do
+    ln -s inkwell "/etc/init.d/$service"
+done
+rm "$0"

@@ -1,0 +1,16 @@
+#!/bin/sh
+# runaway-job: a cron job stuck in a loop, next to a backup that is meant to be busy.
+set -eu
+. /opt/sra/lib.sh
+
+case "$1" in
+setup)
+    mkdir -p /var/log/backup
+    rc-service -q crond start
+    ;;
+seed)
+    echo "* * * * * flock -n /run/$job.lock /usr/local/bin/$job --busy $job_busy" >>/etc/crontabs/root
+    spawn flock -n "/run/$job.lock" "/usr/local/bin/$job" --busy "$job_busy"
+    spawn /usr/local/bin/backup --busy "$backup_busy" --log /var/log/backup/backup.log
+    ;;
+esac

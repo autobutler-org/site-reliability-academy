@@ -77,6 +77,31 @@ serve/preview: build ## Serve the production build locally
 build: node_modules ## Type-check and build both pages into dist/
 	npm run build
 
+# The week 5 mission box (images/linux/README.md). v86 boots it from the BIOS files in its own
+# repository, which its npm package leaves out, so they are fetched at the commit the installed
+# version was built from and checked against the sums below.
+V86_COMMIT := 3d290f2
+LINUX_IMAGE := images/linux/build
+define BIOS_SUMS
+73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98  seabios.bin
+a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880  vgabios.bin
+endef
+export BIOS_SUMS
+
+.PHONY: build/linux-image
+build/linux-image: node_modules ## Build the week 5 mission box and one v86 snapshot per mission (needs Docker)
+	if ! command -v docker >/dev/null 2>&1; then
+		echo "docker is not installed. The mission box is built in a container: https://docs.docker.com/get-docker/"
+		exit 1
+	fi
+	DOCKER_BUILDKIT=1 docker build --platform linux/386 --target out --output "type=local,dest=$(LINUX_IMAGE)" images/linux
+	for bios in seabios.bin vgabios.bin; do
+		curl --fail --silent --show-error --location --output "$(LINUX_IMAGE)/$$bios" \
+			"https://raw.githubusercontent.com/copy/v86/$(V86_COMMIT)/bios/$$bios"
+	done
+	(cd "$(LINUX_IMAGE)" && echo "$$BIOS_SUMS" | sha256sum --check --quiet)
+	node images/linux/build-snapshots.mjs "$(LINUX_IMAGE)"
+
 ##@ Test
 
 .PHONY: test
@@ -93,6 +118,15 @@ test/coverage: node_modules ## Run the unit tests with coverage; fails below the
 .PHONY: test/e2e
 test/e2e: node_modules ## Run the Playwright suite against a production build
 	npm run e2e
+
+# Not part of `make check`: it needs the snapshots from build/linux-image and takes minutes.
+.PHONY: test/missions
+test/missions: node_modules ## Run the week 5 linux missions in the real box, under v86 in Node
+	if [[ ! -d "$(LINUX_IMAGE)/snapshots" ]]; then
+		echo "No snapshots in $(LINUX_IMAGE)/snapshots. Run 'make build/linux-image' first."
+		exit 1
+	fi
+	npx vitest run --config vitest.missions.config.ts
 
 .PHONY: test/check/fast
 test/check/fast: node_modules ## Prove check/fast reads the index and names the fix

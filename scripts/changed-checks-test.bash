@@ -42,6 +42,7 @@ expect "a page runs the code checks and the browser tests" "code e2e" play.html
 expect "a browser test runs the code checks and the browser tests" "code e2e" e2e/phase1.spec.ts
 expect "the engine runs the code checks and the browser tests" "code e2e" packages/engine/story/types.ts
 expect "a lesson brief inside src/ is code, not docs" "code e2e" src/course/lessons/briefs/inkwell-boxes.md
+expect "the mission box runs the code checks" "code" images/linux/missions.test.ts
 expect "a script runs the script tests" "scripts" scripts/smoke-site.bash
 expect "a hook runs the script tests" "scripts" git/hooks/pre-commit
 expect "docs and the engine together run the engine's checks" "code e2e" docs/authoring.md packages/engine/index.ts

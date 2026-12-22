@@ -1,0 +1,13 @@
+#!/bin/sh
+# The whole box is this initramfs, so there is no root to switch to: mount the kernel's
+# filesystems and hand over to BusyBox init.
+mount -t devtmpfs dev /dev
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t tmpfs -o mode=755,nosuid,nodev run /run
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs shm /dev/shm
+hostname inkwell-box
+ip link set lo up
+exec /sbin/init <dev/console >dev/console 2>&1

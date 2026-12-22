@@ -1,0 +1,20 @@
+#!/bin/sh
+# too-many-open-files: billing leaks file descriptors under a low limit set in its service config.
+# Nothing here is seeded: a different limit means starting billing again after every restore,
+# and under emulation that start takes longer than everything else a reset does.
+set -eu
+. /opt/sra/lib.sh
+
+case "$1" in
+setup)
+    mkdir -p /var/log/billing
+    cat >/etc/conf.d/billing <<'CONF'
+# Billing.
+rc_ulimit="-n 64"
+opts="--leak-every 3000 --leaked 59"
+CONF
+    rc-service -q billing start
+    sleep 12
+    ;;
+seed) ;;
+esac
