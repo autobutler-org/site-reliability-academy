@@ -27,13 +27,15 @@ export interface CheckItem {
    * `<scenario id>/<journey id, flaw id, "ranking", or "goal">` for a journeys simulation,
    * `<scenario id>/<sentence id, rewrite flaw id, backlog item id, "marks", "rewrites", "roadmap", or "goal">`
    * for a postmortem simulation, `<scenario id>/<team id, model id, trap id, response id, "capacity", "toil", "health-report", or "goal">`
-   * for an engagement simulation, `<mission id>/goal` for terminal missions. Tests check that it
+   * for an engagement simulation, `<scenario id>/<incident id, mistake kind, "all-correct", action id, replay id, "summaries", "policy", or "goal">`
+   * for an aisummary simulation, `<mission id>/goal` for terminal missions. Tests check that it
    * exists.
    */
   from?: string
 }
 
-export type SimulationTool = 'decision' | 'path' | 'slo' | 'journeys' | 'postmortem' | 'engagement'
+export type SimulationTool =
+  'decision' | 'path' | 'slo' | 'journeys' | 'postmortem' | 'engagement' | 'aisummary'
 
 /** One yes-or-no check a learner scores their own Keep against. Its `id` is permanent. */
 export interface RubricItem {
@@ -55,8 +57,9 @@ export type LessonDo =
    * `@sra/engine/netpath/scenarios` (docs/design/week-6-follow-the-packet.md), an SLO scenario
    * from `@sra/engine/slo/scenarios` (docs/design/slo-workbench.md), a journeys scenario from
    * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md), a postmortem scenario
-   * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md), or an engagement
-   * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md).
+   * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md), an engagement
+   * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), or an
+   * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md).
    */
   | { kind: 'simulation'; tool: SimulationTool; scenario: string; summary: string }
   | { kind: 'terminal'; missions: string[]; summary: string }

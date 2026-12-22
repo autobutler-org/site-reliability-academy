@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { AGENT_ACTION_IDS, MISTAKE_KINDS } from '@sra/engine/aisummary'
+import { AI_SUMMARY_SCENARIOS, findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
 import { ENGAGEMENT_MODELS, HARMFUL_TRAPS } from '@sra/engine/engagement'
@@ -37,6 +39,7 @@ const SCENARIO_IDS = {
   journeys: JOURNEY_SCENARIOS.map((scenario) => scenario.id),
   postmortem: POSTMORTEM_SCENARIOS.map((scenario) => scenario.id),
   engagement: ENGAGEMENT_SCENARIOS.map((scenario) => scenario.id),
+  aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 
@@ -182,6 +185,14 @@ describe('validateCourse', () => {
     expect(validateCourse(wrongEngagement, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
       'lesson "wrong-engagement" refers to unknown engagement scenario "nines-half-year"'
     )
+    const wrongAiSummary = withLesson(
+      lesson('wrong-aisummary', {
+        do: { kind: 'simulation', tool: 'aisummary', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(validateCourse(wrongAiSummary, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
+      'lesson "wrong-aisummary" refers to unknown aisummary scenario "nines-half-year"'
+    )
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -324,6 +335,20 @@ describe('lesson checklists (#19, #24)', () => {
             'capacity',
             'toil',
             'health-report',
+            'goal',
+          ]
+          return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+        }
+        case 'aisummary': {
+          const scenario = findAiSummaryScenario(scenarioId)!
+          const moments = [
+            ...scenario.incidents.map((incident) => incident.id),
+            ...MISTAKE_KINDS,
+            'all-correct',
+            ...AGENT_ACTION_IDS,
+            ...scenario.replays.map((replay) => replay.id),
+            'summaries',
+            'policy',
             'goal',
           ]
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
@@ -593,6 +618,36 @@ describe('Reliability for Everyone module 8 (#6)', () => {
   })
 
   it('carries a written video brief and checks engagement models, toil as cost, and harmful asks', () => {
+    expect(lesson.brief).toContain('### The one thing')
+    expect(lesson.brief).toContain('### Hook')
+    expect(lesson.brief).toContain('### Beats')
+    expect(lesson.brief).toContain('### Handoff')
+    expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
+    expect(lesson.reading?.length).toBeGreaterThanOrEqual(4)
+  })
+})
+
+describe('Reliability for Everyone module 9 (#6)', () => {
+  const lesson = findLesson(COURSE, 'ai-in-the-incident-room')!
+
+  it('lives in module 9 of Reliability for Everyone and plays the aisummary scenario', () => {
+    expect(placementFor(COURSE, 'ai-in-the-incident-room')?.unit.id).toBe('module-09')
+    expect(placementsOf(COURSE, 'ai-in-the-incident-room').map((p) => p.track.id)).toEqual([
+      'everyone',
+    ])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'aisummary',
+      scenario: 'inkwell-ai-incident-room',
+    })
+    const scenario = findAiSummaryScenario('inkwell-ai-incident-room')
+    expect(scenario?.incidents).toHaveLength(3)
+    expect(scenario?.actions).toHaveLength(8)
+    expect(scenario?.replays).toHaveLength(2)
+    expect(lesson.keep).toBeUndefined()
+  })
+
+  it('carries a written video brief and checks verifying summaries and agent boundaries', () => {
     expect(lesson.brief).toContain('### The one thing')
     expect(lesson.brief).toContain('### Hook')
     expect(lesson.brief).toContain('### Beats')

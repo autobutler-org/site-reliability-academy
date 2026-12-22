@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
+import { findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
 import { findScenario } from '@sra/engine/decision/scenarios'
 import { findEngagementScenario } from '@sra/engine/engagement/scenarios'
 import { findJourneyScenario } from '@sra/engine/journeys/scenarios'
@@ -10,6 +11,7 @@ import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
 import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
+import { AiSummaryPlayer } from '../features/aisummary'
 import { EngagementPlayer } from '../features/engagement'
 import { JourneysPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
@@ -244,6 +246,17 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
             <p>{summary}</p>
             {engagementScenario && (
               <EngagementPlayer scenario={engagementScenario} newSeed={randomSeed} />
+            )}
+          </>
+        )
+      }
+      case 'aisummary': {
+        const aiSummaryScenario = findAiSummaryScenario(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {aiSummaryScenario && (
+              <AiSummaryPlayer scenario={aiSummaryScenario} newSeed={randomSeed} />
             )}
           </>
         )

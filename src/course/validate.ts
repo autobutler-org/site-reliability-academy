@@ -9,7 +9,8 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
  * `chapterIds` are the game's chapter IDs (`src/content/chapters`), `scenarioIds` each simulation
  * tool's registry (`@sra/engine/decision/scenarios`, `@sra/engine/netpath/scenarios`,
  * `@sra/engine/slo/scenarios`, `@sra/engine/journeys/scenarios`,
- * `@sra/engine/postmortem/scenarios`, `@sra/engine/engagement/scenarios`) and `missionIds` the terminal missions' (`@sra/engine/terminal/missions`), passed in so this stays a pure function of its
+ * `@sra/engine/postmortem/scenarios`, `@sra/engine/engagement/scenarios`,
+ * `@sra/engine/aisummary/scenarios`) and `missionIds` the terminal missions' (`@sra/engine/terminal/missions`), passed in so this stays a pure function of its
  * inputs.
  */
 function scenarioListFor(
@@ -29,6 +30,8 @@ function scenarioListFor(
       return scenarioIds.postmortem
     case 'engagement':
       return scenarioIds.engagement
+    case 'aisummary':
+      return scenarioIds.aisummary
     default:
       return tool satisfies never
   }
