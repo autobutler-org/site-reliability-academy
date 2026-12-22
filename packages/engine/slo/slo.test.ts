@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   allowedBadFraction,
+  budgetNextStep,
   checkGoal,
   evaluateSlo,
   generateMonth,
@@ -16,6 +17,7 @@ import {
   SLI_IDS,
   sliCounts,
   startWorkbench,
+  summarizeSpend,
   tightestMetTarget,
   type MonthTraffic,
   type SloScenario,
@@ -26,6 +28,7 @@ import {
   CHECKOUT_SLOW_DEGRADATION,
   CHECKOUT_TIGHTEST_TARGET,
   findSloScenario,
+  NOTEBOOKS_QUARTER_BUDGET,
   SLO_SCENARIOS,
 } from './scenarios'
 
@@ -474,6 +477,213 @@ describe('goal checking and workbench reducer', () => {
     expect(reseeded.seed).toBe(404)
     expect(reseeded.currentDay).toBe(0)
     expect(reseeded.goalMet).toBe(false)
+    expect(reseeded.disabledEventIds).toEqual([])
+  })
+})
+
+describe('Inkwell Notebooks quarter scenario (module 4)', () => {
+  it('generates a deterministic 90-day golden quarter on seed 401 with overspending and within-budget paths', () => {
+    const fullQuarter = generateMonth(NOTEBOOKS_QUARTER_BUDGET, 401)
+    expect(fullQuarter.windowDays).toBe(90)
+    expect(fullQuarter.buckets).toHaveLength(90 * HOURS_PER_DAY)
+    expect(generateMonth(NOTEBOOKS_QUARTER_BUDGET, 401)).toEqual(fullQuarter)
+
+    const overspent = evaluateSlo(fullQuarter, 'availability', 0.999)
+    expect(budgetNextStep(overspent, 0, 'quarter').posture).toBe('ready')
+    expect(budgetNextStep(overspent, 15, 'quarter').posture).toBe('healthy')
+    expect(budgetNextStep(overspent, 38, 'quarter').posture).toBe('caution')
+    expect(budgetNextStep(overspent, 64, 'quarter').posture).toBe('exhausted')
+    expect(overspent.days[14].remainingEvents).toBeGreaterThan(0)
+    expect(overspent.days[37].remainingEvents).toBeGreaterThan(0)
+    expect(overspent.outcome).toEqual({
+      status: 'breached',
+      met: false,
+      exhaustedDay: 64,
+      breachedDay: 64,
+    })
+
+    const fullSpend = summarizeSpend(fullQuarter, overspent, 90)
+    expect(fullSpend.plannedEvents).toBeGreaterThan(2000)
+    expect(fullSpend.incidentEvents).toBeGreaterThan(2000)
+    expect(fullSpend.backgroundEvents).toBeGreaterThan(100)
+    expect(fullSpend.plannedEvents + fullSpend.incidentEvents + fullSpend.backgroundEvents).toBe(
+      overspent.spentEvents
+    )
+
+    const withinByTarget = evaluateSlo(fullQuarter, 'availability', 0.998)
+    expect(withinByTarget.outcome).toEqual({ status: 'within-budget', met: true })
+    expect(withinByTarget.remainingEvents).toBeGreaterThan(0)
+    expect(budgetNextStep(withinByTarget, 90, 'quarter').posture).toBe('caution')
+    expect(tightestMetTarget(fullQuarter, 'availability', NOTEBOOKS_QUARTER_BUDGET.targets)).toBe(
+      0.998
+    )
+
+    const deferredMigration = generateMonth(NOTEBOOKS_QUARTER_BUDGET, 401, [
+      'planned-search-migration',
+    ])
+    expect(deferredMigration.incidents.map((inc) => inc.id)).toEqual([
+      'planned-comments-launch',
+      'accidental-config-outage',
+    ])
+    const withinByDeferral = evaluateSlo(deferredMigration, 'availability', 0.999)
+    expect(withinByDeferral.outcome).toEqual({ status: 'within-budget', met: true })
+    expect(withinByDeferral.remainingEvents).toBeGreaterThan(0)
+    const deferredSpend = summarizeSpend(deferredMigration, withinByDeferral, 90)
+    expect(deferredSpend.plannedEvents).toBeLessThan(fullSpend.plannedEvents)
+    expect(deferredSpend.incidentEvents).toBe(fullSpend.incidentEvents)
+    expect(deferredSpend.backgroundEvents).toBeGreaterThanOrEqual(fullSpend.backgroundEvents)
+    expect(
+      deferredSpend.plannedEvents + deferredSpend.incidentEvents + deferredSpend.backgroundEvents
+    ).toBe(withinByDeferral.spentEvents)
+
+    const tooTight = evaluateSlo(fullQuarter, 'availability', 0.9995)
+    expect(tooTight.outcome).toEqual({
+      status: 'breached',
+      met: false,
+      exhaustedDay: 38,
+      breachedDay: 38,
+    })
+
+    const impossible = evaluateSlo(fullQuarter, 'availability', 1)
+    expect(budgetNextStep(impossible, 0, 'quarter').posture).toBe('zero-budget')
+    expect(budgetNextStep(impossible, 90, 'quarter').posture).toBe('zero-budget')
+
+    expect({
+      seed: fullQuarter.seed,
+      totalValid: overspent.totalValid,
+      overspent999: {
+        totalBudgetEvents: Number(overspent.totalBudgetEvents.toFixed(2)),
+        spentEvents: overspent.spentEvents,
+        remainingEvents: Number(overspent.remainingEvents.toFixed(2)),
+        outcome: overspent.outcome,
+        keyDays: [15, 38, 64, 90].map((day) => ({
+          day,
+          remainingFraction: Number((overspent.days[day - 1].remainingFraction ?? 0).toFixed(4)),
+        })),
+        spend: {
+          plannedEvents: fullSpend.plannedEvents,
+          incidentEvents: fullSpend.incidentEvents,
+          backgroundEvents: fullSpend.backgroundEvents,
+        },
+      },
+      withinBudget998: {
+        totalBudgetEvents: Number(withinByTarget.totalBudgetEvents.toFixed(2)),
+        spentEvents: withinByTarget.spentEvents,
+        remainingEvents: Number(withinByTarget.remainingEvents.toFixed(2)),
+        outcome: withinByTarget.outcome,
+      },
+      withinBudgetDeferredMigration999: {
+        spentEvents: withinByDeferral.spentEvents,
+        remainingEvents: Number(withinByDeferral.remainingEvents.toFixed(2)),
+        outcome: withinByDeferral.outcome,
+      },
+    }).toEqual({
+      seed: 401,
+      totalValid: 4514448,
+      overspent999: {
+        totalBudgetEvents: 4514.45,
+        spentEvents: 5591,
+        remainingEvents: -1076.55,
+        outcome: {
+          status: 'breached',
+          met: false,
+          exhaustedDay: 64,
+          breachedDay: 64,
+        },
+        keyDays: [
+          { day: 15, remainingFraction: 0.8035 },
+          { day: 38, remainingFraction: 0.3946 },
+          { day: 64, remainingFraction: -0.2227 },
+          { day: 90, remainingFraction: -0.2385 },
+        ],
+        spend: {
+          plannedEvents: 2636,
+          incidentEvents: 2731,
+          backgroundEvents: 224,
+        },
+      },
+      withinBudget998: {
+        totalBudgetEvents: 9028.9,
+        spentEvents: 5591,
+        remainingEvents: 3437.9,
+        outcome: { status: 'within-budget', met: true },
+      },
+      withinBudgetDeferredMigration999: {
+        spentEvents: 3810,
+        remainingEvents: 704.45,
+        outcome: { status: 'within-budget', met: true },
+      },
+    })
+
+    const zeroTraffic = customMonth(30, [])
+    const zeroEval = evaluateSlo(zeroTraffic, 'availability', 0.999)
+    expect(summarizeSpend(zeroTraffic, zeroEval, 30)).toEqual({
+      plannedEvents: 0,
+      incidentEvents: 0,
+      backgroundEvents: 0,
+      plannedMinutes: 0,
+      incidentMinutes: 0,
+      backgroundMinutes: 0,
+    })
+  })
+
+  it('toggles only optional planned spends in the workbench reducer and checks quarter goals', () => {
+    let state = startWorkbench(NOTEBOOKS_QUARTER_BUDGET)
+    expect(state.disabledEventIds).toEqual([])
+    expect(reduceWorkbench(NOTEBOOKS_QUARTER_BUDGET, state, { type: 'restoreEvents' })).toBe(state)
+    expect(
+      reduceWorkbench(NOTEBOOKS_QUARTER_BUDGET, state, {
+        type: 'toggleEvent',
+        eventId: 'accidental-config-outage',
+      })
+    ).toBe(state)
+    expect(
+      reduceWorkbench(NOTEBOOKS_QUARTER_BUDGET, state, {
+        type: 'toggleEvent',
+        eventId: 'unknown-event',
+      })
+    ).toBe(state)
+
+    state = reduceWorkbench(NOTEBOOKS_QUARTER_BUDGET, state, {
+      type: 'toggleEvent',
+      eventId: 'planned-search-migration',
+    })
+    expect(state.disabledEventIds).toEqual(['planned-search-migration'])
+
+    state = reduceWorkbench(NOTEBOOKS_QUARTER_BUDGET, state, {
+      type: 'toggleEvent',
+      eventId: 'planned-search-migration',
+    })
+    expect(state.disabledEventIds).toEqual([])
+
+    state = reduceWorkbench(NOTEBOOKS_QUARTER_BUDGET, state, {
+      type: 'toggleEvent',
+      eventId: 'planned-comments-launch',
+    })
+    state = reduceWorkbench(NOTEBOOKS_QUARTER_BUDGET, state, { type: 'restoreEvents' })
+    expect(state.disabledEventIds).toEqual([])
+
+    const quarter = generateMonth(NOTEBOOKS_QUARTER_BUDGET, 401)
+    const tooTight = checkGoal(NOTEBOOKS_QUARTER_BUDGET, quarter, {
+      kind: 'tightestTarget',
+      target: 0.999,
+    })
+    expect(tooTight.correct).toBe(false)
+    expect(tooTight.feedback).toMatch(/day 64.*quarter/)
+
+    const tooLoose = checkGoal(NOTEBOOKS_QUARTER_BUDGET, quarter, {
+      kind: 'tightestTarget',
+      target: 0.995,
+    })
+    expect(tooLoose.correct).toBe(false)
+    expect(tooLoose.feedback).toMatch(/This quarter met 99\.5%/)
+
+    const right = checkGoal(NOTEBOOKS_QUARTER_BUDGET, quarter, {
+      kind: 'tightestTarget',
+      target: 0.998,
+    })
+    expect(right.correct).toBe(true)
+    expect(right.feedback).toMatch(/99\.8%.*quarter/)
   })
 })
 

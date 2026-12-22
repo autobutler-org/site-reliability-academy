@@ -7,10 +7,26 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
  * problems; empty means valid. Run as a test (`course.test.ts`), so a bad edit fails CI.
  *
  * `chapterIds` are the game's chapter IDs (`src/content/chapters`), `scenarioIds` each simulation
- * tool's registry (`@sra/engine/decision/scenarios`, `@sra/engine/netpath/scenarios`) and
- * `missionIds` the terminal missions' (`@sra/engine/terminal/missions`), passed in so this stays a
- * pure function of its inputs.
+ * tool's registry (`@sra/engine/decision/scenarios`, `@sra/engine/netpath/scenarios`,
+ * `@sra/engine/slo/scenarios`) and `missionIds` the terminal missions'
+ * (`@sra/engine/terminal/missions`), passed in so this stays a pure function of its inputs.
  */
+function scenarioListFor(
+  tool: SimulationTool,
+  scenarioIds: Readonly<Record<SimulationTool, readonly string[]>>
+): readonly string[] {
+  switch (tool) {
+    case 'decision':
+      return scenarioIds.decision
+    case 'path':
+      return scenarioIds.path
+    case 'slo':
+      return scenarioIds.slo
+    default:
+      return tool satisfies never
+  }
+}
+
 export function validateCourse(
   course: Course,
   chapterIds: readonly string[],
@@ -74,7 +90,7 @@ export function validateCourse(
           }
           if (
             lesson.do.kind === 'simulation' &&
-            !scenarioIds[lesson.do.tool].includes(lesson.do.scenario)
+            !scenarioListFor(lesson.do.tool, scenarioIds).includes(lesson.do.scenario)
           ) {
             problems.push(
               `lesson "${lesson.id}" refers to unknown ${lesson.do.tool} scenario "${lesson.do.scenario}"`

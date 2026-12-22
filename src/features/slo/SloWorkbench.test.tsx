@@ -6,6 +6,7 @@ import {
   CHECKOUT_BUDGET_RUNOUT,
   CHECKOUT_SLOW_DEGRADATION,
   CHECKOUT_TIGHTEST_TARGET,
+  NOTEBOOKS_QUARTER_BUDGET,
 } from '@sra/engine/slo/scenarios'
 import { axeViolations } from '../../test/axe'
 import { SloWorkbench } from './SloWorkbench'
@@ -199,6 +200,70 @@ describe('SloWorkbench', () => {
 
     await user.selectOptions(screen.getByLabelText('Day error budget ran out'), '25')
     await user.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('plays a 90-day quarter with planned spends, deferral, and budget posture guidance', async () => {
+    const user = userEvent.setup()
+    const onGoalMet = vi.fn()
+    const { container } = render(
+      <SloWorkbench scenario={NOTEBOOKS_QUARTER_BUDGET} onGoalMet={onGoalMet} />
+    )
+
+    expect(container.querySelector('input[type="text"], textarea')).toBeNull()
+    expect(screen.getByText('Ready to spend')).toBeVisible()
+    expect(screen.getByText(/Total 90-day budget/)).toBeVisible()
+
+    // Scrub to day 15 (after launch): healthy budget.
+    fireEvent.change(screen.getByLabelText('Day 0 of 90'), { target: { value: '15' } })
+    expect(screen.getByText('Clear to ship')).toBeVisible()
+
+    // Scrub to day 38 (after risky migration): caution posture.
+    fireEvent.change(screen.getByLabelText('Day 15 of 90'), { target: { value: '38' } })
+    expect(screen.getByText('Spend carefully')).toBeVisible()
+
+    // Replay full quarter: accidental outage on day 64 overspends 99.9%.
+    await user.click(screen.getByRole('button', { name: 'Replay full quarter' }))
+    expect(screen.getByLabelText('Day 90 of 90')).toBeVisible()
+    expect(screen.getByText(/Budget breached · Ran out on day 64/)).toBeVisible()
+    expect(screen.getByText('Pause feature launches')).toBeVisible()
+    expect(screen.getByText(/bad from planned spends/)).toBeVisible()
+    expect(screen.getByText(/bad from unplanned incidents/)).toBeVisible()
+
+    const events = screen.getByRole('list', { name: 'Events observed' })
+    expect(within(events).getByText('Collaborative comments launch')).toBeVisible()
+    expect(within(events).getByText('Live search-index migration')).toBeVisible()
+    expect(within(events).getByText('Accidental bad config deploy')).toBeVisible()
+    expect(within(events).getAllByText('Planned spend')).toHaveLength(2)
+
+    // Deferring the risky migration keeps 99.9% within budget.
+    const migrationCheckbox = screen.getByRole('checkbox', {
+      name: /Live search-index migration/,
+    })
+    await user.click(migrationCheckbox)
+    expect(screen.getByText(/Within budget ·/)).toBeVisible()
+    expect(screen.getByText('Spend carefully')).toBeVisible()
+    expect(screen.getByText(/1 currently deferred above/)).toBeVisible()
+
+    // Restore planned spends via the goal card helper.
+    await user.click(
+      screen.getByRole('button', { name: 'Restore all planned spends & goal settings' })
+    )
+    expect(migrationCheckbox).toBeChecked()
+    expect(screen.getByText(/Budget breached · Ran out on day 64/)).toBeVisible()
+
+    // Switching target to 99.8% keeps the full quarter within budget.
+    const settingsRegion = screen.getByRole('region', { name: 'SLO settings' })
+    await user.click(within(settingsRegion).getByRole('radio', { name: /^99\.8%/ }))
+    expect(screen.getByText(/Within budget ·/)).toBeVisible()
+
+    // Check finding: 99.8% meets the goal.
+    const checkRegion = screen.getByRole('region', { name: 'Check your answer' })
+    await user.click(within(checkRegion).getByRole('radio', { name: '99.8%' }))
+    await user.click(within(checkRegion).getByRole('button', { name: 'Check answer' }))
+    expect(screen.getByRole('status')).toHaveTextContent(/Goal met:.*99\.8%.*quarter/)
+    expect(onGoalMet).toHaveBeenCalledTimes(1)
+
     expect(await axeViolations()).toEqual([])
   })
 })

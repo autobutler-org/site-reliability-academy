@@ -2,12 +2,14 @@ import { useCallback, useId, useMemo, useReducer, useState } from 'react'
 
 import {
   allowedBadFraction,
+  budgetNextStep,
   evaluateSlo,
   generateMonth,
   MINUTES_PER_DAY,
   reduceWorkbench,
   SLI_CATALOG,
   startWorkbench,
+  summarizeSpend,
   type GoalAnswer,
   type SloScenario,
   type WorkbenchAction,
@@ -23,6 +25,7 @@ import {
   formatRemainingPercent,
   formatTarget,
   incidentShapeLabel,
+  postureTone,
   replayStatus,
 } from './format'
 import styles from './SloWorkbench.module.css'
@@ -57,7 +60,10 @@ export function SloWorkbench({
     (seed) => startWorkbench(scenario, seed)
   )
 
-  const month = useMemo(() => generateMonth(scenario, state.seed), [scenario, state.seed])
+  const month = useMemo(
+    () => generateMonth(scenario, state.seed, state.disabledEventIds),
+    [scenario, state.seed, state.disabledEventIds]
+  )
   const evaluation = useMemo(
     () => evaluateSlo(month, state.sli, state.target),
     [month, state.sli, state.target]
@@ -78,16 +84,27 @@ export function SloWorkbench({
   const [selectedDayAnswer, setSelectedDayAnswer] = useState<string>('')
   const [selectedTargetAnswer, setSelectedTargetAnswer] = useState<number | undefined>(undefined)
 
+  const period = scenario.periodLabel ?? 'month'
+  const periodTitle = period === 'quarter' ? 'Quarter' : 'Month'
   const status = replayStatus(evaluation, state.currentDay)
   const currentDayRow = state.currentDay > 0 ? evaluation.days[state.currentDay - 1] : undefined
   const activeSli = SLI_CATALOG[state.sli]
   const visibleIncidents = month.incidents.filter((inc) => inc.startDay <= state.currentDay)
+  const optionalSpends = scenario.incidents.filter((inc) => inc.optional)
+  const hasPlannedSpends = scenario.incidents.some((inc) => inc.shape === 'planned-spend')
   const windowMinutes = scenario.windowDays * MINUTES_PER_DAY
+  const nextStep = scenario.showBudgetPosture
+    ? budgetNextStep(evaluation, state.currentDay, period)
+    : undefined
+  const spendBreakdown =
+    scenario.showBudgetPosture && state.currentDay > 0
+      ? summarizeSpend(month, evaluation, state.currentDay)
+      : undefined
 
   const goalNeedsSwitch =
-    scenario.goal.kind === 'exhaustionDay'
+    (scenario.goal.kind === 'exhaustionDay'
       ? state.sli !== scenario.goal.sli || state.target !== scenario.goal.target
-      : state.sli !== scenario.goal.sli
+      : state.sli !== scenario.goal.sli) || state.disabledEventIds.length > 0
 
   function submitGoal() {
     let answer: GoalAnswer | undefined
@@ -117,6 +134,9 @@ export function SloWorkbench({
     dispatch({ type: 'selectSli', sli: scenario.goal.sli })
     if (scenario.goal.kind === 'exhaustionDay') {
       dispatch({ type: 'selectTarget', target: scenario.goal.target })
+    }
+    if (state.disabledEventIds.length > 0) {
+      dispatch({ type: 'restoreEvents' })
     }
   }
 
@@ -240,13 +260,46 @@ export function SloWorkbench({
               })}
             </div>
           </fieldset>
+
+          {optionalSpends.length > 0 && (
+            <fieldset className={styles.fieldset}>
+              <legend className={styles.legend}>Planned spends this {period}</legend>
+              <div className={styles.optionList}>
+                {optionalSpends.map((event) => {
+                  const scheduled = !state.disabledEventIds.includes(event.id)
+                  return (
+                    <label
+                      key={event.id}
+                      className={scheduled ? styles.optionCardSelected : styles.optionCard}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={scheduled}
+                        onChange={() => dispatch({ type: 'toggleEvent', eventId: event.id })}
+                      />
+                      <span className={styles.optionBody}>
+                        <span className={styles.optionTitle}>
+                          {event.title} (Day {event.startDay})
+                        </span>
+                        <span className={styles.optionMeta}>
+                          {scheduled
+                            ? 'Scheduled — spends error budget on purpose'
+                            : 'Deferred to next quarter'}
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          )}
         </div>
       </Card>
 
-      <Card as="section" aria-label="Month replay and error budget">
+      <Card as="section" aria-label={`${periodTitle} replay and error budget`}>
         <div className={styles.replayHeader}>
           <Heading level={3} size="md">
-            3. Replay the month — {activeSli.shortLabel} at {formatTarget(state.target)}
+            3. Replay the {period} — {activeSli.shortLabel} at {formatTarget(state.target)}
           </Heading>
           <Badge tone={status.tone}>{status.label}</Badge>
         </div>
@@ -286,7 +339,7 @@ export function SloWorkbench({
               disabled={state.currentDay >= scenario.windowDays}
               onClick={() => dispatch({ type: 'setDay', day: scenario.windowDays })}
             >
-              Replay full month
+              Replay full {period}
             </Button>
             <Button
               variant="secondary"
@@ -298,12 +351,12 @@ export function SloWorkbench({
             </Button>
             {newSeed && (
               <Button variant="secondary" size="small" onClick={() => handleReseed(newSeed())}>
-                New month
+                New {period}
               </Button>
             )}
             {state.seed !== baseSeed && (
               <Button variant="secondary" size="small" onClick={() => handleReseed(baseSeed)}>
-                Original month
+                Original {period}
               </Button>
             )}
           </div>
@@ -321,7 +374,7 @@ export function SloWorkbench({
               value={state.currentDay}
               aria-valuetext={
                 state.currentDay === 0
-                  ? 'Before replay starts (day 0 of 30)'
+                  ? `Before replay starts (day 0 of ${scenario.windowDays})`
                   : `Day ${state.currentDay} of ${scenario.windowDays}, ${status.label}`
               }
               onChange={(event) => dispatch({ type: 'setDay', day: Number(event.target.value) })}
@@ -336,7 +389,7 @@ export function SloWorkbench({
             <dd>{currentDayRow ? formatAttained(currentDayRow.attainedToDate) : '—'}</dd>
           </div>
           <div className={styles.metric}>
-            <dt>Total 30-day budget</dt>
+            <dt>Total {scenario.windowDays}-day budget</dt>
             <dd>
               {evaluation.totalBudgetEvents === 0
                 ? '0 events (0 min)'
@@ -375,6 +428,29 @@ export function SloWorkbench({
           </div>
         </dl>
 
+        {nextStep && (
+          <div className={styles.postureBox} aria-label="What the team can do next">
+            <div className={styles.postureHeader}>
+              <Heading level={4} size="sm">
+                What the team can do next
+              </Heading>
+              <Badge tone={postureTone(nextStep.posture)}>{nextStep.badge}</Badge>
+            </div>
+            <p className={styles.postureHeadline}>{nextStep.headline}</p>
+            <p className={styles.note}>{nextStep.detail}</p>
+            {spendBreakdown && (
+              <p className={styles.spendBreakdown}>
+                <strong>Budget spent so far:</strong> {formatCount(spendBreakdown.plannedEvents)}{' '}
+                bad from planned spends ({formatDuration(spendBreakdown.plannedMinutes)}) ·{' '}
+                {formatCount(spendBreakdown.incidentEvents)} bad from unplanned incidents (
+                {formatDuration(spendBreakdown.incidentMinutes)}) ·{' '}
+                {formatCount(spendBreakdown.backgroundEvents)} bad from background noise (
+                {formatDuration(spendBreakdown.backgroundMinutes)}).
+              </p>
+            )}
+          </div>
+        )}
+
         <BudgetChart
           evaluation={evaluation}
           incidents={month.incidents}
@@ -383,29 +459,37 @@ export function SloWorkbench({
 
         <div className={styles.incidentsSection}>
           <Heading level={4} size="sm">
-            Incidents observed ({visibleIncidents.length} of {month.incidents.length})
+            {hasPlannedSpends ? 'Events observed' : 'Incidents observed'} ({visibleIncidents.length}{' '}
+            of {month.incidents.length})
           </Heading>
           {visibleIncidents.length === 0 ? (
             <p className={styles.note}>
               {state.currentDay === 0
-                ? 'Start the replay to see incidents as they happen during the month.'
+                ? `Start the replay to see ${hasPlannedSpends ? 'events' : 'incidents'} as they happen during the ${period}.`
                 : 'Only background noise so far.'}
             </p>
           ) : (
-            <ul className={styles.incidentList} aria-label="Incidents observed">
+            <ul
+              className={styles.incidentList}
+              aria-label={hasPlannedSpends ? 'Events observed' : 'Incidents observed'}
+            >
               {visibleIncidents.map((incident) => {
                 const spanDays = Math.max(1, Math.ceil(incident.durationHours / 24))
                 const dayRange =
                   spanDays > 1
                     ? `Days ${incident.startDay}–${Math.min(scenario.windowDays, incident.startDay + spanDays - 1)}`
                     : `Day ${incident.startDay}`
+                const badgeTone =
+                  incident.shape === 'hard-outage'
+                    ? 'danger'
+                    : incident.shape === 'planned-spend'
+                      ? 'neutral'
+                      : 'accent'
                 return (
                   <li key={incident.id} className={styles.incidentItem}>
                     <div className={styles.incidentHeading}>
                       <strong>{incident.title}</strong>
-                      <Badge tone={incident.shape === 'hard-outage' ? 'danger' : 'accent'}>
-                        {incidentShapeLabel(incident.shape)}
-                      </Badge>
+                      <Badge tone={badgeTone}>{incidentShapeLabel(incident.shape)}</Badge>
                       <span className={styles.note}>
                         {dayRange} · {incident.durationHours}{' '}
                         {incident.durationHours === 1 ? 'hour' : 'hours'}
@@ -451,11 +535,19 @@ export function SloWorkbench({
           </Heading>
           {goalNeedsSwitch && (
             <Button variant="secondary" size="small" onClick={applyGoalSettings}>
-              Load goal SLI &amp; target
+              {state.disabledEventIds.length > 0
+                ? 'Restore all planned spends & goal settings'
+                : 'Load goal SLI & target'}
             </Button>
           )}
         </div>
         <p className={styles.goalPrompt}>{scenario.goal.prompt}</p>
+        {state.disabledEventIds.length > 0 && (
+          <p className={styles.note}>
+            Note: this check evaluates the full {period} with every planned spend scheduled (
+            {state.disabledEventIds.length} currently deferred above).
+          </p>
+        )}
 
         {scenario.goal.kind === 'exhaustionDay' ? (
           <div className={styles.goalControlRow}>
@@ -482,7 +574,7 @@ export function SloWorkbench({
           </div>
         ) : (
           <fieldset className={styles.fieldset}>
-            <legend className={styles.legend}>Tightest target met this month</legend>
+            <legend className={styles.legend}>Tightest target met this {period}</legend>
             <div className={styles.goalTargetGrid}>
               {scenario.targets.map((target) => {
                 const checked = selectedTargetAnswer === target

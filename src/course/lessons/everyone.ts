@@ -1,5 +1,6 @@
 import type { SimulationLesson } from '../types'
 import HOW_RELIABLE_BRIEF from './briefs/how-reliable-is-enough.md?raw'
+import SPENDING_THE_ERROR_BUDGET_BRIEF from './briefs/spending-the-error-budget.md?raw'
 
 /**
  * Reliability for Everyone lessons that belong to this track alone (module 1 shares Phase 1 by
@@ -55,4 +56,58 @@ export const HOW_RELIABLE_IS_ENOUGH: SimulationLesson = {
   ],
 }
 
-export const EVERYONE_LESSONS = [HOW_RELIABLE_IS_ENOUGH]
+export const SPENDING_THE_ERROR_BUDGET: SimulationLesson = {
+  id: 'spending-the-error-budget',
+  title: 'The error budget',
+  summary:
+    'Set a quarterly SLO for Inkwell Notebooks, watch planned launches and a risky migration spend the error budget on purpose, and see what happens when an accidental outage overspends it.',
+  brief: SPENDING_THE_ERROR_BUDGET_BRIEF,
+  do: {
+    kind: 'simulation',
+    tool: 'slo',
+    scenario: 'notebooks-quarter-budget',
+    summary:
+      'Set a target for Inkwell Notebooks and replay a 90-day quarter. Watch how a planned feature launch, a risky migration, and an accidental outage spend the same budget — then compare loosening the target against deferring a planned spend.',
+  },
+  check: [
+    {
+      id: 'budget-is-allowance',
+      text: 'Explain how an SLO target turns into a concrete quarterly error budget, and why tightening the target shrinks what the team can spend',
+      from: 'notebooks-quarter-budget/target',
+    },
+    {
+      id: 'spend-on-purpose',
+      text: 'Explain why spending part of an error budget on a planned launch or risky migration is the point of having a budget, not a failure',
+      from: 'notebooks-quarter-budget/planned-comments-launch',
+    },
+    {
+      id: 'planned-and-accidental-share',
+      text: 'Show how planned spends and unexpected incidents draw from the same quarterly budget, and why spending most of the budget early leaves less cushion for an accident',
+      from: 'notebooks-quarter-budget/accidental-config-outage',
+    },
+    {
+      id: 'after-overspending',
+      text: 'Say what changes for the product roadmap once the quarterly error budget hits zero or goes negative',
+      from: 'notebooks-quarter-budget/accidental-config-outage',
+    },
+    {
+      id: 'two-ways-to-stay-in-budget',
+      text: 'Name the two spending levers a product owner has when a quarter overspends: setting a looser target or deferring a risky planned change',
+      from: 'notebooks-quarter-budget/planned-search-migration',
+    },
+  ],
+  reading: [
+    {
+      title: 'The Site Reliability Workbook, chapter 2: Implementing SLOs',
+      href: 'https://sre.google/workbook/implementing-slos/',
+      note: 'how an SLO target translates into a measurable error budget over a time window',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 3: Embracing Risk',
+      href: 'https://sre.google/sre-book/embracing-risk/',
+      note: 'how product and engineering share one error budget to balance release velocity against reliability',
+    },
+  ],
+}
+
+export const EVERYONE_LESSONS = [HOW_RELIABLE_IS_ENOUGH, SPENDING_THE_ERROR_BUDGET]

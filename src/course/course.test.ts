@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
 import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
+import { findSloScenario, SLO_SCENARIOS } from '@sra/engine/slo/scenarios'
 import { MISSIONS } from '@sra/engine/terminal/missions'
 import { CHAPTERS } from '../content/chapters'
 import { EVERYONE_LESSONS } from './lessons/everyone'
@@ -26,6 +27,7 @@ const CHAPTER_IDS = CHAPTERS.map((chapter) => chapter.id)
 const SCENARIO_IDS = {
   decision: SCENARIOS.map((scenario) => scenario.id),
   path: PATH_SETS.map((set) => set.id),
+  slo: SLO_SCENARIOS.map((scenario) => scenario.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 
@@ -139,6 +141,14 @@ describe('validateCourse', () => {
     expect(validateCourse(wrongTool, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
       'lesson "wrong-tool" refers to unknown path scenario "nines-half-year"'
     )
+    const wrongSlo = withLesson(
+      lesson('wrong-slo', {
+        do: { kind: 'simulation', tool: 'slo', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(validateCourse(wrongSlo, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
+      'lesson "wrong-slo" refers to unknown slo scenario "nines-half-year"'
+    )
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -224,14 +234,33 @@ describe('lesson checklists (#19, #24)', () => {
       const chapters = lesson.do.chapters
       return new Set([...steps].filter((step) => chapters.includes(step.split('/')[0])))
     }
-    if (lesson.do.kind === 'simulation' && lesson.do.tool === 'path') {
-      const set = findPathSet(lesson.do.scenario)!
-      return new Set([...set.scenarios.map((s) => s.id), 'keep'].map((part) => `${set.id}/${part}`))
-    }
     if (lesson.do.kind === 'simulation') {
-      const scenario = findScenario(lesson.do.scenario)!
-      const moments = [...DECISION_TYPES, ...(scenario.keep ? ['keep'] : [])]
-      return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+      const { tool, scenario: scenarioId } = lesson.do
+      switch (tool) {
+        case 'path': {
+          const set = findPathSet(scenarioId)!
+          return new Set(
+            [...set.scenarios.map((s) => s.id), 'keep'].map((part) => `${set.id}/${part}`)
+          )
+        }
+        case 'decision': {
+          const scenario = findScenario(scenarioId)!
+          const moments = [...DECISION_TYPES, ...(scenario.keep ? ['keep'] : [])]
+          return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+        }
+        case 'slo': {
+          const scenario = findSloScenario(scenarioId)!
+          const moments = [
+            ...scenario.incidents.map((incident) => incident.id),
+            ...scenario.slis,
+            'target',
+            'goal',
+          ]
+          return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+        }
+        default:
+          return tool satisfies never
+      }
     }
     if (lesson.do.kind === 'terminal') return new Set(lesson.do.missions.map((id) => `${id}/goal`))
     return new Set()
@@ -364,5 +393,33 @@ describe('Reliability for Everyone module 2 (#6)', () => {
     expect(
       lesson.check.some((item) => /\bwhy\b/i.test(item.text) && item.text.includes('100%'))
     ).toBe(true)
+  })
+})
+
+describe('Reliability for Everyone module 4 (#6)', () => {
+  const lesson = findLesson(COURSE, 'spending-the-error-budget')!
+
+  it('lives in module 4 of Reliability for Everyone and plays the quarter SLO workbench scenario', () => {
+    expect(placementFor(COURSE, 'spending-the-error-budget')?.unit.id).toBe('module-04')
+    expect(placementsOf(COURSE, 'spending-the-error-budget').map((p) => p.track.id)).toEqual([
+      'everyone',
+    ])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'slo',
+      scenario: 'notebooks-quarter-budget',
+    })
+    const scenario = findSloScenario('notebooks-quarter-budget')
+    expect(scenario?.windowDays).toBe(90)
+    expect(scenario?.periodLabel).toBe('quarter')
+    expect(scenario?.showBudgetPosture).toBe(true)
+  })
+
+  it('carries a written video brief and checks error budgets as a spending decision', () => {
+    expect(lesson.brief).toContain('### The one thing')
+    expect(lesson.brief).toContain('### Hook')
+    expect(lesson.brief).toContain('### Beats')
+    expect(lesson.brief).toContain('### Handoff')
+    expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
   })
 })

@@ -4,11 +4,13 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { findScenario } from '@sra/engine/decision/scenarios'
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
+import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
 import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
 import { PathExplorer } from '../features/netpath'
 import { NinesGame } from '../features/nines'
 import { target } from '../features/nines/format'
+import { SloWorkbench } from '../features/slo'
 import { Markdown } from '../features/shared/Markdown'
 import {
   setChecked,
@@ -186,23 +188,32 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
       </>
     )
   }
-  if (lesson.do.kind === 'simulation' && lesson.do.tool === 'path') {
-    const set = findPathSet(lesson.do.scenario)
-    return (
-      <>
-        <p>{lesson.do.summary}</p>
-        {set && <PathExplorer model={INKWELL_PATH} set={set} newSeed={randomSeed} />}
-      </>
-    )
-  }
   if (lesson.do.kind === 'simulation') {
-    return (
-      <SimulationPart
-        lessonId={lesson.id}
-        scenarioId={lesson.do.scenario}
-        summary={lesson.do.summary}
-      />
-    )
+    const { tool, scenario: scenarioId, summary } = lesson.do
+    switch (tool) {
+      case 'decision':
+        return <SimulationPart lessonId={lesson.id} scenarioId={scenarioId} summary={summary} />
+      case 'path': {
+        const set = findPathSet(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {set && <PathExplorer model={INKWELL_PATH} set={set} newSeed={randomSeed} />}
+          </>
+        )
+      }
+      case 'slo': {
+        const sloScenario = findSloScenario(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {sloScenario && <SloWorkbench scenario={sloScenario} newSeed={randomSeed} />}
+          </>
+        )
+      }
+      default:
+        return tool satisfies never
+    }
   }
   return (
     <>

@@ -75,10 +75,16 @@ export function BudgetChart({ evaluation, incidents, currentDay }: BudgetChartPr
       : undefined
 
   const visibleIncidents = incidents.filter((incident) => incident.startDay <= currentDay)
+  const hasPlannedSpends = incidents.some((incident) => incident.shape === 'planned-spend')
   const currentPoint = points[points.length - 1]
-  const xTicks = [0, 5, 10, 15, 20, 25, evaluation.windowDays].filter(
-    (day, index, arr) => day <= evaluation.windowDays && arr.indexOf(day) === index
-  )
+  const tickStep = evaluation.windowDays <= 35 ? 5 : 15
+  const xTicks = [
+    ...Array.from(
+      { length: Math.floor(evaluation.windowDays / tickStep) + 1 },
+      (_, idx) => idx * tickStep
+    ),
+    evaluation.windowDays,
+  ].filter((day, index, arr) => day <= evaluation.windowDays && arr.indexOf(day) === index)
 
   return (
     <div className={styles.chartWrap}>
@@ -95,6 +101,7 @@ export function BudgetChart({ evaluation, incidents, currentDay }: BudgetChartPr
             Math.min(evaluation.windowDays, incident.startDay - 0.5 + spanDays),
             evaluation.windowDays
           )
+          const isPlanned = incident.shape === 'planned-spend'
           return (
             <g key={incident.id}>
               <rect
@@ -102,14 +109,14 @@ export function BudgetChart({ evaluation, incidents, currentDay }: BudgetChartPr
                 y={PAD_TOP}
                 width={Math.max(8, endX - startX)}
                 height={PLOT_H}
-                className={styles.incidentBand}
+                className={isPlanned ? styles.plannedBand : styles.incidentBand}
               />
               <line
                 x1={startX}
                 y1={PAD_TOP}
                 x2={startX}
                 y2={PAD_TOP + PLOT_H}
-                className={styles.incidentRule}
+                className={isPlanned ? styles.plannedRule : styles.incidentRule}
               />
             </g>
           )
@@ -239,6 +246,12 @@ export function BudgetChart({ evaluation, incidents, currentDay }: BudgetChartPr
           <span className={styles.swatchBreach} />
           Overspent (dashed)
         </span>
+        {hasPlannedSpends && (
+          <span className={styles.legendItem}>
+            <span className={styles.swatchPlanned} />
+            Planned spend
+          </span>
+        )}
         <span className={styles.legendItem}>
           <span className={styles.swatchIncident} />
           Incident window
