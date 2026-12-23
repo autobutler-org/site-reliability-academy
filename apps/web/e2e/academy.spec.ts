@@ -71,9 +71,11 @@ test('the course pages work at phone width', async ({ page }) => {
   }
 })
 
-test('the landing page shows the cost without scrolling on a laptop', async ({ page }) => {
+test('the landing page shows free-to-start details without scrolling on a laptop', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto('./')
-  await expect(page.getByRole('heading', { name: 'What it costs' })).toBeInViewport()
-  await expect(page.getByText(/under \$100/)).toBeInViewport()
+  await expect(page.getByRole('heading', { name: 'Free to start' })).toBeInViewport()
+  await expect(page.getByText(/browser experience is free to start/i)).toBeInViewport()
 })

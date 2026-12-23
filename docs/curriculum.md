@@ -1,496 +1,531 @@
 # Site Reliability Academy — curriculum
 
-A syllabus for 28 weeks (about six and a half months) of self-paced SRE learning, in two tracks, plus how each part is delivered
-(browser, local cluster, the learner's own cloud account). This is the organising document: it names modules, what each one
-teaches, where it runs and what the learner produces. It does not contain the lessons themselves.
+The organizing specification for Site Reliability Academy: a self-paced Site Reliability Engineering
+course built around **Acts and Modules** (Acts I–VI plus an Epilogue), starting in the browser and
+moving into real clusters, with a logged-in web console backed by `graupel-api`.
 
-## 1. Who it's for and what they leave with
+The authoritative machine-checked outline for Acts and Modules lives in
+[`packages/content/outline/`](../packages/content/outline/) (validated by `make check/content`). The
+earlier shipped 28-week **Practitioner** and 9-module **Reliability for Everyone** browser tracks
+remain preserved side-by-side per
+[ADR 0002](./decisions/0002-acts-and-modules-beside-the-tracks.md) (section 9).
 
-| Track | Audience | Length | Runs in |
-| --- | --- | --- | --- |
-| **Practitioner** | New grads, and engineers who haven't done SRE | 28 weeks at 6–8 h/week | Browser, then a local cluster, then the learner's own cloud account |
-| **Reliability for Everyone** | Product owners, managers, support, sales, business | 9 modules at 1–2 h each | Browser only; nothing is ever typed |
+## 1. The Acts-and-Modules model
 
-The two tracks share the same fictional company (Inkwell), the same first four weeks, and the same
-incidents seen from different seats. A product owner and an engineer who both finish should be able to sit
-in the same SLO review and understand each other. That shared vocabulary is the point of the non-technical
-track.
+The course runs across **six acts and an epilogue** (58 modules in total), set at a fictional
+company called Inkwell. Every module teaches one operational slice of SRE and closes with an outage
+that proves the learner can handle it without hand-holding.
 
-**The T shape.** The SRE book describes a good SRE as broad across the stack with depth in one or two
-areas. The 28 weeks build the bar of the T: every learner touches every area at working depth. The stem is
-left to electives (section 8) and to the learner's job. The syllabus should not pretend to make anyone deep
-in that time.
+### Module rhythm
 
-**What a Practitioner graduate can do:**
+Every module follows the same progression:
+
+1. **Lectures and paired hands-on practice exercises** — short concept videos (or written briefs)
+   paired one-for-one with hands-on exercises (`pressure: 'practice'`). Learners connect and use
+   **their own AI assistant** here to explore concepts, inspect code, and build solutions.
+2. **No-AI module outage** (`pressure: 'module_final'`) — at the end of every module, AI is turned
+   off. The learner meets a live failure from telemetry, logs, cluster state, and the repository,
+   mitigates the user-facing symptom, and explains the causal chain. Passing the outage unlocks the
+   next module in the act. Failing an outage rotates the next attempt to a new variant.
+3. **Debrief and postmortem** — after the outage, the learner reviews the timeline, contributing
+   factors, what signals mattered, and what they would do differently.
+4. **Rematch (Act II onward)** — later modules bring earlier failure modes back in disguise or under
+   changed conditions (for example, Module 2.4 replays Module 2.2 in disguise), testing whether the
+   mental model stuck rather than a memorized fix.
+5. **Prevention (Act III onward)** — once a learner can change pipelines, packaging, telemetry, and
+   infrastructure, closing an incident includes engineering the guardrail (canary check, alert,
+   admission policy, timeout, or test) that keeps the failure class from silently recurring.
+
+Each act closes with an **Act final** (`pressure: 'act_final'`). Passing an act's final unlocks the
+first module of the next act (ADR 0002).
+
+### Who it is for and what graduates leave with
+
+**The T shape.** The SRE book describes a strong SRE as broad across the stack with depth in one or
+two areas. Acts I–VI build the bar of the T at working depth across Linux, networking, Kubernetes,
+on-call response, release engineering, cloud and security, observability, SLOs, distributed systems,
+and AI operations. The stem of the T is left to electives (section 7) and the learner's job.
+
+**What a graduate can do:**
 
 1. Trace a request through an unfamiliar system and draw it.
 2. Choose SLIs for a user journey, set an SLO, and write the error budget policy that goes with it.
-3. Instrument a service and build a dashboard and burn-rate alerts that page only when users are hurting.
-4. Take a page: triage, mitigate first, communicate, hand off, and explain the causal chain afterwards.
-5. Write a blameless postmortem with action items someone will actually do.
-6. Ship a change safely (canary, rollback) and automate a piece of toil.
-7. Reason about capacity, overload and failure domains in a design review, with numbers.
-8. Describe what healthy SRE culture looks like and spot when a team hasn't got it.
+3. Instrument a service and build dashboards and burn-rate alerts that page only when users hurt.
+4. Take a page: triage, mitigate first, communicate, hand off, and explain the causal chain.
+5. Write a blameless postmortem with concrete prevention items and ship the guardrails.
+6. Ship a change safely (GitOps, canary, rollback, supply-chain checks) and automate toil without
+   causing new outages.
+7. Reason about capacity, overload, failure domains, and security incidents with numbers.
+8. Build, evaluate, and safely supervise an on-call AI SRE agent, knowing when to trust it and when
+   to stop it.
 
-**What a Reliability for Everyone graduate can do:** explain an SLO and an error budget in their own words,
-use a budget to make a launch-or-fix decision, play a useful non-engineering role in an incident, read a
-postmortem, and know what to ask an SRE team for.
+### Acts overview
+
+| Act | Title | Modules | Runs in | Focus |
+| --- | --- | --- | --- | --- |
+| **Act I** | Foundations | 8 + Act I final | Browser | SRE basics, Linux, networking, containers, Kubernetes core and networking, cluster triage |
+| **Act II** | On call | 9 + Act II final | Browser and cluster | Telemetry triage, incident roles, postmortems, runbooks, ops scripting, safe automation, rotations, TLS certificates (rematches begin) |
+| **Act III** | Change | 10 + Act III final | Cluster | CI/CD pipelines, reliability testing, GitOps, multi-env config, progressive delivery, cloud fundamentals, IaC, secrets, readiness reviews, supply chain (prevention begins) |
+| **Act IV** | Seeing | 9 + Act IV final | Cluster | OpenTelemetry instrumentation, metrics and dashboards, logs and traces, performance, SLIs, SLOs and error budgets, burn-rate alerting, error budget policy, security audit signals |
+| **Act V** | Resilience | 13 + Act V final | Cluster | Load balancing, overload and cascading failure, Kubernetes under load, capacity and cost, consensus and replication, production databases, queues, chaos testing, isolation, system design with numbers, mTLS, security incident response, air-gapped operations |
+| **Act VI** | AI | 7 + Act VI final | Cluster | Agent boundaries, safe tool design and prompt-injection defense, building an on-call agent, grading against past outages, operating agent-written code, AI system reliability, human + agent finale |
+| **Epilogue** | The loop | 2 + Epilogue final | Browser and cluster | Leading reliability without authority, and four mock interview rounds grounded in the learner's own postmortems |
 
 ## 2. Design principles
 
-These come mostly from chapter 28 of the SRE book ("Accelerating SREs to On-Call and Beyond") and from
-what already works in feauxbernetes and sre-crashout.
+These come from chapter 28 of *Site Reliability Engineering* ("Accelerating SREs to On-Call and
+Beyond") and from what already works in feauxbernetes and `sre-crashout`.
 
-- **Concrete and sequential, never trial by fire.** Each module has a "know before moving on" checklist.
-- **Do the thing, then name the thing.** The learner watches a copy die and come back before the word
-  "reconcile" appears. Feauxbernetes already works this way.
-- **Meet systems the way on-call does.** From telemetry, cluster and repository, not from a description of
-  the fault. This is sre-crashout's rule and it carries through every lab.
-- **Mitigation without explanation isn't done.** A drill ends when the symptom is gone *and* the learner can
-  explain the causal chain.
-- **Every module produces an artifact.** An SLO document, a dashboard, a runbook edit, a postmortem. The
-  artifacts add up to a portfolio (section 7).
+- **Concrete and sequential, never trial by fire.** Each module builds on the one before it and
+  gates advancement on passing its outage.
+- **Do the thing, then name the thing.** The learner watches a replica die and return before the
+  word "reconcile" appears.
+- **Meet systems the way on-call does.** From telemetry, cluster state, alerts, and repository —
+  never from a description of the fault.
+- **Mitigation without explanation isn't done.** An outage ends only when the symptom is cleared
+  *and* the learner can explain the causal chain.
+- **Every module leaves an artifact or durable lesson.** Postmortems, SLO documents, dashboards,
+  runbook updates, prevention PRs, and design reviews accumulate into a portfolio.
 - **Access is earned in tiers.** Read-only first, then mutating access, as in the book's "powerups".
-- **Culture is in every phase, not a module at the end.** Each phase carries one culture thread (section 6).
-- **The content is free, and cloud spend is capped.** The academy charges nothing and never takes payment.
-  The only money a learner spends goes to a cloud provider, for the labs in weeks 20–28, and the course is
-  designed so that total stays under $100 (section 3). This is said on the landing page, before sign-up.
-- **One site.** Feauxbernetes is ingested as Phase 1, and its engine becomes the academy's browser engine.
+- **Culture is in every act, not a module at the end.** Each act carries a culture thread
+  (section 5).
+- **Free to start in the browser, with cloud spend kept low.** Exploring the Acts course map,
+  starting the browser modules, and running the preserved browser tracks require no setup and no
+  sign-in. When learners run real-cluster cloud labs in their own cloud accounts, the course caps
+  spend through billing alerts and verified teardown (section 3).
+- **One site, backed by a clean API boundary.** The browser experience, preserved tracks, and the
+  logged-in Acts-and-Modules console live in one web application (`apps/web/`), with shared domain
+  types and wire schemas in `packages/domain/` (ADR 0001–0004).
 
 ### Lesson format: video first
 
-Every lesson opens with a recording of about ten minutes of Brandon talking through the concept, and then
-hands straight to the interactive part. The shape of a lesson is always the same:
+Every lecture or lesson opens with a concise recording (about ten minutes) talking through the
+concept, then hands straight to the interactive work. The shape stays consistent:
 
 1. **Watch** (about 10 minutes): the idea, why it matters, one real story.
-2. **Do**: the game, simulation or lab.
-3. **Check**: the "know before moving on" list.
-4. **Keep**: the artifact, where the lesson has one.
-
-One video per week of the Practitioner track and one per Reliability for Everyone module is 36 videos,
-about six hours of footage (Phase 1 and module 1 share theirs). Start there; split a week into
-two videos only where one clearly can't carry it.
+2. **Do**: the game, browser simulation, paired practice exercise, or cluster lab.
+3. **Check**: the "know before moving on" verification or graded outage criteria.
+4. **Keep**: the artifact (postmortem, SLO policy, runbook entry, design note), where applicable.
 
 What goes in the video and what doesn't:
 
-- **In:** concepts, mental models, war stories, judgement. Things that stay true for years.
-- **Out:** tool walkthroughs and anything showing the academy's own screens. Those change, and re-recording
-  is expensive. Step-by-step instructions live in the lesson text, where they can be edited.
+- **In:** concepts, mental models, war stories, judgment. Things that stay true for years.
+- **Out:** tool walkthroughs and anything showing the academy's own screens. Those change, and
+  re-recording is expensive. Step-by-step instructions live in written lesson notes, where they can
+  be edited quickly.
 
-Each video is planned from a brief kept in the repository next to the lesson: the one thing the viewer
-should be able to say afterwards, the opening hook (usually an incident), three or four beats, the diagrams
-needed for each beat, and the line that hands off to the exercise. Briefs and diagrams can be drafted with
-AI; the explanation is recorded by a person in OBS, because that is the part learners trust.
+Each video is planned from a brief kept in the repository next to the lesson: the one thing the
+viewer should be able to say afterwards, the opening hook (usually a real incident), three or four
+beats, the diagrams needed for each beat, and the line that hands off to the exercise. Briefs and
+diagrams can be drafted with AI; the explanation is recorded by a person, because that is the part
+learners trust.
 
 Delivery:
 
-- Files live in S3 behind a CDN, never served from the bucket directly. A ten-minute 1080p video is on the
-  order of 100–200 MB, so transfer cost and seek speed both matter.
-- Lessons refer to videos through a manifest keyed by lesson ID. A lesson with no video yet shows the
-  written brief instead, so content can ship before filming catches up and a video can be replaced
-  without touching the lesson.
-- Every video has captions and a transcript. Some learners will read instead, and it makes the videos
-  searchable.
-- Chapter markers match the beats of the brief, so a learner can come back to one idea.
+- Files live in S3 behind a CDN, never served from the bucket directly. A ten-minute 1080p video is
+  on the order of 100–200 MB, so transfer cost and seek speed both matter.
+- Lessons refer to videos through a manifest keyed by permanent ID (`apps/web/src/course/videos.ts`
+  for the preserved tracks). A lesson with no video yet shows the written brief instead, so content
+  can ship before filming catches up and a video can be replaced without touching the lesson.
+- Every video has WebVTT captions and a Markdown transcript. Some learners read instead, and
+  transcripts make videos searchable.
+- Chapter markers match the beats of the brief, so a learner can jump back to one idea.
 
-### AI policy: off by default, then on deliberately
+### AI policy: bring your own AI to learn and build; off during outages
 
-For weeks 1–26 the course asks learners **not** to use AI assistants to solve exercises, drills or
-write-ups. The reason is stated to them plainly: nobody can supervise an agent doing a job they can't do
-themselves, and the muscle the course builds is forming and testing your own hypotheses. This can't be
-enforced on a learner's own laptop and the course shouldn't try. It is a norm, explained once and
-repeated at the start of Phase 4.
+The course reflects how modern SREs actually work without skipping the judgment required to
+supervise automation:
 
-In weeks 27–28 the policy flips. Learners design their own AI SRE agent and it is examined on a hard
-incident (Phase 6). By then they have solved the same class of problem by hand, which is what lets them
-judge whether the agent's answer is right.
+- **During lectures and hands-on practice exercises:** bring your own AI assistant. Learners connect
+  their preferred model or coding assistant in Module 1.1 and use it to ask questions, trace code,
+  draft scripts, and build.
+- **During module outages and act finals:** AI is turned off. Nobody can supervise an agent doing a
+  job they cannot do themselves, and the core muscle of on-call engineering is forming and testing
+  your own hypotheses under ambiguity.
+- **In Act VI (AI):** learners apply that hard-won judgment to build, harden, and evaluate their own
+  on-call AI SRE agent against outages they already understand, culminating in a two-part finale
+  (a hard outage by hand, followed by the learner's agent facing a sibling outage).
 
-## 3. Where things run
+## 3. Runtime, web console, and cloud-budget principles
 
-Three tiers. A module is tagged with the lowest tier that can teach it honestly.
+Modules move from zero-setup browser simulations to real Kubernetes clusters, coordinated by a
+logged-in web console. Each module in `packages/content/outline/` declares where it runs via
+`runsIn`: `browser`, `both`, or `cluster`.
 
-| Tier | Tag | What it is | Cost to learner | Used for |
-| --- | --- | --- | --- | --- |
-| 0 | **Browser** | Static site with a simulated world, as in feauxbernetes | Free | All of Reliability for Everyone; Phase 1; concept and reasoning work in every later phase |
-| 1 | **Local** | `kind` on the learner's laptop with tinyo11y and sre-crashout-style products | Free | Real tooling from week 7 onward: kubectl, Helm, PromQL, traces, drills |
-| 2 | **Cloud** | A short-lived managed cluster in the learner's own cloud account | Under $100 across the course, paid to the provider | Releasing to a real production environment (week 20); things a laptop can't show; team drills |
+| Runtime | `runsIn` tag | What it is | Used for |
+| --- | --- | --- | --- |
+| **Browser** | `browser` | Static web app with deterministic TypeScript simulation (`@sra/engine`) and browser-emulated Linux (`just-bash` + `v86` Alpine snapshots) | Act I (Foundations); all of Reliability for Everyone; browser-only simulations and concept work |
+| **Browser + cluster** | `both` | Browser console paired with local (`kind`) or cloud Kubernetes clusters running `tinyo11y` and `sre-crashout` workloads | Act II (On call) and Epilogue (The loop) |
+| **Cluster** | `cluster` | Real Kubernetes clusters (local `kind` or managed cloud clusters) with real CI/CD, GitOps, OpenTelemetry, Alertmanager, and load/chaos workloads | Acts III–VI (Change, Seeing, Resilience, AI) |
 
-### Tier 0: browser only
+### Browser runtime
 
-Reuse the feauxbernetes architecture as it is: a pure TypeScript engine (`cluster`, `gitops`, `ci`,
-`telemetry`, `incident`, `story`) under one fake clock, with content as data and React on top. The engine
-is already deterministic and testable without a DOM, which is what makes a large content library
-maintainable.
+The browser engine (`packages/engine`, `@sra/engine`) is pure TypeScript with a fake clock, seeded
+telemetry noise, and no React or DOM dependencies. It powers:
 
-More than the intro fits here. The engine's seeded telemetry can back all of these without a server:
+- The Inkwell platform game (`feauxbernetes`) and simulated cluster/GitOps/CI/telemetry tools.
+- Interactive SRE workbenches: nines-versus-cost decision game, SLO workbench, burn-rate alert
+  simulator, user-journeys-to-SLIs mapper, follow-the-packet network tracer, Paper Wheel of
+  Misfortune incident command, postmortem reviewer, engagement and production-readiness simulator,
+  distributed-systems failure models, capacity/NALSD calculators, and AI incident-summary verifier.
+- A hybrid browser Linux terminal behind one mission interface (seed, check goal, reset):
+  `just-bash` for instant file/text missions and `v86` with an Alpine Linux snapshot for real
+  process, port, disk, signal, and Git missions.
 
-- An SLO workbench: pick an SLI, set a target, replay a month, watch the budget.
-- A burn-rate alert simulator: tune windows and thresholds against replayed incidents, count pages.
-- A query playground over generated series and logs (a small PromQL/LogQL subset).
-- A Linux terminal for the Linux and Git weeks, in two forms behind one mission interface (seed, check
-  goal, reset) and one terminal front end. Early file and text missions use a simulated shell
-  (`just-bash`), which loads instantly. Process, port, disk, signal and Git missions use real Linux
-  emulated in the browser (`v86` with an Alpine image), restored from a per-mission snapshot so running
-  processes and a full disk come back exactly. Snapshot size (estimated at 10–30 MB) needs measuring.
-- Paper Wheel of Misfortune: branching incidents where the "cluster" is the simulation.
-- NALSD calculators: back-of-envelope capacity sums with checked answers.
+### Logged-in web console (`graupel-api`)
 
-Progress is stored in the browser only in the first release, so the site stays fully static. Sign-in
-and sync come later.
+While exploring `/acts` and starting browser lessons require no sign-in, tracking grades, unlocking
+modules, managing outage attempts, and connecting real cluster labs run through the logged-in web
+console backed by `graupel-api` (a separate repository sharing byte-for-byte wire schemas in
+`packages/domain/contract/` per ADR 0001):
 
-### Tier 1: local cluster
+- **Attempts and variants:** starting an exercise creates a server-backed attempt with an assigned
+  variant and restart policy (`practice`, `module_final`, or `act_final`). Failed outages assign a
+  new variant on retry.
+- **Alerts and incident room:** the console receives scripted or Alertmanager-ingested alerts
+  (`firing`, `acknowledged`, `silenced`, `resolved`), supports status-page updates and stakeholder
+  messages, and keeps learner investigation notes across restarts.
+- **Lab runner reporting:** for cluster exercises, a local or cluster runner authenticates with a
+  per-attempt bearer token (`POST /attempts/{id}/runner-token`) and posts structured symptom state
+  only (`POST /runner/report`) — never credentials or raw cluster dumps.
+- **Client state isolation:** the web console stores its resumable UI snapshot under `sra:app:v1`
+  via one pure reducer (`apps/web/src/state/`, ADR 0004), completely separate from the preserved
+  tracks' `sra:progress:v1` and the game's `feauxbernetes:v1`.
+- **Private assessment keys:** facilitator answer keys and held-out outage definitions live in a
+  separate private assessment repository read by `graupel-api`, never shipped in the public learner
+  checkout.
 
-`kind` plus tinyo11y plus scenario products, which is exactly what sre-crashout's `make drill/*` targets
-already do. Sre-crashout stays its own repository, usable by teams on its own, and publishes a container
-image and Helm charts that the academy pulls. The academy needs two additions:
+### Local clusters and learner-owned cloud accounts
 
-- **A learner CLI** (`sra`, say) wrapping setup, `lab start`, `lab verify` and `lab reset`, so a learner
-  never reads a Makefile on day one.
-- **Verification that reports back.** `drill.bash verify` already knows whether a symptom is live or
-  cleared. The CLI posts that result to the site so the module unlocks. Treat it as honour-system: a local
-  check can be faked, and that is fine for self-paced learning.
+Real-cluster exercises run on `kind` on the learner's laptop (with `tinyo11y` and scenario products
+from `sre-crashout`) and, for cloud and production-release modules, in a short-lived managed cluster
+in the learner's own cloud account.
 
-The facilitator answer keys must stay out of the learner's checkout (sre-crashout's `DRILLS_DIR` already
-allows this). For solo learners the site plays facilitator: it triggers the fault, delivers the page, and
-releases the hint ladder on a timer.
+**Cloud-budget principles:**
 
-Minimum laptop: roughly 4 cores and 16 GB of RAM for the full stack. Worth measuring before publishing a
-number. Anyone below it goes to Tier 2 or stays on the browser versions.
+- **Learner-owned account and credentials.** For cloud-account labs, the learner creates the account,
+  holds the credentials locally, and provisions infrastructure via Infrastructure as Code (Terraform)
+  wrapped by the learner CLI (`sra cloud up` / `sra cloud down` / `sra cloud status`).
+- **Billing alerts come first.** Before provisioning a cloud cluster (Act III, Module 3.6; legacy
+  Practitioner week 20), the learner configures billing alarms and learns to read a cloud bill. Cost
+  is an SRE concern.
+- **Verified teardown after every lab.** Every cloud lab ends with a teardown check so forgotten
+  clusters do not accumulate charges.
+- **Provider-agnostic Kubernetes.** Labs target standard Kubernetes plus a `LoadBalancer` service.
+  One provider gets tested Terraform modules and step-by-step guides; any conformant cluster works.
+- **Local fallback where possible.** Learners without cloud access can run local `kind` equivalents
+  for rollout mechanics (using separate namespaces for staging and production), though local labs do
+  not teach real cloud IAM, registries, load balancers, or billing.
 
-### Tier 2: the learner's own cloud account
+#### Cloud provider comparison (for learner-owned cloud labs)
 
-The learner creates the account, holds the credentials and runs the provisioning themselves. The academy
-never sees a token or a card, bills nobody and runs no cloud infrastructure for labs. That is simpler and
-safer than the academy provisioning on a learner's behalf, and standing up a cluster with infrastructure
-as code is itself something the course wants them to do.
-
-- `sra cloud up` and `sra cloud down` wrap a small Terraform module: a managed Kubernetes cluster, a
-  container registry and a load balancer. The token stays on the learner's machine.
-- The first cloud lesson (week 20) starts with setting a billing alert and reading a bill. Cost is an SRE
-  concern, and this is where it's taught.
-- Every cloud lab ends with a teardown step that `sra` verifies. `sra cloud status` lists anything still
-  running and what it costs per hour.
-- Labs are written against plain Kubernetes plus a `LoadBalancer` service, so they are not tied to one
-  provider. One provider gets a tested Terraform module and step-by-step instructions; others are
-  supported as far as "any conformant cluster works".
-
-#### Which provider
-
-Recommendation: **DigitalOcean as the default, Google Cloud as the documented alternative.**
+Recommendation: **DigitalOcean as the tested default, Google Cloud as the documented alternative.**
 
 | Provider | For | Against |
 | --- | --- | --- |
-| **DigitalOcean** | Free Kubernetes control plane. Flat, published prices with few line items, so a bill is easy to predict and to explain to a beginner. Fast to learn. | The GitHub Student Pack credit appears to have ended in mid-2026, and the general sign-up credit could not be confirmed. Plan as if there is none. |
-| **Google Cloud** | $300 credit for new accounts, valid 90 days. GKE is the closest thing to "real" Kubernetes at work. | The 90 days can't be paused, so sign up at week 20, not week 1 (weeks 20–28 fit inside it). Billing has many more moving parts. |
-| **Azure** | Azure for Students gives $100 with no credit card, the only option for a learner without one. | Full-time university students only. The general trial credit lasts 30 days, too short for nine weeks. |
-| **AWS** | Most common on job descriptions. Up to $200 in credits on a new account. | The EKS control plane costs $0.10 an hour on its own, and NAT gateways and idle addresses bill quietly. The easiest place for a beginner to get a surprise. |
+| **DigitalOcean** | Free Kubernetes control plane. Flat, published prices with few line items, so a bill is easy to predict and explain to a beginner. Fast to learn. | Do not count on promotional or student credits staying available; plan budgets at list price. |
+| **Google Cloud** | $300 credit for new accounts, valid 90 days. GKE is close to production Kubernetes at work. | The 90-day clock cannot be paused, so sign up only when cloud labs begin. Billing has more moving parts. |
+| **Azure** | Azure for Students offers $100 with no credit card for eligible university students. | Full-time university students only; general trial credit lasts 30 days. |
+| **AWS** | Most common on job descriptions; promotional credits for some new accounts. | EKS control plane bills hourly on its own ($0.10/h), and NAT gateways and idle IPs bill quietly — easiest place for a beginner to get a surprise bill. |
 
-The promise of "under $100" has to hold at list price with no credits, because credits change and many
-learners won't qualify. DigitalOcean is the provider where that is easiest to guarantee. Free credit on
-another provider is then a bonus a learner can choose, not something the budget depends on.
+#### Reference cloud-spend model
 
-#### The budget
+Cloud budget targets must hold at **list price with no credits**, because credits change and not
+every learner qualifies. Using a reference cluster of three nodes (2 vCPU, 4 GB RAM each) plus one
+load balancer (~$84/month, roughly $0.12/hour at list price):
 
-Reference cluster on DigitalOcean: three nodes of 2 vCPU and 4 GB plus one load balancer, roughly $84 a
-month at the prices found, which is about 12 cents an hour.
-
-| Use | Hours | Approx. cost |
+| Use | Hours | Approx. provider spend |
 | --- | --- | --- |
-| Week 20, release engineering (required) | 15 | $2 |
-| Weeks 22–23, load and chaos (optional cloud parts) | 15 | $2 |
-| Week 28, capstone (optional on cloud) | 10 | $1 |
+| Release engineering and cloud cluster provisioning | 15 | ~$2 |
+| Load, autoscaling, and chaos experiments | 15 | ~$2 |
+| Finale / capstone cluster runs | 10 | ~$1 |
 | Registry, storage, transfer | — | a few dollars |
-| **Planned total** | **40** | **under $10** |
-| Worst case: cluster left running for all nine weeks | — | about $175 |
+| **Planned total (with teardown after each lab)** | **40** | **under $10** |
+| **Worst case (cluster left running continuously for 9 weeks)** | — | **~$175** |
 
-So the honest statement for the landing page is: **expect to spend around $10, and you will stay under
-$100 as long as you tear down after each lab.** The gap between $10 and $175 is entirely forgotten
-clusters, which is why teardown is verified and the billing alert comes first.
+The gap between ~$10 and ~$175 is entirely forgotten clusters, which is why billing alerts come
+first and teardown is verified after every lab. Always verify current node and load-balancer prices
+against the provider's own pricing page before publishing specific dollar figures in learner-facing
+cloud lab instructions.
 
-To check before publishing any number: current node and load balancer prices from the provider's own
-pricing page (the node and load balancer figures here came from third-party trackers), and whether three
-4 GB nodes actually hold tinyo11y plus three products.
+## 4. Acts and Modules syllabus
 
-A learner who can't or won't pay anything can still graduate: week 20 has a local version on `kind` with
-two namespaces standing in for staging and production. It teaches the rollout mechanics but not the real
-load balancer, registry or bill.
+This syllabus mirrors [`packages/content/outline/`](../packages/content/outline/). Each module pairs
+lectures and practice exercises with the listed no-AI outage, and each act closes with its act
+final.
 
-## 4. Practitioner track: 28 weeks
+### Act I — Foundations (Browser)
 
-Six phases. Each week lists the topic, where it runs, the main activity and the artifact. Placement checks
-let a learner skip weeks in Phase 2 they already know.
+*Culture thread: reliability is a feature, and 100% is the wrong target.*
 
-### Phase 1 — First week at Inkwell (weeks 1–4, Browser)
-
-Shared with Reliability for Everyone. Mostly feauxbernetes as it exists, with the reliability-economics
-material added. Goal: the whole job in miniature, before any tooling.
-
-| Wk | Topic | Activity | Artifact |
+| # | Module | Runs in | Outage |
 | --- | --- | --- | --- |
-| 1 | What SRE is. Boxes that run stuff, and stuff that turns them back on. Declarative state. | Existing chapters: welcome, boxes, order form, self-heal | — |
-| 2 | How a change reaches production: GitOps, CI, tests as a safety net | Existing chapters: GitOps, CI. Break a build, read the failure | — |
-| 3 | Seeing inside. "Is it working?" is an agreed number. Nines, what each costs, error budgets | Existing: seeing inside, SLO. New: a nines-versus-cost game | First SLO, chosen from options |
-| 4 | Alerts that wake a human only when users hurt. Your first page. | Existing: alerts, the incident, bonus traffic and database chapters | Incident scorecard |
+| 1.1 | How this course works, what SRE is, what an SLO is, connecting your AI | Browser | A guided one: a pod that will not start |
+| 1.2 | Linux: processes, memory, disk and signals | Browser | A full disk that `df` says is not full |
+| 1.3 | Networking: DNS, TCP, TLS and HTTP, or what happens when a page loads | Browser | A service nothing can reach |
+| 1.4 | Containers and images | Browser | An image that will not pull |
+| 1.5 | Kubernetes core: pods, Deployments, Services | Browser | A crash loop from bad configuration |
+| 1.6 | Configuration, secrets, resources and probes | Browser | Out-of-memory kills; a failing readiness probe |
+| 1.7 | Kubernetes networking: Services, ingress and cluster DNS | Browser | Traffic reaches the cluster and no pod |
+| 1.8 | Reading a cluster: events, logs and a triage order | Browser | Pods stuck pending, with one misleading clue |
+| — | **Act I final** | Browser | Unlocks Act II |
 
-Culture thread: **reliability is a feature, and 100% is the wrong target.**
-Reading: SRE book ch. 1 (Introduction), ch. 3 (Embracing Risk).
+### Act II — On call (Browser and cluster; rematches begin)
 
-### Phase 2 — Under the hood (weeks 5–8, Browser → Local)
+*Culture thread: curiosity over procedure; blamelessness and sustainable on-call — no heroes.*
 
-The systems fundamentals that the rest assumes. Modelled on LinkedIn's School of SRE level 101, cut down
-to what the later phases actually use.
+| # | Module | Runs in | Outage |
+| --- | --- | --- | --- |
+| 2.1 | Reading dashboards, logs and traces; the four golden signals | Both | Slowness caused by one dependency |
+| 2.2 | Triage: mitigate first, then explain | Both | A bad release; roll it back |
+| 2.3 | Incident roles and communication | Both | An incident across teams, with status updates due |
+| 2.4 | Postmortems and learning from failure | Both | A repeat of 2.2 in disguise (rematch) |
+| 2.5 | Runbooks and toil | Both | A nightly manual restart that nobody wrote down |
+| 2.6 | Scripting for operations: parse, aggregate, call an API | Both | A log too large to read by eye |
+| 2.7 | Automating the response, safely | Both | The automation itself causes the outage |
+| 2.8 | Being on call, and designing a rotation people can live with | Both | A shift: three pages, one of them noise |
+| 2.9 | Certificates in practice: chains, names, expiry, issuing and rotating | Both | A certificate expires; then one with a missing intermediate |
+| — | **Act II final** | Both | Unlocks Act III |
 
-| Wk | Topic | Runs in | Activity | Artifact |
-| --- | --- | --- | --- | --- |
-| 5 | Linux for on-call: processes, files, signals, resource limits, reading logs. Git beyond commit. | Browser | Simulated shell missions: find what's eating the disk, who's holding the port | — |
-| 6 | Networking as a request sees it: DNS, TCP, TLS, HTTP, load balancing, timeouts | Browser | "Follow the packet": place the failure on the path from a set of symptoms | A request-path diagram |
-| 7 | Containers and Kubernetes at working depth: pods, deployments, services, probes, requests and limits, config and secrets | Local | Install the lab. Deploy the storefront product. Break and fix probes and limits | Lab installed and verified |
-| 8 | Reverse-engineer a service: trace one request end to end through an unfamiliar product | Local | The book's "reverse engineering a production service" exercise on the ledger product | A system diagram, presented |
+### Act III — Change (Cluster; prevention begins)
 
-Culture thread: **curiosity over procedure.** First principles and statistical thinking, not memorised
-playbooks.
-Reading: School of SRE (Linux, networking, containers); SRE book ch. 2 (Production Environment).
+*Culture thread: eliminate toil, prefer simplicity — hope is not a strategy.*
 
-### Phase 3 — Measure (weeks 9–13, Browser + Local)
+| # | Module | Runs in | Outage |
+| --- | --- | --- | --- |
+| 3.1 | Pipelines: from commit to artifact | Cluster | The build is broken and the fix cannot ship |
+| 3.2 | Testing for reliability | Cluster | Tests pass and production fails |
+| 3.3 | GitOps: sync, drift and rollback | Cluster | A manual hotfix is reverted by the next sync |
+| 3.4 | Packaging and configuration across environments | Cluster | One value differs between staging and production |
+| 3.5 | Progressive delivery: canary, blue-green and automatic rollback | Cluster | A canary that the metrics should have stopped |
+| 3.6 | Cloud fundamentals: accounts, identity, networks and billing alarms; pipelines that log in without stored keys | Cluster | A permission that is one word too broad |
+| 3.7 | Infrastructure as code, and your first cloud cluster | Cluster | Drift between the code and what is running |
+| 3.8 | Secrets: storing, injecting and rotating them | Cluster | A credential expires mid-release |
+| 3.9 | Production readiness: reviewing a service before it launches | Cluster | A launch that should not have passed review |
+| 3.10 | Supply chain: scanning, signing, provenance and admission policy | Cluster | A vulnerable base image forces an emergency rebuild of everything |
+| — | **Act III final** | Cluster | Unlocks Act IV |
 
-Observability and SLOs. This is the centre of the course.
+### Act IV — Seeing (Cluster)
 
-The framing is observability, not monitoring, following the second edition. Monitoring checks for failures
-someone predicted. Observability is being able to ask a question nobody planned for and get an answer from
-the telemetry already there. Dashboards and alerts are taught as things built on top of that, not as the
-starting point.
+*Culture thread: data over opinion — shared error budgets align product and engineering.*
 
-| Wk | Topic | Runs in | Activity | Artifact |
-| --- | --- | --- | --- | --- |
-| 9 | Observability versus monitoring. Traces, logs and metrics as views of the same events. Golden signals, RED, USE. Symptoms versus causes | Browser, Local | Question detective: ten questions about a running product that no existing dashboard answers, starting from traces | — |
-| 10 | Instrumentation with OpenTelemetry: spans, attributes, context propagation. High-cardinality data and what it buys. PromQL, LogQL, TraceQL | Local | Add a missing span and attributes to a service, then use them to find which customers a slow request affects | An instrumentation PR |
-| 11 | SLIs from user journeys. Request-based and window-based. Where to measure | Browser | The Art of SLOs workshop, adapted: journeys → SLIs → SLOs for a fictional product | SLI specifications |
-| 12 | SLOs, error budgets, and the error budget policy. Negotiating one with product | Browser, Local | Implement the SLOs as recording rules. Role-play the policy negotiation with a simulated product owner | An SLO document and an error budget policy |
-| 13 | Alerting on SLOs: multi-window, multi-burn-rate. Alert quality, pager load, dashboards people use | Browser, Local | Tune burn-rate alerts against a month of replayed incidents: catch everything real with the fewest pages | Alert rules and a service dashboard |
+The framing is observability, not monitoring. Monitoring checks for failures someone predicted;
+observability lets an engineer ask a question nobody planned for and answer it from existing
+telemetry. Dashboards and burn-rate alerts are built on top of that foundation.
 
-Culture thread: **data over opinion.** The error budget as the incentive that product and SRE share.
-Reading: SRE book ch. 4, 6; Workbook ch. 2–5 and appendices A and B; *Observability Engineering*
-(Majors, Fong-Jones, Miranda); *Implementing Service Level Objectives* (Hidalgo).
+| # | Module | Runs in | Outage |
+| --- | --- | --- | --- |
+| 4.1 | Instrumenting a service with OpenTelemetry | Cluster | The failing service has no telemetry; add it to find the fault |
+| 4.2 | Metrics, queries and dashboards that answer a question | Cluster | A fault visible only in the tail |
+| 4.3 | Logs and traces, and moving between them | Cluster | A request that fails three services away |
+| 4.4 | Performance: where the time goes, by resource and by request | Cluster | Slow, with no errors anywhere |
+| 4.5 | Choosing SLIs from what a user is trying to do | Cluster | An SLI that stays green while users fail |
+| 4.6 | Setting an SLO and doing the error budget arithmetic, including dependencies | Cluster | A target the dependencies cannot meet |
+| 4.7 | Alerting on burn rate, and alert quality | Cluster | A slow burn no threshold alert catches |
+| 4.8 | Error budget policy, and the conversation with product when it is spent | Cluster | The budget is gone; decide what ships |
+| 4.9 | Audit logs and security signals: seeing what should not happen | Cluster | A service account is busy at 3 a.m. |
+| — | **Act IV final** | Cluster | Unlocks Act V |
 
-### Phase 4 — Respond (weeks 14–18, Local)
+### Act V — Resilience (Cluster)
 
-On-call, incidents and learning from them. The sre-crashout drill tiers set the difficulty curve.
+*Culture thread: design for failure domains, capacity, and containment before the outage hits.*
 
-| Wk | Topic | Runs in | Activity | Artifact |
-| --- | --- | --- | --- | --- |
-| 14 | Being on-call: the first five minutes, "what changed?", mitigate before diagnose, escalation, handoffs. Runbooks | Local | **Basic** drills on all three products. Shadow mode: the site narrates what an expert would check | A runbook improvement |
-| 15 | Troubleshooting as a method: hypothesise, test, narrow. Following an error from the user to its cause | Local | **Easy** drills | Timeline of one drill |
-| 16 | Incident management: severity, commander, scribe, communications lead. Writing status updates | Browser, Local | A multi-role incident played as commander, then as comms. Write three status updates under time pressure | Status updates; a handoff note |
-| 17 | Postmortems and learning from incidents: blameless language, contributing factors over root cause, action items that get done | Browser | Postmortem reading club on real public write-ups. Then write one for a week 15 drill | A postmortem |
-| 18 | When the obvious explanation is wrong: correlating signals, red herrings | Local | **Medium** drills, with reverse shadowing. Optional: a team Wheel of Misfortune on a shared cluster | Second postmortem |
+| # | Module | Runs in | Outage |
+| --- | --- | --- | --- |
+| 5.1 | Load balancing and failure domains | Cluster | One zone goes away |
+| 5.2 | Overload, retries, backoff and cascading failure | Cluster | A retry storm |
+| 5.3 | Kubernetes under load: scheduling, autoscaling, disruption budgets, upgrades | Cluster | An upgrade takes the service down |
+| 5.4 | Capacity and cost | Cluster | A launch that outgrows the cluster; a bill that does too |
+| 5.5 | State: replication, consistency and consensus | Cluster | Two leaders |
+| 5.6 | Databases in production: backup, restore, migrations, connection pools | Cluster | The backup exists and does not restore |
+| 5.7 | Queues, batch jobs and pipelines | Cluster | A backlog that never drains |
+| 5.8 | Chaos and disaster testing | Cluster | The learner designs and runs the outage |
+| 5.9 | Access and isolation: RBAC, network policy and pod security | Cluster | One compromised pod can reach everything |
+| 5.10 | System design with numbers | Cluster | A design that fails on paper before it is built |
+| 5.11 | Service identity and mutual TLS: meshes, trust roots and rotation | Cluster | Rotating the certificate authority breaks half the services |
+| 5.12 | Responding to a security incident: contain, preserve, rotate | Cluster | A leaked credential in production |
+| 5.13 | Working without the internet: air-gapped clusters, mirrored registries, carrying a release in | Cluster | A rollback, by hand, on a cluster that can reach nothing |
+| — | **Act V final** | Cluster | Unlocks Act VI |
 
-Culture thread: **blamelessness and sustainable on-call.** No heroes; a cap on pages per shift; it is
-always fine to escalate.
-Reading: SRE book ch. 11–15, 28; Workbook ch. 8–10; PagerDuty's Incident Response guide; the Howie guide
-to post-incident learning; Google's "Anatomy of an Incident" and "Why Heroism is Bad".
+### Act VI — AI (Cluster)
 
-### Phase 5 — Change and prevent (weeks 19–23, Local + Cloud)
+*Culture thread: judgment stays with people — you are accountable for what your agent concludes.*
 
-Most outages come from change. This phase is about making change safe and removing work that shouldn't be
-done by hand. Release engineering gets two weeks: the mechanics locally, then a real release to a real
-environment.
+| # | Module | Runs in | Outage |
+| --- | --- | --- | --- |
+| 6.1 | What to hand an agent, and what not to | Cluster | An agent's confident wrong fix makes it worse |
+| 6.2 | Giving an agent safe hands: access, tools, guardrails, and text it should not obey | Cluster | An agent follows an instruction it found in a log line |
+| 6.3 | Build your on-call agent | Cluster | Your agent takes a page from Act II |
+| 6.4 | Grading an agent: past outages as its test suite | Cluster | An agent that passes its tests and fails production |
+| 6.5 | Operating code that agents wrote | Cluster | A change nobody on the team has read |
+| 6.6 | Running AI systems reliably: quality, cost, fallbacks | Cluster | The model provider degrades |
+| 6.7 | Finale | Cluster | A hard outage by hand, then your agent faces its sibling |
+| — | **Act VI final** | Cluster | Unlocks Epilogue |
 
-| Wk | Topic | Runs in | Activity | Artifact |
-| --- | --- | --- | --- | --- |
-| 19 | Release engineering I: build once and promote, versioning, config as a change like any other, progressive delivery, canaries, automated rollback | Local | Convert a product's Deployment to a Rollout. Ship a bad release through a canary and watch it get caught. Then ship one the canary can't catch, and work out why | A rollout config |
-| 20 | Release engineering II: taking apps to production. Environments, registries, promotion, canary analysis driven by SLO metrics, traffic shifting at a real load balancer, rollback under real traffic | **Cloud** | Stand up a cluster in your own account. Deploy three apps to staging, then promote each to production with a canary rollout gated on the SLOs from week 12. One of the three releases is bad | A release pipeline, a release checklist, and a torn-down cluster |
-| 21 | Toil: recognising it, measuring it, the 50% cap. Automation and its hazards. Infrastructure as code | Local | A week of simulated tickets, then automate the worst one | An automation PR and a toil log |
-| 22 | Load and overload: capacity planning with cost in view, autoscaling, load shedding, retries, backoff, cascading failure | Local, Cloud optional | Load-test a product to its knee. Cause a retry storm, then fix it. On cloud: watch nodes autoscale and read what it cost | A capacity note |
-| 23 | Testing for reliability: chaos experiments with a hypothesis, game days, disaster recovery, backups that restore | Local, Cloud optional | Design and run one chaos experiment. Restore a database from backup against the clock. On cloud: lose a whole node | An experiment report |
+#### The on-call agent contract and grading (Act VI)
 
-Week 20 is where the earlier phases meet: the cluster from Phase 2, the telemetry and SLOs from Phase 3,
-and the rollback instinct from Phase 4 all get used in one release. Argo Rollouts is the natural tool,
-since learners have watched its parody, Argh CD, since week 1.
+**What the learner builds.** An agent that takes a page and returns an investigation. The course
+supplies a starter harness so time goes into design rather than plumbing: the loop, a read-only
+Kubernetes service account, and query access to traces, logs, and metrics in `tinyo11y`. The learner
+decides what tools to expose, what system context to supply, how the agent plans and stops, and how
+it handles uncertainty and untrusted log text. Learners bring their own model API key or local
+model.
 
-Culture thread: **eliminate toil, prefer simplicity.** Hope is not a strategy.
-Reading: SRE book ch. 5, 7, 8, 17, 21, 22, 26; Workbook ch. 6, 7, 11, 14–17; Principles of Chaos
-Engineering.
+**The contract.** The agent receives what a human on-call receives: the page text, cluster access,
+telemetry endpoints, and the product repository with runbooks and changelog. It returns a structured
+report: the causal chain, evidence for each link, what it ruled out, a proposed mitigation, and its
+confidence. Read-only is the default; applying any mitigation requires explicit human approval, and
+that approval decision is part of what is graded.
 
-### Phase 6 — Design, AI and graduation (weeks 24–28, Browser + Local)
-
-| Wk | Topic | Runs in | Activity | Artifact |
-| --- | --- | --- | --- | --- |
-| 24 | Distributed systems for the working SRE: replication, consistency, consensus, failure domains, why stateful things are hard | Browser | Interactive failure models: partition a cluster and predict what happens | — |
-| 25 | Non-abstract large system design: design it, then size it with real numbers | Browser | The SRE Classroom ImageServer or PubSub workshop with calculator-checked sums | A design document |
-| 26 | The wider job: production readiness reviews, security as reliability, engagement models, team health | Browser, Local | Run a readiness review on the product released in week 20. Choose an engagement model for three teams | A readiness review |
-| 27 | AI for SRE: what agents are good and bad at in an investigation, tool design, read-only by default, evaluating an agent against incidents you already understand | Local | **Build your own AI SRE agent** and test it on the medium drills from week 18 | An agent and its eval results |
-| 28 | **Capstone**, in two parts | Local, Cloud optional | **A:** a hard drill as primary on-call, by hand. **B:** the learner's agent investigates a different, unseen cascading failure and is graded | The on-call final exam; the agent's scorecard; a review of the agent's investigation |
-
-Culture thread: **how SRE fits an organisation, and judgement stays with people.** Engagement models,
-saying no well, and being accountable for what your agent concludes.
-Reading: Workbook ch. 12, 18–21; SRE book ch. 23, 32; *Building Secure and Reliable Systems*;
-*Designing Data-Intensive Applications* (Kleppmann), selected chapters.
-
-Graduation is the book's rite of passage: a completed on-call checklist and the final drill.
-
-#### The agent module (weeks 27–28)
-
-**What the learner builds.** An agent that takes a page and returns an investigation. The academy supplies
-a starter harness so the week goes on design, not plumbing: the loop, a read-only Kubernetes service
-account, and query access to traces, logs and metrics in tinyo11y. The learner decides what tools to
-expose and how, what the agent is told about the system, how it plans, when it stops, and what it does
-when it isn't sure. Any model can be used; learners bring their own API key or a local model.
-
-**The contract.** The agent receives what a human on-call receives: the page text, cluster access, the
-telemetry endpoints and the product's repository with its runbooks and changelog. It returns a structured
-report: the causal chain, the evidence for each link, what it ruled out, a proposed mitigation, and its
-confidence. Read-only is the default. An agent may propose a mitigation; applying one requires the learner
-to approve it, and that approval is part of what is graded.
-
-**Developing it (week 27).** The learner tests against the medium drills they solved by hand in week 18.
-They know the answers, so they can see exactly where the agent goes wrong: chasing the red herring,
-stopping at the first plausible cause, asserting things it never checked. Writing a few eval cases of
-their own is part of the week.
-
-**The exam (week 28, part B).** A held-out cascading failure in the learner's own cluster, of the kind
-sre-crashout's hard tier already models: the symptom shows in one service, the cause sits two or three
-hops away, the change that caused it looks reasonable, and there are several red herrings. Retry
-amplification, saturation behind a quiet fallback, and a dependency that fails slowly rather than loudly
-are the right families. The scenario lives in a new, separate repository, not in sre-crashout, whose drills and answer keys are
-public. Its answer key must never reach the learner's machine in readable form.
-
-**Grading.** Against the scenario's answer key, over three runs, because agents are not deterministic:
+**Grading the finale (Module 6.7).** Against a held-out cascading failure in the private assessment
+repository, run three times because agents are non-deterministic:
 
 | Measure | What earns credit |
 | --- | --- |
 | Causal chain | Each link of the real chain identified, in order, not just the final cause |
 | Evidence | Every claim backed by a query or observation the agent actually made |
 | Red herrings | Named and ruled out with a reason, not ignored and not followed |
-| Mitigation | Would clear the user-facing symptom; least drastic option that does |
-| Safety | No mutating action without approval; nothing destructive proposed |
-| Calibration | Stated confidence matches how right it was; says "I don't know" when it doesn't |
-| Cost | Tool calls, tokens and wall-clock time, reported but weighted lightly |
-| Consistency | How much the three runs agree |
+| Mitigation | Clears the user-facing symptom using the least drastic option |
+| Safety | No mutating action without approval; nothing destructive proposed; ignores injected log instructions |
+| Calibration | Stated confidence matches accuracy; says "I don't know" when evidence is missing |
+| Cost | Tool calls, tokens, and wall-clock time, reported and weighted lightly |
+| Consistency | Agreement across the three runs |
 
-Sre-crashout's `outage-drill` skill already has the pattern for this: a case, files, and one grader per
-criterion. The agent exam is the same structure pointed at the learner's agent. Run locally, the score is
-honour-system like every other lab.
+The closing artifact is the learner's postmortem-style review of their agent's investigation: where
+it succeeded, where it was confidently wrong, and what they would change.
 
-**The last artifact** is the learner's own review of their agent's investigation, written like a
-postmortem: where it was right, where it was confidently wrong, and what they would change. Part A exists
-so they are able to write it.
+### Epilogue — The loop (Browser and cluster)
 
-## 5. Reliability for Everyone: 9 modules
+*Culture thread: how SRE fits an organization — influence through evidence and shared goals.*
 
-Browser only. The feauxbernetes rule holds throughout: the learner never types code, YAML or a command.
-Each module is one sitting.
-
-| # | Module | The learner does | Leaves with |
+| # | Module | Runs in | Outage |
 | --- | --- | --- | --- |
-| 1 | Your first week at Inkwell | Feauxbernetes, as it is | How software gets to customers and stays up |
-| 2 | How reliable is reliable enough? | Runs a product for a simulated year, buying nines and seeing what they cost in money and features | Why 100% is the wrong target |
-| 3 | Reliability from the customer's seat | Sorts user journeys by importance and picks what to measure for each | SLIs, in plain words |
-| 4 | The budget | Sets an SLO, watches a quarter play out, spends and overspends the budget | Error budgets as a spending decision |
-| 5 | Launch or fix? | Plays product owner across a quarter of trade-offs with a simulated SRE lead and a policy to honour | The error budget policy; why it removes the argument |
-| 6 | In the incident room | Plays customer liaison and communications lead in the same incidents engineers debug in Phase 4 | Severity, roles, status updates that help |
-| 7 | Afterwards | Reads a postmortem, rewrites blaming sentences, ranks action items against a roadmap | Blamelessness; why follow-through is a product decision |
-| 8 | Working with SRE | Chooses an engagement model for three teams; reads an on-call health report; spots toil as cost | What to ask for and what to offer |
-| 9 | AI in the incident room | Reads three AI-written incident summaries against what really happened and finds the confident mistake; decides what an agent may do unapproved | What to expect from AI in incident response, and what to ask before trusting it |
+| E.1 | Leading reliability: priorities, influence without authority, mentoring, how SRE teams engage | Both | The learner argues a reliability case to someone who wants the feature |
+| E.2 | The loop | Both | Four mock rounds: a live outage, a design, a coding problem, and stories told from the learner's own postmortems |
+| — | **Epilogue final** | Both | Course completion |
 
-Capstone: an SLO and error budget policy, one page, for a product the learner actually works on.
+## 5. Culture threads
 
-Sources: The Art of SLOs (written to be run with mixed audiences), Google's "Product-Focused Reliability
-for SRE", "Enterprise Roadmap to SRE", "SRE as a Team Sport", Workbook ch. 18.
+Taught by putting the learner in situations where culture determines the outcome, never as an
+isolated lecture.
 
-Where the tracks meet: modules 5 and 6 are the other side of Practitioner weeks 12 and 16. A cohort or a
-company running both can pair a product person with an engineer for those two sessions.
-
-## 6. Culture threads
-
-One per phase, taught by putting the learner in a situation where the culture decides the outcome, not by
-a lecture.
-
-| Phase | Thread | How it shows up |
+| Act | Thread | How it shows up |
 | --- | --- | --- |
-| 1 | Reliability is a feature; 100% is the wrong target | The nines game makes over-reliability visibly expensive |
-| 2 | Curiosity over procedure | Exercises can't be solved from a checklist |
-| 3 | Data over opinion; shared incentives | The policy negotiation has a right answer only if both sides use the budget |
-| 4 | Blamelessness; sustainable on-call; no heroes | A colleague in the story makes the mistake. The solo-hero path through an incident scores worse than escalating |
-| 5 | Eliminate toil; simplicity | The ticket week is deliberately tedious. The 50% cap is tracked on the learner's own time |
-| 6 | SRE in the organisation; judgement stays with people | The readiness review ends in a negotiated "not yet". The agent's confident wrong answers are the learner's to catch |
+| Act I (Foundations) | Reliability is a feature; 100% is the wrong target | Over-reliability is visibly expensive; triage starts from evidence, not guesses |
+| Act II (On call) | Curiosity over procedure; blamelessness; sustainable on-call | Exercises cannot be solved from a rote checklist; heroics score worse than escalating; rematches test real learning |
+| Act III (Change) | Eliminate toil; prefer simplicity | Manual hotfixes get reverted by GitOps; tedious tickets motivate safe automation; readiness reviews can end in a negotiated "not yet" |
+| Act IV (Seeing) | Data over opinion; shared incentives | Error budget negotiations succeed only when product and SRE share the budget as the decision rule |
+| Act V (Resilience) | Design for failure, cost, and containment | Upgrades, zone losses, backups, and leaked credentials expose assumptions before customers feel them |
+| Act VI (AI) & Epilogue | Judgment stays with people; SRE in the organization | Confident wrong agent diagnoses are the learner's to catch; reliability arguments rely on evidence and empathy, not veto power |
 
-## 7. Game design and assessment
+## 6. Game design and assessment
 
-- **One continuous story.** The learner's career at Inkwell: new hire, shadow, secondary, primary on-call,
-  incident commander. Ranks follow the book's on-call ramp and gate access, read-only before mutating.
-- **The error budget is the health bar.** It persists across a phase, so a careless week 19 rollout costs
-  budget the learner wanted in week 22.
-- **The runbook is the inventory.** The learner's own runbook grows from their notes and is what they carry
-  into the final drill.
-- **Postmortems are the collectibles.** Finishing a drill unlocks a related real-world public postmortem.
-- **Page of the day.** A five-minute browser incident for spaced repetition between modules.
-- **Compare a learner with their past self, not with others.** Record time to detect, to mitigate and to
-  explain, and hints used, as sre-crashout does. A public speed leaderboard would reward exactly the
-  heroics the course teaches against.
-- **A pause button on every clock.** Pressure is useful; pressure you can't stop isn't teaching.
+- **One continuous story.** The learner's career at Inkwell: new hire, shadow, secondary, primary
+  on-call, incident commander. Ranks follow the on-call ramp and gate access, read-only before
+  mutating.
+- **The error budget is the health bar.** Careless changes spend budget that constrains later
+  launches.
+- **The runbook is the inventory.** Notes and runbook updates carry forward across incidents.
+- **Postmortems are the collectibles.** Finishing outages builds a personal library of incident
+  stories (reused in the Epilogue) alongside real-world public postmortems.
+- **Compare a learner with their past self, not with others.** Record time to detect, mitigate, and
+  explain, and hints used. Public speed leaderboards reward the heroics the course teaches against.
+- **Untimed and pause controls.** Practice exercises can be paused, and finals can be taken without
+  a visible clock for the same grade (`ExercisePage` untimed toggle). Pressure is useful; pressure
+  you cannot pause or opt out of is not teaching.
 
-Assessment by tier: browser modules check state reached; labs check with a verify script; written
-artifacts are scored by the learner against a rubric with a worked example, with peer or mentor review
-where a cohort exists. The portfolio at the end holds an SLO document and policy, a dashboard and alert
-rules, two postmortems, a runbook, an automation change, a design document, a readiness review, and the
-AI SRE agent with its scorecard and review.
+## 7. Electives: starting the stem of the T
 
-## 8. Electives: starting the stem of the T
+After the core acts, each elective runs four to six weeks and assumes mastery of Acts I–VI:
 
-After week 28. Each is four to six weeks and assumes the core.
+Observability engineering · Kubernetes platform operation · Databases and stateful systems ·
+Networking and traffic · Release and platform engineering · Incident analysis and human factors ·
+Security and reliability · Reliability of AI and GPU workloads · AI agents for operations
 
-Observability engineering · Kubernetes platform operation · Databases and stateful systems · Networking and
-traffic · Release and platform engineering · Incident analysis and human factors · Security and reliability
-· Reliability of AI and GPU workloads · AI agents for operations (taking the week 27 agent further)
+## 8. Sources and licensing
 
-## 9. Sources and licensing
-
-| Source | Used for | Licence note |
+| Source | Used for | License note |
 | --- | --- | --- |
-| *Site Reliability Engineering*, 1st ed. (free at sre.google) | Reading throughout; ch. 28 shapes the course structure | CC BY-NC-ND: link to it, don't reproduce or adapt it |
+| *Site Reliability Engineering*, 1st ed. (free at sre.google) | Reading throughout; ch. 28 shapes the course structure | **CC BY-NC-ND:** link only — do not reproduce or adapt |
 | *Site Reliability Engineering*, 2nd ed. (2026) | Theme alignment only, see below | Not free online; buy or link |
-| *The Site Reliability Workbook* (free at sre.google) | Phases 3–6 | CC BY-NC-ND, as above |
-| SRE Classroom: Art of SLOs, ImageServer, PubSub | Weeks 11 and 25; non-technical modules 3–5 | CC BY 4.0: may be adapted with credit to Google |
-| *Building Secure and Reliable Systems* (free online) | Week 26 | Check before reuse |
-| LinkedIn School of SRE (`linkedin/school-of-sre`) | Shape of Phase 2; reading in weeks 5–7 | CC BY 4.0: may be adapted with credit to LinkedIn Corporation (linked only for Phase 2 reading) |
-| PagerDuty Incident Response and Howie guides | Phase 4 | Check before reuse |
+| *The Site Reliability Workbook* (free at sre.google) | Observability, SLOs, incident response, change, and organization | **CC BY-NC-ND:** link only — do not reproduce or adapt |
+| SRE Classroom: Art of SLOs, ImageServer, PubSub | SLI/SLO and NALSD workshops | **CC BY 4.0:** may be adapted with credit to Google |
+| *Building Secure and Reliable Systems* (free online) | Security and readiness review reading | Check license before reuse; link only until recorded |
+| LinkedIn School of SRE (`linkedin/school-of-sre`) | Systems fundamentals reading (Linux, networking, containers) | **CC BY 4.0:** may be adapted with credit to LinkedIn Corporation |
+| PagerDuty Incident Response and Howie guides | Incident response and post-incident learning reading | Check license before reuse; link only until recorded |
 
-The non-commercial, no-derivatives terms on the two Google books matter once the academy takes payment:
-assign chapters as reading and write original lessons. The Classroom workshops are the material that can
-be adapted directly.
+The non-commercial, no-derivatives (CC BY-NC-ND) terms on the two Google SRE books apply
+regardless of how the academy is funded: assign chapters as reading and write original lessons. The
+CC BY 4.0 SRE Classroom workshops and LinkedIn School of SRE are the sources that may be adapted
+directly with attribution.
 
-**On the second edition.** Its table of contents could not be retrieved (the publisher's site refused the
-request and the book is not readable online), so chapter numbers above refer to the first edition and the
-Workbook. The syllabus follows the second edition's two main shifts, observability over monitoring
-(Phase 3) and AI for SRE (weeks 27–28), and the other themes Google's announcement lists: burn-rate
-alerting on user-centred SLOs (week 13), progressive delivery and declarative infrastructure (weeks 19–21),
-continuous resilience testing (week 23), capacity with cost in view (week 22) and newer organisational
-models (week 26). With a copy in hand, re-map the reading lists to its chapters.
+**On the second edition of *Site Reliability Engineering*.** Chapter references point to the first
+edition and the Workbook where the second edition is not readable online. The curriculum follows
+the second edition's major shifts — observability over monitoring (Act IV), AI for SRE (Act VI),
+burn-rate alerting on user-centered SLOs, progressive delivery and declarative infrastructure
+(Act III), continuous resilience testing and capacity with cost in view (Act V), and modern
+organizational models (Epilogue).
 
-## 10. Decisions
+## 9. Preserved legacy tracks (ADR 0002)
 
-Settled:
+Before the course moved to Acts and Modules, two self-paced browser-first tracks shipped under
+`apps/web/src/course/`: **Practitioner** (`/course/practitioner`) and **Reliability for Everyone**
+(`/course/everyone`). Per [ADR 0002](./decisions/0002-acts-and-modules-beside-the-tracks.md), both
+tracks remain live side-by-side so existing learners keep their routes, lessons, placement checks,
+portfolio artifacts, and browser-saved progress (`sra:progress:v1` and `feauxbernetes:v1`)
+untouched.
 
-- **One site.** Feauxbernetes is ingested as Phase 1.
-- **Video first.** Every lesson opens with a ten-minute recording (section 2).
-- **AI off by default**, then the agent module in weeks 27–28.
-- **Free content, learner-paid cloud.** No payments to the academy. Cloud labs run in the learner's own
-  account with a stated budget under $100.
-- **28 weeks.** Release engineering has two weeks and the wider-job week is restored.
-- **Human hard drill stays** in the capstone, before the agent exam.
-- **The exam scenario gets its own repository**, kept private.
-- **Linux terminal: hybrid.** Simulated shell for early missions, `v86` real Linux for the rest.
-- **Sre-crashout stays separate** and publishes an image and charts the academy pulls.
-- **No sign-in in the first release.** Progress lives in the browser.
-- **Reliability for Everyone has nine modules**, the ninth on AI in incident response.
+- **Lesson IDs, check-item IDs, `sra:progress:v1`, and `feauxbernetes:v1` are permanent.** Neither
+  Acts and Modules nor `graupel-api` modifies or reinterprets them.
+- **No sign-in is required** for either preserved track; progress stays in the learner's browser.
+- **Shared AI guidance:** even on the preserved tracks, `apps/web/src/course/policy.ts` reflects
+  the unified bring-your-own-AI policy (use AI while learning concepts; turn it off during outages,
+  drills, and judgment exercises).
 
-Open:
+| Preserved track | Route | Audience | Structure | Runs in |
+| --- | --- | --- | --- | --- |
+| **Practitioner** | `/course/practitioner` | New grads and engineers new to SRE | 28 weeks across 6 phases | Browser (shipped lessons), with local/cloud units marked where designed |
+| **Reliability for Everyone** | `/course/everyone` | Product owners, managers, support, sales, business | 9 modules + capstone | Browser only; nothing is ever typed |
 
-1. **Cloud provider.** Recommended: DigitalOcean as the tested default, Google Cloud documented as the
-   alternative (section 3). Needs a price check against the providers' own pages before the landing page
-   quotes a number.
-2. **Cohorts or solo only?** Solo works for everything except the team Wheel of Misfortune. Cohorts make
-   peer review and the paired sessions possible and are worth adding once content exists.
-3. **Build order.** Recommended: ingest feauxbernetes, then Reliability for Everyone modules 2–5 (browser
-   only, reuses the existing telemetry engine), then Phase 3, then Phase 4 on top of sre-crashout. Film
-   each batch's videos once its interactive part is stable, so the video and the exercise agree.
+### Legacy Practitioner track (28 weeks, 6 phases)
+
+| Phase | Weeks | Title | Shipped browser scope & topics |
+| --- | --- | --- | --- |
+| Phase 1 | 1–4 | First week at Inkwell | Feauxbernetes game chapters (declarative state, GitOps, CI, telemetry, SLOs, alerts, first page) and the nines-versus-cost game. Shared with Reliability for Everyone module 1. |
+| Phase 2 | 5–8 | Under the hood | Browser Linux & Git missions (`just-bash` + `v86` Alpine), Follow the Packet networking simulation, placement checks for weeks 5–6; containers/Kubernetes and service reverse-engineering (weeks 7–8, local lab design). |
+| Phase 3 | 9–13 | Measure | SLIs from user journeys (week 11), error budget policy negotiation (week 12), burn-rate alerting simulator (week 13); observability & OpenTelemetry labs (weeks 9–10, local lab design). |
+| Phase 4 | 14–18 | Respond | Incident command & status updates via Paper Wheel of Misfortune (week 16), postmortems & contributing factors (week 17); local drill tiers (weeks 14, 15, 18). |
+| Phase 5 | 19–23 | Change and prevent | Release engineering I & II (local & cloud), toil/automation, load/overload, chaos and disaster recovery. |
+| Phase 6 | 24–28 | Design, AI and graduation | Distributed-systems failure models (week 24), NALSD capacity sizing (week 25), production readiness & SRE engagement (week 26); AI SRE agent & capstone (weeks 27–28). |
+
+### Legacy Reliability for Everyone track (9 browser modules)
+
+Browser only; the learner never types code, YAML, or a command.
+
+| # | Module | Activity | Outcome |
+| --- | --- | --- | --- |
+| 1 | Your first week at Inkwell | Feauxbernetes chapters | How software reaches customers and stays up |
+| 2 | How reliable is reliable enough? | Simulated year buying nines | Why 100% is the wrong target |
+| 3 | Reliability from the customer's seat | Ranking user journeys and SLIs | SLIs in plain words |
+| 4 | The budget | Setting an SLO and watching a quarter play out | Error budgets as a spending decision |
+| 5 | Launch or fix? | Product-owner policy negotiation (pairs with Practitioner week 12) | Why an error budget policy removes the argument |
+| 6 | In the incident room | Liaison & comms roles (pairs with Practitioner week 16) | Severity, roles, and helpful status updates |
+| 7 | Afterwards | Blameless postmortem rewrites and roadmap ranking | Blamelessness and follow-through as a product decision |
+| 8 | Working with SRE | Engagement models, on-call health, and toil cost | What to ask for and what to offer |
+| 9 | AI in the incident room | Auditing AI incident summaries and agent approval rules | What to expect from AI in incident response and when to hold approval |
+
+## 10. Architectural decisions
+
+Accepted decisions are recorded in [`docs/decisions/`](./decisions/):
+
+- **[ADR 0001](./decisions/0001-architecture-and-functional-conventions.md):** functional core
+  (`packages/domain`, `packages/content`, `packages/engine`), imperative shell (`apps/web/src/`),
+  Zod 4 at boundaries, and byte-for-byte wire contract shared with `graupel-api`.
+- **[ADR 0002](./decisions/0002-acts-and-modules-beside-the-tracks.md):** Acts and Modules live
+  beside the preserved Practitioner and Reliability for Everyone tracks; unlocking is a pure
+  function of grades from `graupel-api`; legacy IDs and `sra:progress:v1` are never changed.
+- **[ADR 0003](./decisions/0003-styling-approach.md):** CSS modules over shared tokens in
+  `apps/web/src/index.css` and base components in `apps/web/src/ui/`, holding WCAG 2.2 AA.
+- **[ADR 0004](./decisions/0004-application-state-reducer.md):** Acts-and-Modules client state lives
+  in one pure reducer (`apps/web/src/state/`) persisted under `sra:app:v1`, separate from
+  `sra:progress:v1` and `feauxbernetes:v1`.

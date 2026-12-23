@@ -1,28 +1,86 @@
 # Authoring guide
 
-How to add to the course. [`curriculum.md`](./curriculum.md) says _what_ each part teaches; this
-says _where it goes and how_.
+How to add and edit course content. [`curriculum.md`](./curriculum.md) defines *what* the course
+teaches; this guide explains *where each piece lives and how to change it safely*.
 
-## The shape of the course
+Per [ADR 0002](./decisions/0002-acts-and-modules-beside-the-tracks.md), two content models live
+side-by-side in this repository:
 
+1. **Acts and Modules (primary curriculum):** validated JSON data in `packages/content/outline/`,
+   backed by pure types in `packages/domain/` and rendered at `#/acts` and `#/exercise/:exerciseId`.
+2. **Preserved legacy tracks (Practitioner and Reliability for Everyone):** typed TypeScript data in
+   `apps/web/src/course/`, rendered at `#/course/practitioner`, `#/course/everyone`, and
+   `#/lesson/:lessonId`.
+
+Neither model imports from the other, and **identifiers in both models are permanent**.
+
+## 1. Authoring Acts and Modules (`packages/content/outline/`)
+
+The Acts-and-Modules curriculum (Acts I–VI plus the Epilogue) keeps its outline as pure data in
+`packages/content/outline/`, one JSON file per act (`act-1.json` through `act-6.json`, plus
+`epilogue.json`), in the order `packages/content/outline.ts` lists them.
+
+```text
+packages/domain/
+  course.ts          pure Course, Act, Module, Lecture, Exercise, and Grade types + unlock rules
+  attempt.ts         pure attempt state machine (practice, module_final, act_final)
+  ids.ts             branded ID schemas (ActId, ModuleId, LectureId, ExerciseId)
+  contract/          wire schemas copied byte-for-byte into graupel-api (ADR 0001)
+
+packages/content/
+  schema.ts          strict Zod 4 schemas for acts, modules, lectures, and exercises
+  outline.ts         loader that parses every act file through safeParse
+  outline/           act-1.json .. act-6.json, epilogue.json
 ```
+
+### Structure and rules
+
+- **Act:** `id` (`ActId`), `number` (1-indexed position in `outline.ts`), `title`, `modules`, and
+  `final` (`pressure: 'act_final'`).
+- **Module:** `id` (`ModuleId`), `number` (1-indexed position in its act), `title`, `runsIn`
+  (`'browser' | 'cluster' | 'both'`), `rounds` (at least one interview round tag), `lectures`
+  (ordered list of lectures, each paired with a `practice` exercise), and `outage`
+  (`pressure: 'module_final'`, with a one-line `summary`).
+- **Strict schemas:** `packages/content/schema.ts` uses `z.strictObject`. Any unknown or misspelled
+  key fails validation. Follow [ADR 0001](./decisions/0001-architecture-and-functional-conventions.md):
+  `packages/content` stays pure (no React, no DOM, no imports from `apps/web/`, and `safeParse`
+  only — never throwing `.parse()`).
+- **IDs are permanent:** `ActId`, `ModuleId`, `LectureId`, and `ExerciseId` are branded types and
+  key learner grades in `graupel-api` as well as client state under `sra:app:v1` (ADR 0004). Never
+  rename or delete a shipped ID.
+- **No answer keys in this repo:** facilitator solutions and held-out outage keys belong in the
+  private assessment repository read by `graupel-api`, never in `packages/content/`.
+
+### Validating outline edits
+
+Run `make check/content`. It parses every file in `packages/content/outline/` and fails with one
+line per problem (`file: field: message`) for missing or mistyped fields, unknown keys, duplicate
+IDs, or out-of-order act/module numbers. It also runs in `make check` and CI.
+
+## 2. Authoring preserved legacy tracks (`apps/web/src/course/`)
+
+The shipped 28-week Practitioner track and 9-module Reliability for Everyone track live in
+`apps/web/src/course/` and stay fully supported beside Acts and Modules (ADR 0002).
+
+```text
 apps/web/src/course/
   types.ts           Track → Phase → Unit (a week or module) → Lesson
-  practitioner.ts    the 28-week track, phase by phase
-  everyone.ts        Reliability for Everyone: nine modules and a capstone
-  lessons/phase1.ts  lesson data, one file per phase
-  policy.ts          the AI policy text
-  validate.ts        checks run by `npm test`
+  practitioner.ts    the preserved 28-week Practitioner track, phase by phase
+  everyone.ts        the preserved 9-module Reliability for Everyone track
+  lessons/           lesson data (phase1.ts, phase2.ts, …) and Markdown briefs/notes
+  policy.ts          shared AI policy notices rendered by PolicyNotice
+  videos.ts          video manifest keyed by lesson ID
+  validate.ts        integrity checks run by `make test/unit`
 ```
 
-Every week and module from the spec is already there. A unit with no lessons shows on the course
-map as "Coming soon". Adding content means adding lessons to a unit. You write data only: the
-course map, lesson page, progress and navigation all follow from it.
+Every week and module from the legacy tracks is already declared. A unit with no lessons shows on
+the course map as "Coming soon". Adding content means adding lessons to a unit: the course map,
+lesson page, progress, and navigation follow from the data.
 
-## Adding a lesson
+### Adding a legacy track lesson
 
-1. Write the lesson in the phase's file under `apps/web/src/course/lessons/` (create `phase2.ts` and so on
-   as needed):
+1. Write the lesson in the phase's file under `apps/web/src/course/lessons/` (create `phase2.ts`
+   and so on as needed):
 
    ```ts
    export const DISK_FULL: Lesson = {
@@ -41,32 +99,35 @@ course map, lesson page, progress and navigation all follow from it.
    ```
 
 2. Add it to its unit's `lessons` array in `practitioner.ts` or `everyone.ts`.
-3. Run `npm test`. The course validator fails on duplicate or malformed IDs, repeated check items,
-   or a game chapter that doesn't exist.
-4. Run `npm run dev` and open `#/course/practitioner`. The lesson is listed under its week and
-   opens at `#/lesson/<id>`.
+3. Run `make test/unit`. The course validator fails on duplicate or malformed IDs, repeated check
+   items, invalid video entries, or a game chapter that does not exist.
+4. Run `make serve` and open `#/course/practitioner` or `#/course/everyone`. The lesson appears
+   under its unit and opens at `#/lesson/<id>`.
 
-### IDs are permanent
+### Legacy IDs and storage keys are permanent
 
-Progress is saved in each learner's browser, keyed by lesson ID (and by check item ID within a
-lesson). **Never change an `id` once a lesson has shipped.** Retitle, reorder and move lessons
-freely, but a renamed ID quietly resets every learner's progress on that lesson. IDs are
-kebab-case and unique across the whole course. Make them describe the content
-(`linux-disk-full`), not its position (`week-5-lesson-2`), because positions change.
+Progress on the preserved tracks is stored in each learner's browser under `sra:progress:v1`, keyed
+by **lesson ID** and **check-item ID** (and game saves live under `feauxbernetes:v1`). **Never
+rename or delete a shipped lesson ID or check-item ID**, and never change the shape of
+`sra:progress:v1` or `feauxbernetes:v1` without a version bump and migration. Retitle, reorder, and
+move lessons freely, but a renamed ID silently resets every learner's progress on that lesson. IDs
+are kebab-case and unique across the whole course; name them after the topic (`linux-disk-full`),
+not the position (`week-5-lesson-2`).
 
 ### Watch, Do, Check, Keep
 
-Every lesson page has the same four parts:
+Every legacy lesson page has the same four parts (and Acts-and-Modules lectures share the same
+video-first brief rules):
 
 - **Watch:** about ten minutes of video. Until a video exists, the `brief` is shown instead. Briefs
-  follow the template from the video epic (#2): the one thing the viewer should be able to say
+  follow [`brief-template.md`](./brief-template.md): the one thing the viewer should be able to say
   afterwards, an opening hook (usually a real incident, linked), three or four beats with the
   diagram each needs, and the line that hands off to the exercise. **Videos carry concepts,
-  stories and judgment. Never tool walkthroughs or the academy's own screens.** Those go in the
+  stories, and judgment — never tool walkthroughs or the academy's own screens.** Those go in the
   lesson text, where they can be edited when a tool changes.
 
-  **Adding a video** is one entry in `apps/web/src/course/videos.ts`, keyed by the lesson's ID. The lesson
-  file is not touched:
+  **Adding a video** is one entry in `apps/web/src/course/videos.ts`, keyed by the lesson's ID. The
+  lesson file is not touched:
 
   ```ts
   export const VIDEOS: VideoManifest = {
@@ -83,16 +144,16 @@ Every lesson page has the same four parts:
   }
   ```
 
-  The lesson page then shows the player in place of the brief, with the chapters as buttons that
-  seek and the transcript under it, and remembers where each learner stopped (in their browser,
-  under `sra:video-positions:v1`). Replacing a video is an edit to that entry, and removing the
-  entry returns the lesson to its brief. Keep a long transcript in a Markdown file beside the
-  manifest and import it with `?raw`, as lesson notes are. The course test fails on a key that is
-  not a lesson ID, an entry with no captions or no transcript, and chapters that are out of order
-  or start past `duration`. The player loads the video in CORS mode so that captions on another
-  origin work, so the host must send `Access-Control-Allow-Origin` for both files.
-- **Notes:** the lesson's own text, in `notes`, shown above the Do step. Tool walkthroughs go
-  here (`apps/web/src/course/lessons/notes/follow-the-packet.md` walks through `dig`, `curl -v` and
+  The lesson page then shows the player in place of the brief, with chapters as buttons that seek
+  and the transcript under it, and remembers where each learner stopped (under
+  `sra:video-positions:v1`). Replacing a video is an edit to that entry, and removing the entry
+  returns the lesson to its brief. Keep long transcripts in a Markdown file beside the manifest and
+  import them with `?raw`. The course test fails on a key that is not a lesson ID, an entry with no
+  captions or no transcript, and chapters that are out of order or start past `duration`. The player
+  loads the video in CORS mode so cross-origin captions work, so the host must send
+  `Access-Control-Allow-Origin` for both files.
+- **Notes:** the lesson's own text, in `notes`, shown above the Do step. Tool walkthroughs go here
+  (`apps/web/src/course/lessons/notes/follow-the-packet.md` walks through `dig`, `curl -v`, and
   `openssl s_client`).
 - **Do:** the interactive part. `kind: 'game'` plays feauxbernetes chapters on `play.html`.
   `kind: 'simulation'` runs on the lesson page itself, and its `tool` says which player:
@@ -111,8 +172,8 @@ Every lesson page has the same four parts:
   (`notebooks-journeys/server-side`), `ranking`, or `goal`; the same tool runs an SLI specification
   scenario from that registry file (`docs/design/week-11-slis.md`), whose `from` names a journey
   (`publish-sli-specs/read-a-page`), one of its failures (`publish-sli-specs/heavy-bundle`), an SLI
-  type, `request-based` or `window-based`, a measuring point, or `goal`; `'postmortem'` runs a postmortem and
-  roadmap-ranking scenario from `@sra/engine/postmortem/scenarios`
+  type, `request-based` or `window-based`, a measuring point, or `goal`; `'postmortem'` runs a
+  postmortem and roadmap-ranking scenario from `@sra/engine/postmortem/scenarios`
   (`docs/design/everyone-module-7.md`), whose `from` names a sentence
   (`notebooks-export-postmortem/sum-2`), a rewrite flaw
   (`notebooks-export-postmortem/blame-shifted`), a backlog item
@@ -143,8 +204,8 @@ Every lesson page has the same four parts:
   (`inkwell-ai-incident-room/replay-db-saturation`), `summaries`, `policy`, or `goal`;
   `'wheel'` runs a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
   (`docs/design/wheel-of-misfortune.md`, `docs/design/everyone-module-6.md`,
-  `docs/design/week-16-incident-management.md`), whose `from` names a
-  role (`notebooks-export-outage/liaison`), a node ID, a choice ID
+  `docs/design/week-16-incident-management.md`), whose `from` names a role
+  (`notebooks-export-outage/liaison`), a node ID, a choice ID
   (`notebooks-export-outage/liaison-call-sev2`), an event ID, or `goal`; `'burnrate'` runs a
   burn-rate alert scenario or progression set from `@sra/engine/burnrate/scenarios`
   (`docs/design/burn-rate-simulator.md`, `docs/design/week-13-alerting.md`), whose `from` names a
@@ -159,17 +220,16 @@ Every lesson page has the same four parts:
   a workshop step ID (`inkwell-media-nalsd/size-fleet-headroom`), a quantity ID
   (`inkwell-media-nalsd/peak-rps`), a mistake kind (`inkwell-media-nalsd/bits-vs-bytes`), `goal`, or
   `keep`.
-  `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
-  as their epics land.
+  `kind: 'text'` describes an activity that has no player yet.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on
-  ("Explain why a copy comes back after you unplug it, without the word 'reconcile'"), not "Understand X".
-  Four to six items. At least one should ask _why_.
+  ("Explain why a copy comes back after you unplug it, without the word 'reconcile'"), not
+  "Understand X". Four to six items; at least one should ask *why*.
 - **Keep:** the artifact, if the lesson makes one. These add up to the portfolio.
 
-## Declaring a placement check
+### Declaring a placement check
 
-A placement check lets a learner who already knows a week skip it by doing a short piece of it
-(curriculum section 4). It is data on the unit, beside its lessons in `practitioner.ts`:
+A placement check lets a learner who already knows a legacy week skip it by doing a short piece of
+it. It is data on the unit, beside its lessons in `practitioner.ts`:
 
 ```ts
 {
@@ -190,64 +250,52 @@ mission that changes the answer. For a path scenario it changes only the numbers
 scenario's fault is written by hand, so pick scenarios with that in mind. Passing records
 `placedOutAt` on each of the unit's lessons and never a Keep: the week shows as "placed out", not
 complete, and its portfolio entry stays empty with the reason. Not passing saves nothing and sends
-the learner to the lesson. The course test fails on a check that names a mission, scenario or set
+the learner to the lesson. The course test fails on a check that names a mission, scenario, or set
 that does not exist or that the unit does not play, that lists one twice, or whose `pass` it cannot
-reach. A new tool is a new member of `PlacementCheck` in `types.ts`, a case in the validator and a
+reach. A new tool is a new member of `PlacementCheck` in `types.ts`, a case in the validator, and a
 player in `apps/web/src/academy/PlacementCheckPage.tsx`.
 
-## Adding a game chapter
+## 3. Adding a game chapter
 
-Game chapters live in `apps/web/src/content/chapters/` and are listed in `apps/web/src/content/chapters/index.ts`.
-The design notes for the game's world, characters and style are in
-[`feauxbernetes-planning.md`](./feauxbernetes-planning.md). A chapter's `id` is what lessons
-reference. It isn't always the file name: `07-seeing-inside.ts` holds `ch6-seeing-inside`.
+Game chapters live in `apps/web/src/content/chapters/` and are listed in
+`apps/web/src/content/chapters/index.ts`. The design notes for the game's world, characters, and
+style are in [`feauxbernetes-planning.md`](./feauxbernetes-planning.md). A chapter's `id` is what
+lessons reference. It isn't always the file name: `07-seeing-inside.ts` holds `ch6-seeing-inside`.
 After adding one, put it in a lesson's `do.chapters`. The validator checks that every chapter is
 real, and a test checks that Phase 1 plays every chapter exactly once.
 
-The simulation behind the game is `@sra/engine` (`packages/engine`). It stays free of React and
-the DOM, and lint enforces that.
+The simulation behind the game is `@sra/engine` (`packages/engine`). It stays free of React and the
+DOM, and lint enforces that.
 
-## Editing the acts-and-modules outline
-
-The newer course (acts of modules, [ADR 0002](./decisions/0002-acts-and-modules-beside-the-tracks.md))
-keeps its outline as data in `packages/content/outline/`, one JSON file per act, in the order
-`packages/content/outline.ts` lists them. It sits beside the tracks in `apps/web/src/course` and does not
-replace them.
-
-- An act has an `id`, its `number`, a `title`, its `modules` and a `final`.
-- A module has an `id`, its `number` within the act, a `title`, where it runs (`runsIn`), the
-  interview `rounds` it prepares for, its `lectures` (empty until they are written) and the
-  `outage` that ends it. The outage's `summary` is its one-liner.
-- The schemas in `packages/content/schema.ts` are the rule. A key they do not know is an error, so
-  a misspelled key fails.
-- IDs are permanent here too: grades are keyed by exercise ID.
-
-`make check/content` loads every file and fails with one line per problem, as `file: field:
-message`. It reports a missing or mistyped field, an ID used twice, and an act or module whose
-`number` is not its place in the list. It runs in `make check` and in CI.
-
-## Licensing
+## 4. Licensing
 
 | Source | What you may do |
 | --- | --- |
-| _Site Reliability Engineering_ and _The Site Reliability Workbook_ (sre.google) | **Link only.** Assign chapters as reading. Never quote at length, reproduce or adapt them: they're CC BY-NC-ND. Write original lessons. |
+| *Site Reliability Engineering* and *The Site Reliability Workbook* (sre.google) | **Link only.** Assign chapters as reading. Never quote at length, reproduce, or adapt them: they are CC BY-NC-ND. Write original lessons. |
 | SRE Classroom: The Art of SLOs, ImageServer, PubSub | **May be adapted, with credit to Google** (CC BY 4.0). Say what was adapted and link the original. |
 | LinkedIn School of SRE (`linkedin/school-of-sre`) | **May be adapted, with credit to LinkedIn Corporation** (CC BY 4.0). Phase 2 links to it as reading. |
-| Anything marked "check before reuse" in [`curriculum.md`](./curriculum.md) section 9 | Check the license first and record the result in that table before using it. Until then, link only. |
+| Anything marked "check license before reuse" in [`curriculum.md`](./curriculum.md) section 8 | Check the license first and record the result in that table before using it. Until then, link only. |
 
 The same applies to images and diagrams: draw your own, or use ones whose license allows it and
 credit them.
 
-## Style
+## 5. Style
 
 - Say why. A wrong answer gets a reason, never a bare "Incorrect".
 - Plain words first, the real term second: do the thing, then name the thing.
 - Meet systems the way on-call does, from telemetry and the cluster, not from a description of the
   fault.
 - Compare a learner only with their own past, never with other learners.
+- Use American spelling; add new proper nouns, tools, or acronyms to `words` in `cspell.json`.
 
-## Checks before a PR
+## 6. Checks before a PR
+
+Use the Makefile targets:
 
 ```sh
-npm run lint && npm run typecheck && npm test && npm run e2e
+make check
+make test/e2e
 ```
+
+For quick local iteration while editing content: `make check/content`, `make check/spelling`, and
+`make test/unit`.
