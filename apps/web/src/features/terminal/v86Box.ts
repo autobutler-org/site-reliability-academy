@@ -1,6 +1,6 @@
 import { V86 } from 'v86'
 
-import BOX from '../../../images/linux/box.json'
+import BOX from '../../../../../images/linux/box.json'
 import { AGENT_PORT, TERMINAL_PORT, type LinuxBox } from './linuxRuntime'
 
 const OUTPUT = {

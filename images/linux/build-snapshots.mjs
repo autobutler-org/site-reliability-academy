@@ -26,7 +26,7 @@ if (!build) {
   process.exit(2)
 }
 const here = dirname(fileURLToPath(import.meta.url))
-// box.json is shared with the runtime that restores these snapshots (src/features/terminal):
+// box.json is shared with the runtime that restores these snapshots (apps/web/src/features/terminal):
 // v86 only restores a state into a machine built with the same options.
 const box = JSON.parse(readFileSync(join(here, 'box.json'), 'utf8'))
 const missions = readdirSync(join(here, 'rootfs/opt/sra/missions')).sort()

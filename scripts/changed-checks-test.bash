@@ -37,11 +37,13 @@ expect() {
 }
 
 expect "docs only runs none of the optional checks" "" docs/curriculum.md docs/decisions/0001-x.md README.md AGENTS.md
-expect "the site runs the code checks and the browser tests" "code e2e" src/academy/App.tsx
-expect "a page runs the code checks and the browser tests" "code e2e" play.html
-expect "a browser test runs the code checks and the browser tests" "code e2e" e2e/phase1.spec.ts
+expect "the site runs the code checks and the browser tests" "code e2e" apps/web/src/academy/App.tsx
+expect "a page runs the code checks and the browser tests" "code e2e" apps/web/play.html
+expect "a browser test runs the code checks and the browser tests" "code e2e" apps/web/e2e/phase1.spec.ts
+expect "the web vite config runs the code checks and the browser tests" "code e2e" apps/web/vite.config.ts
+expect "the web package manifest also runs audit" "code e2e audit" apps/web/package.json
 expect "the engine runs the code checks and the browser tests" "code e2e" packages/engine/story/types.ts
-expect "a lesson brief inside src/ is code, not docs" "code e2e" src/course/lessons/briefs/inkwell-boxes.md
+expect "a lesson brief inside apps/web/src/ is code, not docs" "code e2e" apps/web/src/course/lessons/briefs/inkwell-boxes.md
 expect "the mission box runs the code checks" "code" images/linux/missions.test.ts
 expect "a script runs the script tests" "scripts" scripts/smoke-site.bash
 expect "a hook runs the script tests" "scripts" git/hooks/pre-commit
@@ -55,7 +57,7 @@ expect "the content package runs the code checks and the browser tests" "code e2
 expect "a package this list does not know runs everything" "${ALL}" packages/game/index.ts
 expect "a folder this list does not know runs everything" "${ALL}" tracks/git/src/main.tsx
 expect "a markdown file in an unknown folder runs everything" "${ALL}" tracks/git/README.md
-expect "one unknown path among known ones runs everything" "${ALL}" docs/authoring.md src/main.tsx renovate.json
+expect "one unknown path among known ones runs everything" "${ALL}" docs/authoring.md apps/web/src/main.tsx renovate.json
 expect "a path git had to quote runs everything" "${ALL}" '"docs/caf\303\251.md"'
 
 if [[ "$(printf '' | "${SCRIPT}" | grep -c '=false$')" != 5 ]]; then

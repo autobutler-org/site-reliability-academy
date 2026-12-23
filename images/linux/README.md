@@ -4,7 +4,7 @@ The `linux` runtime of [`docs/design/week-5-missions.md`](../../docs/design/week
 small Alpine Linux for 32-bit x86 that [`v86`](https://github.com/copy/v86) runs, with one snapshot
 per mission. The missions themselves (seed, probes, goal, hints, Show me) are in
 `packages/engine/terminal/missions/`, and the runtime that drives the box is
-`src/features/terminal/linuxRuntime.ts`.
+`apps/web/src/features/terminal/linuxRuntime.ts`.
 
 Nothing here is served by the site yet. See "What is not decided" below.
 

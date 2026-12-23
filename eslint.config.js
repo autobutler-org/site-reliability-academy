@@ -5,13 +5,13 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 const purityMessage =
-  'Content and course data must stay framework-free: src/content, src/course and the progress model may not import React or reach into src/features or src/store.'
+  'Content and course data must stay framework-free: apps/web/src/content, apps/web/src/course and the progress model may not import React or reach into apps/web/src/features or apps/web/src/store.'
 
 const enginePurityMessage =
-  'packages/engine is the framework-free simulation the whole site builds on: it may not import React, Zustand or anything from src/.'
+  'packages/engine is the framework-free simulation the whole site builds on: it may not import React, Zustand or anything from apps/web/src/.'
 
 const corePurityMessage =
-  'packages/domain and packages/content are the pure core: they may not import React, Zustand or anything from src/.'
+  'packages/domain and packages/content are the pure core: they may not import React, Zustand or anything from apps/web/src/.'
 
 const contractPurityMessage =
   'packages/domain/contract is copied byte-for-byte into graupel-api: files here may import only from this directory and from zod (ADR 0001, decision 3).'
@@ -103,18 +103,18 @@ export default tseslint.config(
 
   {
     files: [
-      'src/features/**/*.{ts,tsx}',
-      'src/academy/**/*.{ts,tsx}',
-      'src/play/**/*.{ts,tsx}',
-      'src/ui/**/*.{ts,tsx}',
-      'src/api/**/*.{ts,tsx}',
-      'src/state/**/*.{ts,tsx}',
+      'apps/web/src/features/**/*.{ts,tsx}',
+      'apps/web/src/academy/**/*.{ts,tsx}',
+      'apps/web/src/play/**/*.{ts,tsx}',
+      'apps/web/src/ui/**/*.{ts,tsx}',
+      'apps/web/src/api/**/*.{ts,tsx}',
+      'apps/web/src/state/**/*.{ts,tsx}',
     ],
     extends: [reactHooks.configs.flat['recommended-latest'], reactRefresh.configs.vite],
   },
 
   {
-    files: ['src/state/**/*.{ts,tsx}'],
+    files: ['apps/web/src/state/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -145,7 +145,15 @@ export default tseslint.config(
           ],
           patterns: [
             {
-              group: ['**/src/**', '**/features/**', '**/store/**', '**/content/**'],
+              group: [
+                '**/apps/**',
+                '**/src/**',
+                '**/features/**',
+                '**/store/**',
+                '**/content/**',
+                '@sra/web',
+                '@sra/web/*',
+              ],
               message: enginePurityMessage,
             },
           ],
@@ -167,7 +175,17 @@ export default tseslint.config(
             { name: 'zustand', message: corePurityMessage },
           ],
           patterns: [
-            { group: ['**/src/**', '**/features/**', '**/store/**'], message: corePurityMessage },
+            {
+              group: [
+                '**/apps/**',
+                '**/src/**',
+                '**/features/**',
+                '**/store/**',
+                '@sra/web',
+                '@sra/web/*',
+              ],
+              message: corePurityMessage,
+            },
           ],
         },
       ],
@@ -187,7 +205,17 @@ export default tseslint.config(
             { name: 'zustand', message: corePurityMessage },
           ],
           patterns: [
-            { group: ['**/src/**', '**/features/**', '**/store/**'], message: corePurityMessage },
+            {
+              group: [
+                '**/apps/**',
+                '**/src/**',
+                '**/features/**',
+                '**/store/**',
+                '@sra/web',
+                '@sra/web/*',
+              ],
+              message: corePurityMessage,
+            },
             { group: ['..', '../*', '../**', '@sra/*'], message: contractPurityMessage },
           ],
         },
@@ -197,13 +225,13 @@ export default tseslint.config(
 
   {
     files: [
-      'src/content/**/*.{ts,tsx}',
-      'src/course/**/*.{ts,tsx}',
-      'src/progress/progress.ts',
-      'src/state/types.ts',
-      'src/state/reducer.ts',
-      'src/state/persistence.ts',
-      'src/state/selectors.ts',
+      'apps/web/src/content/**/*.{ts,tsx}',
+      'apps/web/src/course/**/*.{ts,tsx}',
+      'apps/web/src/progress/progress.ts',
+      'apps/web/src/state/types.ts',
+      'apps/web/src/state/reducer.ts',
+      'apps/web/src/state/persistence.ts',
+      'apps/web/src/state/selectors.ts',
     ],
     rules: {
       'no-restricted-imports': [
@@ -224,8 +252,8 @@ export default tseslint.config(
   {
     files: [
       'packages/engine/**/*.{ts,tsx}',
-      'src/course/**/*.{ts,tsx}',
-      'src/progress/progress.ts',
+      'apps/web/src/course/**/*.{ts,tsx}',
+      'apps/web/src/progress/progress.ts',
     ],
     rules: {
       'no-restricted-syntax': ['error', ...dataNotObjects, noBareNewDate],
@@ -243,10 +271,10 @@ export default tseslint.config(
 
   {
     files: [
-      'src/state/types.ts',
-      'src/state/reducer.ts',
-      'src/state/persistence.ts',
-      'src/state/selectors.ts',
+      'apps/web/src/state/types.ts',
+      'apps/web/src/state/reducer.ts',
+      'apps/web/src/state/persistence.ts',
+      'apps/web/src/state/selectors.ts',
     ],
     rules: {
       'no-restricted-syntax': ['error', ...coreSyntax],
@@ -271,7 +299,14 @@ export default tseslint.config(
   },
 
   {
-    files: ['vite.config.ts', 'eslint.config.test.ts', 'e2e/**/*.ts'],
+    files: [
+      'apps/web/vite.config.ts',
+      'vitest.config.ts',
+      'vitest.missions.config.ts',
+      'apps/web/playwright.config.ts',
+      'eslint.config.test.ts',
+      'apps/web/e2e/**/*.ts',
+    ],
     languageOptions: { globals: globals.node },
   }
 )

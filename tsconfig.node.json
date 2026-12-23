@@ -17,11 +17,12 @@
     "noEmit": true
   },
   "include": [
-    "vite.config.ts",
+    "apps/web/vite.config.ts",
+    "vitest.config.ts",
     "vitest.missions.config.ts",
-    "playwright.config.ts",
+    "apps/web/playwright.config.ts",
     "eslint.config.test.ts",
-    "e2e",
+    "apps/web/e2e",
     "images"
   ]
 }

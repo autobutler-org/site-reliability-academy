@@ -6,7 +6,7 @@ says _where it goes and how_.
 ## The shape of the course
 
 ```
-src/course/
+apps/web/src/course/
   types.ts           Track → Phase → Unit (a week or module) → Lesson
   practitioner.ts    the 28-week track, phase by phase
   everyone.ts        Reliability for Everyone: nine modules and a capstone
@@ -21,7 +21,7 @@ course map, lesson page, progress and navigation all follow from it.
 
 ## Adding a lesson
 
-1. Write the lesson in the phase's file under `src/course/lessons/` (create `phase2.ts` and so on
+1. Write the lesson in the phase's file under `apps/web/src/course/lessons/` (create `phase2.ts` and so on
    as needed):
 
    ```ts
@@ -65,7 +65,7 @@ Every lesson page has the same four parts:
   stories and judgment. Never tool walkthroughs or the academy's own screens.** Those go in the
   lesson text, where they can be edited when a tool changes.
 
-  **Adding a video** is one entry in `src/course/videos.ts`, keyed by the lesson's ID. The lesson
+  **Adding a video** is one entry in `apps/web/src/course/videos.ts`, keyed by the lesson's ID. The lesson
   file is not touched:
 
   ```ts
@@ -92,7 +92,7 @@ Every lesson page has the same four parts:
   or start past `duration`. The player loads the video in CORS mode so that captions on another
   origin work, so the host must send `Access-Control-Allow-Origin` for both files.
 - **Notes:** the lesson's own text, in `notes`, shown above the Do step. Tool walkthroughs go
-  here (`src/course/lessons/notes/follow-the-packet.md` walks through `dig`, `curl -v` and
+  here (`apps/web/src/course/lessons/notes/follow-the-packet.md` walks through `dig`, `curl -v` and
   `openssl s_client`).
 - **Do:** the interactive part. `kind: 'game'` plays feauxbernetes chapters on `play.html`.
   `kind: 'simulation'` runs on the lesson page itself, and its `tool` says which player:
@@ -193,11 +193,11 @@ complete, and its portfolio entry stays empty with the reason. Not passing saves
 the learner to the lesson. The course test fails on a check that names a mission, scenario or set
 that does not exist or that the unit does not play, that lists one twice, or whose `pass` it cannot
 reach. A new tool is a new member of `PlacementCheck` in `types.ts`, a case in the validator and a
-player in `src/academy/PlacementCheckPage.tsx`.
+player in `apps/web/src/academy/PlacementCheckPage.tsx`.
 
 ## Adding a game chapter
 
-Game chapters live in `src/content/chapters/` and are listed in `src/content/chapters/index.ts`.
+Game chapters live in `apps/web/src/content/chapters/` and are listed in `apps/web/src/content/chapters/index.ts`.
 The design notes for the game's world, characters and style are in
 [`feauxbernetes-planning.md`](./feauxbernetes-planning.md). A chapter's `id` is what lessons
 reference. It isn't always the file name: `07-seeing-inside.ts` holds `ch6-seeing-inside`.
@@ -211,7 +211,7 @@ the DOM, and lint enforces that.
 
 The newer course (acts of modules, [ADR 0002](./decisions/0002-acts-and-modules-beside-the-tracks.md))
 keeps its outline as data in `packages/content/outline/`, one JSON file per act, in the order
-`packages/content/outline.ts` lists them. It sits beside the tracks in `src/course` and does not
+`packages/content/outline.ts` lists them. It sits beside the tracks in `apps/web/src/course` and does not
 replace them.
 
 - An act has an `id`, its `number`, a `title`, its `modules` and a `final`.

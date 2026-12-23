@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Schemas and loaders for course content: pure TypeScript, no React, no DOM, nothing from src/. Imported by subpath, e.g. @sra/content/outline.",
+  "description": "Schemas and loaders for course content: pure TypeScript, no React, no DOM, nothing from apps/web/. Imported by subpath, e.g. @sra/content/outline.",
   "dependencies": {
     "@sra/domain": "*",
     "zod": "^4.6.7"
