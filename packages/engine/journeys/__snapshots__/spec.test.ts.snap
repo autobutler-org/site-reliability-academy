@@ -1,0 +1,78 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`seeded presentation (pinned to seed 1185) > starts the same way every time for a seed, with nothing picked 1`] = `
+{
+  "earnings-statement": {
+    "bases": [
+      "window-based",
+      "request-based",
+    ],
+    "points": [
+      "probe",
+      "client",
+      "load-balancer",
+      "server",
+    ],
+    "sliTypes": [
+      "correctness",
+      "latency",
+      "freshness",
+      "availability",
+    ],
+  },
+  "new-post-in-feed": {
+    "bases": [
+      "window-based",
+      "request-based",
+    ],
+    "points": [
+      "server",
+      "probe",
+      "load-balancer",
+      "client",
+    ],
+    "sliTypes": [
+      "latency",
+      "freshness",
+      "availability",
+      "correctness",
+    ],
+  },
+  "open-the-editor": {
+    "bases": [
+      "request-based",
+      "window-based",
+    ],
+    "points": [
+      "server",
+      "probe",
+      "client",
+      "load-balancer",
+    ],
+    "sliTypes": [
+      "availability",
+      "correctness",
+      "latency",
+      "freshness",
+    ],
+  },
+  "read-a-page": {
+    "bases": [
+      "window-based",
+      "request-based",
+    ],
+    "points": [
+      "client",
+      "server",
+      "probe",
+      "load-balancer",
+    ],
+    "sliTypes": [
+      "correctness",
+      "latency",
+      "freshness",
+      "availability",
+    ],
+  },
+}
+`;

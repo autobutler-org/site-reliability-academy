@@ -29,6 +29,7 @@ import {
   CHECKOUT_TIGHTEST_TARGET,
   findSloScenario,
   NOTEBOOKS_QUARTER_BUDGET,
+  PUBLISH_PAGES_TARGET,
   SLO_SCENARIOS,
 } from './scenarios'
 
@@ -721,6 +722,46 @@ describe('scenarios and catalog', () => {
         expect(incident.startDay).toBeLessThanOrEqual(scenario.windowDays)
         expect(incident.durationHours).toBeGreaterThan(0)
       }
+    }
+  })
+
+  it('pins the Inkwell Publish month: 99.9% runs out on day 18 and 99.8% is the tightest target met', () => {
+    expect(findSloScenario('publish-pages-target')).toBe(PUBLISH_PAGES_TARGET)
+    expect(PUBLISH_PAGES_TARGET.slis).toEqual(['availability'])
+    const month = generateMonth(PUBLISH_PAGES_TARGET, 1102)
+
+    const asked = evaluateSlo(month, 'availability', 0.999)
+    expect(asked.outcome).toEqual({
+      status: 'breached',
+      met: false,
+      exhaustedDay: 18,
+      breachedDay: 18,
+    })
+    expect(asked.days[16].remainingFraction).toBeGreaterThan(0)
+
+    expect(tightestMetTarget(month, 'availability', PUBLISH_PAGES_TARGET.targets)).toBe(0.998)
+    const supported = evaluateSlo(month, 'availability', 0.998)
+    expect(supported.outcome.met).toBe(true)
+    expect(supported.totalValid).toBe(57288189)
+    expect(supported.totalBad).toBe(80631)
+    expect(supported.remainingFraction).toBeCloseTo(0.296, 3)
+
+    expect(
+      checkGoal(PUBLISH_PAGES_TARGET, month, { kind: 'tightestTarget', target: 0.998 }).correct
+    ).toBe(true)
+    expect(
+      checkGoal(PUBLISH_PAGES_TARGET, month, { kind: 'tightestTarget', target: 0.999 }).feedback
+    ).toMatch(/ran out on day 18/)
+
+    for (const seed of [1, 2, 3, 99]) {
+      expect(
+        tightestMetTarget(
+          generateMonth(PUBLISH_PAGES_TARGET, seed),
+          'availability',
+          PUBLISH_PAGES_TARGET.targets
+        ),
+        `seed ${seed}`
+      ).toBe(0.998)
     }
   })
 })

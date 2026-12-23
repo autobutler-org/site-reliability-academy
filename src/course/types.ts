@@ -24,7 +24,9 @@ export interface CheckItem {
    * `<chapter id>/<step id>` for a game lesson, `<scenario id>/<decision type or "keep">` for a
    * decision simulation, `<set id>/<scenario id or "keep">` for a path simulation,
    * `<scenario id>/<event id, SLI id, "target", or "goal">` for an SLO workbench simulation,
-   * `<scenario id>/<journey id, flaw id, "ranking", or "goal">` for a journeys simulation,
+   * `<scenario id>/<journey id, flaw id, "ranking", or "goal">` for a journeys simulation that
+   * ranks and picks, `<scenario id>/<journey id, failure id, SLI type, basis, measuring point, or
+   * "goal">` for one that writes SLI specifications,
    * `<scenario id>/<sentence id, rewrite flaw id, backlog item id, "marks", "rewrites", "roadmap", or "goal">`
    * for a postmortem simulation, `<scenario id>/<team id, model id, trap id, response id, "capacity", "toil", "health-report", or "goal">`
    * for an engagement simulation, `<scenario id>/<incident id, mistake kind, "all-correct", action id, replay id, "summaries", "policy", or "goal">`
@@ -57,7 +59,8 @@ export type LessonDo =
    * `@sra/engine/decision/scenarios` (docs/design/nines-game.md), a path scenario set from
    * `@sra/engine/netpath/scenarios` (docs/design/week-6-follow-the-packet.md), an SLO scenario
    * from `@sra/engine/slo/scenarios` (docs/design/slo-workbench.md), a journeys scenario from
-   * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md), a postmortem scenario
+   * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md, or an SLI specification
+   * scenario from the same registry file, docs/design/week-11-slis.md), a postmortem scenario
    * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md), an engagement
    * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), an
    * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md),
