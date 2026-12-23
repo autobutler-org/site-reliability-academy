@@ -13,7 +13,7 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
  * `@sra/engine/slo/scenarios`, `@sra/engine/journeys/scenarios`,
  * `@sra/engine/postmortem/scenarios`, `@sra/engine/engagement/scenarios`,
  * `@sra/engine/aisummary/scenarios`, `@sra/engine/wheel/scenarios`,
- * `@sra/engine/burnrate/scenarios`), `missionIds` the terminal missions' (`@sra/engine/terminal/missions`) and `pathScenarioIds` the scenarios in each path set, passed in so this stays a pure function of its
+ * `@sra/engine/burnrate/scenarios`, `@sra/engine/replicas/scenarios`), `missionIds` the terminal missions' (`@sra/engine/terminal/missions`) and `pathScenarioIds` the scenarios in each path set, passed in so this stays a pure function of its
  * inputs.
  */
 function scenarioListFor(
@@ -39,6 +39,8 @@ function scenarioListFor(
       return scenarioIds.wheel
     case 'burnrate':
       return scenarioIds.burnrate
+    case 'replicas':
+      return scenarioIds.replicas
     default:
       return tool satisfies never
   }

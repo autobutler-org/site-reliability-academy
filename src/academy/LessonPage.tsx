@@ -9,6 +9,7 @@ import { findJourneyScenario, findSliSpecScenario } from '@sra/engine/journeys/s
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
 import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
+import { findFailureScenarioSet } from '@sra/engine/replicas/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
 import { findWheelScenario } from '@sra/engine/wheel/scenarios'
@@ -32,6 +33,7 @@ import { PathExplorer } from '../features/netpath'
 import { NinesGame, PolicyNegotiation } from '../features/nines'
 import { target } from '../features/nines/format'
 import { PostmortemPlayer } from '../features/postmortem'
+import { FailureModelPlayer } from '../features/replicas'
 import { SloWorkbench } from '../features/slo'
 import { WheelPlayer } from '../features/wheel'
 import { Markdown } from '../features/shared/Markdown'
@@ -347,6 +349,15 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
             {burnRateScenario && (
               <BurnRateSimulator scenario={burnRateScenario} newSeed={randomSeed} />
             )}
+          </>
+        )
+      }
+      case 'replicas': {
+        const replicaSet = findFailureScenarioSet(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {replicaSet && <FailureModelPlayer set={replicaSet} newSeed={randomSeed} />}
           </>
         )
       }

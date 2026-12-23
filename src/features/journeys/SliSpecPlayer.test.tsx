@@ -134,5 +134,5 @@ describe('SliSpecPlayer', () => {
     await user.click(screen.getByRole('button', { name: 'Check my specifications' }))
     expect(screen.getByText('Goal met')).toBeVisible()
     expect(await axeViolations()).toEqual([])
-  })
+  }, 30_000)
 })

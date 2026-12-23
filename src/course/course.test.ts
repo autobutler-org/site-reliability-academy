@@ -23,6 +23,8 @@ import {
 import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
 import { REWRITE_FLAWS } from '@sra/engine/postmortem'
 import { findPostmortemScenario, POSTMORTEM_SCENARIOS } from '@sra/engine/postmortem/scenarios'
+import { OUTCOME_LABELS } from '@sra/engine/replicas'
+import { FAILURE_SCENARIO_SETS, findFailureScenarioSet } from '@sra/engine/replicas/scenarios'
 import { findSloScenario, SLO_SCENARIOS } from '@sra/engine/slo/scenarios'
 import { findMission, MISSIONS } from '@sra/engine/terminal/missions'
 import { findWheelScenario, WHEEL_SCENARIOS } from '@sra/engine/wheel/scenarios'
@@ -31,6 +33,7 @@ import { EVERYONE_LESSONS } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import { PHASE_2_LESSONS } from './lessons/phase2'
 import { PHASE_3_LESSONS } from './lessons/phase3'
+import { PHASE_6_LESSONS } from './lessons/phase6'
 import {
   COURSE,
   findLesson,
@@ -64,6 +67,7 @@ const SCENARIO_IDS = {
   aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
   wheel: WHEEL_SCENARIOS.map((scenario) => scenario.id),
   burnrate: [...BURN_RATE_SCENARIOS, ...BURN_RATE_SCENARIO_SETS].map((item) => item.id),
+  replicas: FAILURE_SCENARIO_SETS.map((set) => set.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 const PATH_SCENARIO_IDS = Object.fromEntries(
@@ -246,6 +250,14 @@ describe('validateCourse', () => {
     expect(
       validateCourse(wrongBurnRate, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
     ).toContain('lesson "wrong-burnrate" refers to unknown burnrate scenario "nines-half-year"')
+    const wrongReplicas = withLesson(
+      lesson('wrong-replicas', {
+        do: { kind: 'simulation', tool: 'replicas', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(
+      validateCourse(wrongReplicas, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-replicas" refers to unknown replicas scenario "nines-half-year"')
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -470,6 +482,15 @@ describe('lesson checklists (#19, #24)', () => {
           ]
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
         }
+        case 'replicas': {
+          const set = findFailureScenarioSet(scenarioId)!
+          const moments = [
+            ...set.scenarios.map((scenario) => scenario.id),
+            ...Object.keys(OUTCOME_LABELS),
+            'goal',
+          ]
+          return new Set(moments.map((moment) => `${set.id}/${moment}`))
+        }
         default:
           return tool satisfies never
       }
@@ -482,6 +503,7 @@ describe('lesson checklists (#19, #24)', () => {
     ...PHASE_1_LESSONS,
     ...PHASE_2_LESSONS,
     ...PHASE_3_LESSONS,
+    ...PHASE_6_LESSONS,
     ...EVERYONE_LESSONS,
   ]) {
     it(`${lesson.id} has four to six items, each traced to something it plays`, () => {
@@ -500,6 +522,7 @@ describe('lesson checklists (#19, #24)', () => {
       ...PHASE_1_LESSONS,
       ...PHASE_2_LESSONS,
       ...PHASE_3_LESSONS,
+      ...PHASE_6_LESSONS,
       ...EVERYONE_LESSONS,
     ]) {
       expect(
@@ -797,6 +820,54 @@ describe('week 13 (#9)', () => {
       'blip-and-reset-safe',
       'action-and-scope',
     ])
+  })
+})
+
+describe('week 24 (#13)', () => {
+  const distributed = findLesson(COURSE, 'distributed-systems-failure-models')!
+
+  it('lives in week 24 of Practitioner and plays the six-scenario on-call failure models set', () => {
+    expect(findUnit(COURSE, 'week-24')?.lessons.map((lesson) => lesson.id)).toEqual([
+      'distributed-systems-failure-models',
+    ])
+    expect(
+      placementsOf(COURSE, 'distributed-systems-failure-models').map((p) => p.track.id)
+    ).toEqual(['practitioner'])
+    expect(findUnit(COURSE, 'week-24')?.tiers).toEqual(['browser'])
+    expect(distributed.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'replicas',
+      scenario: 'on-call-failure-models',
+    })
+    const set = findFailureScenarioSet('on-call-failure-models')
+    expect(set?.scenarios).toHaveLength(6)
+    expect(set?.requiredCorrect).toBe(5)
+    expect(distributed.keep).toBeUndefined()
+  })
+
+  it('carries a written brief with a linked partition/failover outage, no tool walkthrough, and tool notes', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(distributed.brief).toContain(heading)
+    }
+    expect(distributed.brief).toContain(
+      'https://github.blog/news-insights/company-news/oct21-post-incident-analysis/'
+    )
+    expect(distributed.brief).not.toMatch(/Run simulation and compare|New tie-break seed/)
+    expect(distributed.notes).toContain('Run simulation and compare')
+    expect(distributed.notes).toContain('R + W > N')
+  })
+
+  it('links SRE book ch. 23 and 26, the GitHub write-up, and Designing Data-Intensive Applications as reading, each with a reason', () => {
+    const links = distributed.reading ?? []
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(new Set(links.map((item) => item.href))).toEqual(
+      new Set([
+        'https://sre.google/sre-book/managing-critical-state/',
+        'https://sre.google/sre-book/data-integrity/',
+        'https://github.blog/news-insights/company-news/oct21-post-incident-analysis/',
+        'https://dataintensive.net/',
+      ])
+    )
   })
 })
 
