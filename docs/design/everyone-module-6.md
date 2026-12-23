@@ -39,6 +39,7 @@ Module 6 introduces a third Wheel of Misfortune incident, **`notebooks-export-ou
   `validateScenario`. Role-specific views (`LIAISON_NODES` and `COMMS_NODES`) attach separately onto
   those shared nodes, so Practitioner week 16 can later attach `'commander'` and `'ops'` views onto
   the exact same incident events and pair a product person with an engineer on `INC-204`.
+  Week 16 has since attached: see [`week-16-incident-management.md`](week-16-incident-management.md).
 
 All lesson material is original. _Site Reliability Engineering_ (ch. 14), _The Site Reliability
 Workbook_ (ch. 9), PagerDuty's Incident Response Documentation, and AWS's February 28, 2017 S3

@@ -129,7 +129,8 @@ Every lesson page has the same four parts:
   (`inkwell-ai-incident-room/delete-data`), a replay incident
   (`inkwell-ai-incident-room/replay-db-saturation`), `summaries`, `policy`, or `goal`;
   `'wheel'` runs a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
-  (`docs/design/wheel-of-misfortune.md`, `docs/design/everyone-module-6.md`), whose `from` names a
+  (`docs/design/wheel-of-misfortune.md`, `docs/design/everyone-module-6.md`,
+  `docs/design/week-16-incident-management.md`), whose `from` names a
   role (`notebooks-export-outage/liaison`), a node ID, a choice ID
   (`notebooks-export-outage/liaison-call-sev2`), an event ID, or `goal`; `'burnrate'` runs a
   burn-rate alert scenario or progression set from `@sra/engine/burnrate/scenarios`

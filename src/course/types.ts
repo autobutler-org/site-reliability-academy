@@ -76,7 +76,8 @@ export type LessonDo =
    * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), an
    * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md),
    * a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
-   * (docs/design/wheel-of-misfortune.md, docs/design/everyone-module-6.md), a burn-rate alert
+   * (docs/design/wheel-of-misfortune.md, docs/design/everyone-module-6.md,
+   * docs/design/week-16-incident-management.md), a burn-rate alert
    * scenario or progression set from `@sra/engine/burnrate/scenarios`
    * (docs/design/burn-rate-simulator.md, docs/design/week-13-alerting.md), or a failure-models
    * scenario set from `@sra/engine/replicas/scenarios`
