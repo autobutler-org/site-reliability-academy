@@ -79,6 +79,65 @@ export const runAppEffect = async (
       )
       return
     }
+    case 'api_list_alerts': {
+      const result = await env.api.listAlerts(effect.attemptId)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'alerts_loaded',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              alerts: result.value.alerts,
+            }
+          : {
+              type: 'alerts_load_failed',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'api_acknowledge_alert': {
+      const result = await env.api.acknowledgeAlert(effect.attemptId, effect.alertId)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'alert_acknowledged',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              alert: result.value,
+            }
+          : {
+              type: 'alert_action_failed',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              alertId: effect.alertId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'api_silence_alert': {
+      const result = await env.api.silenceAlert(effect.attemptId, effect.alertId, effect.request)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'alert_silenced',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              alert: result.value,
+            }
+          : {
+              type: 'alert_action_failed',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              alertId: effect.alertId,
+              error: result.error,
+            }
+      )
+      return
+    }
     case 'storage_save': {
       const saved = saveAppState(env.storage, effect.snapshot)
       if (saved.kind === 'err') {

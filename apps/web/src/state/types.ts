@@ -1,5 +1,7 @@
 import type { AttemptEvent, InvalidTransition } from '@sra/domain/attempt'
 import type {
+  Alert,
+  AlertId,
   ApiError,
   Attempt,
   AttemptId,
@@ -7,12 +9,30 @@ import type {
   Grade,
   Learner,
   MeResponse,
+  SilenceAlertRequest,
   StartAttemptRequest,
   SubmitAttemptRequest,
 } from '@sra/domain/contract'
 import type { ParseIssue } from '@sra/domain/parse'
 
 export type ClockPreference = 'timed' | 'untimed'
+
+export type AlertFilter = 'firing' | 'acknowledged' | 'silenced' | 'resolved' | 'all'
+
+export type AlertSyncStatus = { readonly status: 'idle' } | { readonly status: 'loading' }
+
+export type AlertActionKind = 'ack' | 'silence'
+
+export type PendingAlertAction = {
+  readonly alertId: AlertId
+  readonly kind: AlertActionKind
+}
+
+export type ExerciseAlertsState = {
+  readonly sync: AlertSyncStatus
+  readonly pendingActions: readonly PendingAlertAction[]
+  readonly error: ApiError | null
+}
 
 export type PauseState =
   | { readonly status: 'running'; readonly totalPausedMs: number }
@@ -45,6 +65,7 @@ export type ExerciseState = {
   readonly draftNote: string
   readonly clockPreference: ClockPreference
   readonly lastError: ExerciseError | null
+  readonly alerts: ExerciseAlertsState
 }
 
 export type SessionState =
@@ -144,6 +165,51 @@ export type AppEvent =
       readonly preference: ClockPreference
     }
   | { readonly type: 'exercise_error_dismissed'; readonly exerciseId: ExerciseId }
+  | { readonly type: 'alerts_load_requested'; readonly exerciseId: ExerciseId }
+  | {
+      readonly type: 'alerts_loaded'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly alerts: readonly Alert[]
+    }
+  | {
+      readonly type: 'alerts_load_failed'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly error: ApiError
+    }
+  | {
+      readonly type: 'alert_ack_requested'
+      readonly exerciseId: ExerciseId
+      readonly alertId: AlertId
+    }
+  | {
+      readonly type: 'alert_acknowledged'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly alert: Alert
+    }
+  | {
+      readonly type: 'alert_silence_requested'
+      readonly exerciseId: ExerciseId
+      readonly alertId: AlertId
+      readonly durationMs: number
+      readonly reason: string
+    }
+  | {
+      readonly type: 'alert_silenced'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly alert: Alert
+    }
+  | {
+      readonly type: 'alert_action_failed'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly alertId: AlertId
+      readonly error: ApiError
+    }
+  | { readonly type: 'alerts_error_dismissed'; readonly exerciseId: ExerciseId }
   | { readonly type: 'storage_save_failed'; readonly message: string }
   | { readonly type: 'app_reset' }
 
@@ -164,6 +230,24 @@ export type AppEffect =
       readonly exerciseId: ExerciseId
       readonly attemptId: AttemptId
       readonly request: SubmitAttemptRequest
+    }
+  | {
+      readonly type: 'api_list_alerts'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+    }
+  | {
+      readonly type: 'api_acknowledge_alert'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly alertId: AlertId
+    }
+  | {
+      readonly type: 'api_silence_alert'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly alertId: AlertId
+      readonly request: SilenceAlertRequest
     }
   | {
       readonly type: 'storage_save'

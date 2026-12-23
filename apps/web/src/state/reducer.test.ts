@@ -1,16 +1,35 @@
 import { notStarted, transition, type AlertDetails } from '@sra/domain/attempt'
-import type { Attempt, AttemptId, ExerciseId, Learner, MeResponse } from '@sra/domain/contract'
+import type {
+  Alert,
+  Attempt,
+  AttemptId,
+  ExerciseId,
+  Learner,
+  MeResponse,
+} from '@sra/domain/contract'
 import { parseAlertId, parseAttemptId, parseExerciseId, parseLearnerId } from '@sra/domain/ids'
 import { seedFromKey } from '@sra/domain/random'
+import { err } from '@sra/domain/result'
 import { describe, expect, it } from 'vitest'
 
+import type { ApiClient } from '../api/client'
+import { createMemoryApiClient } from '../api/memory'
+import { createAppRuntime } from './interpreter'
 import { emptyExerciseState, initialAppState, replayAppEvents, update } from './reducer'
 import {
+  canAcknowledgeAlert,
   canPauseExercise,
   canRestartExercise,
+  canSilenceAlert,
   getExerciseState,
   selectActiveAttempt,
+  selectAlertCounts,
+  selectAlertFiringDurationMs,
+  selectAttemptAlerts,
   selectEffectiveElapsedMs,
+  selectFilteredAlerts,
+  selectPendingAlertAction,
+  selectSilenceRemainingMs,
 } from './selectors'
 import type { AppEvent, AppState } from './types'
 
@@ -517,5 +536,407 @@ describe('application state reducer', () => {
       },
     ])
     expect(selectActiveAttempt(firstReplay, PRACTICE_ID)).toEqual(graded)
+  })
+
+  it('loads, merges, acknowledges, and silences alerts deterministically with guards and selectors', () => {
+    const attempt1 = runningAttempt(ATTEMPT_1_ID, MODULE_FINAL_ID, 'module_final')
+    const alertAId = must(parseAlertId('alert-error-rate'))
+    const alertBId = must(parseAlertId('alert-disk-full'))
+    const alertCId = must(parseAlertId('c3a1b2d4e5f60718'))
+
+    const firingA: Alert = {
+      id: alertAId,
+      name: 'HighErrorRate',
+      labels: { alertname: 'HighErrorRate', service: 'checkout' },
+      annotations: { summary: 'Errors elevated', description: '5xx > 5%' },
+      severity: 'critical',
+      status: 'firing',
+      source: 'scripted',
+      firedAt: 1_000,
+    }
+    const firingB: Alert = {
+      id: alertBId,
+      name: 'DiskFull',
+      labels: { alertname: 'DiskFull' },
+      annotations: { summary: 'Disk at 95%', description: '' },
+      severity: 'warning',
+      status: 'firing',
+      source: 'scripted',
+      firedAt: 1_500,
+    }
+    const clusterC: Alert = {
+      id: alertCId,
+      name: 'PodCrashLoop',
+      labels: { alertname: 'PodCrashLoop', namespace: 'payments' },
+      annotations: { summary: 'Pod restarting', description: '' },
+      severity: 'info',
+      status: 'resolved',
+      source: 'alertmanager',
+      firedAt: 1_200,
+      resolvedAt: 2_700,
+    }
+
+    expect(
+      update(initialAppState(), { type: 'alerts_load_requested', exerciseId: MODULE_FINAL_ID })
+        .effects
+    ).toEqual([])
+    expect(selectAttemptAlerts(emptyExerciseState(MODULE_FINAL_ID))).toEqual([])
+
+    const loadedAttempt = update(initialAppState(), {
+      type: 'attempt_loaded',
+      exerciseId: MODULE_FINAL_ID,
+      attempt: {
+        ...attempt1,
+        state:
+          attempt1.state.status === 'running'
+            ? { ...attempt1.state, alerts: [firingA] }
+            : attempt1.state,
+      },
+    }).state
+
+    const loadRequested = update(loadedAttempt, {
+      type: 'alerts_load_requested',
+      exerciseId: MODULE_FINAL_ID,
+    })
+    expect(loadRequested.effects).toEqual([
+      { type: 'api_list_alerts', exerciseId: MODULE_FINAL_ID, attemptId: ATTEMPT_1_ID },
+    ])
+    expect(
+      update(loadRequested.state, { type: 'alerts_load_requested', exerciseId: MODULE_FINAL_ID })
+        .effects
+    ).toEqual([])
+
+    const staleLoad = update(loadRequested.state, {
+      type: 'alerts_loaded',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_2_ID,
+      alerts: [firingB],
+    })
+    expect(staleLoad.state).toBe(loadRequested.state)
+
+    const merged = update(loadRequested.state, {
+      type: 'alerts_loaded',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      alerts: [firingB, clusterC],
+    })
+    const mergedExercise = getExerciseState(merged.state, MODULE_FINAL_ID)
+    const alerts = selectAttemptAlerts(mergedExercise)
+    expect(alerts).toEqual([firingA, firingB, clusterC])
+    expect(selectAlertCounts(alerts)).toEqual({
+      firing: 2,
+      acknowledged: 0,
+      silenced: 0,
+      resolved: 1,
+      all: 3,
+    })
+    expect(selectFilteredAlerts(alerts, 'firing')).toEqual([firingA, firingB])
+    expect(selectFilteredAlerts(alerts, 'resolved')).toEqual([clusterC])
+    expect(selectFilteredAlerts(alerts, 'all')).toEqual([firingA, firingB, clusterC])
+    expect(selectAlertFiringDurationMs(firingA, 4_000)).toBe(3_000)
+    expect(selectAlertFiringDurationMs(clusterC, 9_000)).toBe(1_500)
+    expect(selectSilenceRemainingMs(firingA, 4_000)).toBeNull()
+    expect(canAcknowledgeAlert(mergedExercise, firingA)).toBe(true)
+    expect(canAcknowledgeAlert(mergedExercise, clusterC)).toBe(false)
+    expect(canSilenceAlert(mergedExercise, firingA)).toBe(true)
+    expect(canSilenceAlert(mergedExercise, clusterC)).toBe(false)
+
+    const ackRequested = update(merged.state, {
+      type: 'alert_ack_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: alertAId,
+    })
+    expect(ackRequested.effects).toEqual([
+      {
+        type: 'api_acknowledge_alert',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_1_ID,
+        alertId: alertAId,
+      },
+    ])
+    expect(
+      selectPendingAlertAction(getExerciseState(ackRequested.state, MODULE_FINAL_ID), alertAId)
+    ).toBe('ack')
+    expect(
+      update(ackRequested.state, {
+        type: 'alert_ack_requested',
+        exerciseId: MODULE_FINAL_ID,
+        alertId: alertAId,
+      }).effects
+    ).toEqual([])
+
+    const ackedAlert: Alert = {
+      ...firingA,
+      status: 'acknowledged',
+      acknowledgedAt: 2_500,
+    }
+    const acked = update(ackRequested.state, {
+      type: 'alert_acknowledged',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      alert: ackedAlert,
+    })
+    expect(
+      selectPendingAlertAction(getExerciseState(acked.state, MODULE_FINAL_ID), alertAId)
+    ).toBeNull()
+    expect(
+      selectFilteredAlerts(
+        selectAttemptAlerts(getExerciseState(acked.state, MODULE_FINAL_ID)),
+        'acknowledged'
+      )
+    ).toEqual([ackedAlert])
+    expect(
+      update(acked.state, {
+        type: 'alert_ack_requested',
+        exerciseId: MODULE_FINAL_ID,
+        alertId: alertAId,
+      }).effects
+    ).toEqual([])
+
+    const badSilence = update(acked.state, {
+      type: 'alert_silence_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: alertAId,
+      durationMs: 60_000,
+      reason: '   ',
+    })
+    expect(badSilence.effects).toEqual([])
+    expect(getExerciseState(badSilence.state, MODULE_FINAL_ID).alerts.error).toEqual({
+      code: 'bad_request',
+      message: 'Silence requires a positive duration and a reason.',
+    })
+
+    const dismissedAlertError = update(badSilence.state, {
+      type: 'alerts_error_dismissed',
+      exerciseId: MODULE_FINAL_ID,
+    })
+    expect(getExerciseState(dismissedAlertError.state, MODULE_FINAL_ID).alerts.error).toBeNull()
+    expect(
+      update(dismissedAlertError.state, {
+        type: 'alerts_error_dismissed',
+        exerciseId: MODULE_FINAL_ID,
+      }).state
+    ).toBe(dismissedAlertError.state)
+
+    const silenceRequested = update(dismissedAlertError.state, {
+      type: 'alert_silence_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: alertAId,
+      durationMs: 300_000,
+      reason: '  Known rollback  ',
+    })
+    expect(silenceRequested.effects).toEqual([
+      {
+        type: 'api_silence_alert',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_1_ID,
+        alertId: alertAId,
+        request: { durationMs: 300_000, reason: 'Known rollback' },
+      },
+    ])
+    expect(
+      selectPendingAlertAction(getExerciseState(silenceRequested.state, MODULE_FINAL_ID), alertAId)
+    ).toBe('silence')
+
+    const silencedAlert: Alert = {
+      ...firingA,
+      status: 'silenced',
+      acknowledgedAt: 2_500,
+      silencedUntil: 303_000,
+    }
+    const silenced = update(silenceRequested.state, {
+      type: 'alert_silenced',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      alert: silencedAlert,
+    })
+    expect(selectSilenceRemainingMs(silencedAlert, 103_000)).toBe(200_000)
+    expect(selectSilenceRemainingMs(silencedAlert, 400_000)).toBe(0)
+    expect(
+      selectFilteredAlerts(
+        selectAttemptAlerts(getExerciseState(silenced.state, MODULE_FINAL_ID)),
+        'silenced'
+      )
+    ).toEqual([silencedAlert])
+
+    const resolvedSilence = update(silenced.state, {
+      type: 'alert_silence_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: alertCId,
+      durationMs: 60_000,
+      reason: 'Already resolved',
+    })
+    expect(resolvedSilence.effects).toEqual([])
+
+    const loadFailed = update(silenced.state, {
+      type: 'alerts_load_failed',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      error: { code: 'network', message: 'Alert sync failed' },
+    })
+    expect(getExerciseState(loadFailed.state, MODULE_FINAL_ID).alerts.error).toEqual({
+      code: 'network',
+      message: 'Alert sync failed',
+    })
+    expect(
+      update(loadFailed.state, {
+        type: 'alerts_load_failed',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_2_ID,
+        error: { code: 'network', message: 'Stale error' },
+      }).state
+    ).toBe(loadFailed.state)
+
+    const actionFailed = update(ackRequested.state, {
+      type: 'alert_action_failed',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      alertId: alertAId,
+      error: { code: 'conflict', message: 'Already acknowledged' },
+    })
+    expect(
+      selectPendingAlertAction(getExerciseState(actionFailed.state, MODULE_FINAL_ID), alertAId)
+    ).toBeNull()
+    expect(getExerciseState(actionFailed.state, MODULE_FINAL_ID).alerts.error).toEqual({
+      code: 'conflict',
+      message: 'Already acknowledged',
+    })
+    expect(
+      update(actionFailed.state, {
+        type: 'alert_action_failed',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_2_ID,
+        alertId: alertAId,
+        error: { code: 'conflict', message: 'Stale' },
+      }).state
+    ).toBe(actionFailed.state)
+  })
+
+  it('runs alert load, ack, silence, and Alertmanager ingest effects through createMemoryApiClient and replays deterministically', async () => {
+    let clock = 1_700_000_000_000
+    const errorRateId = must(parseAlertId('alert-error-rate'))
+    const noiseId = must(parseAlertId('alert-disk-filling'))
+    const api = createMemoryApiClient({
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+      exercises: [
+        {
+          id: MODULE_FINAL_ID,
+          policy: { pressure: 'module_final' },
+          variants: ['variant-a', 'variant-b'],
+          scriptedAlerts: [
+            {
+              id: errorRateId,
+              name: 'HighErrorRate',
+              labels: { alertname: 'HighErrorRate', service: 'checkout' },
+              annotations: { summary: 'Checkout 5xx elevated', description: 'Error rate > 5%' },
+              severity: 'critical',
+            },
+            {
+              id: noiseId,
+              name: 'DiskFilling',
+              labels: { alertname: 'DiskFilling' },
+              annotations: { summary: 'Disk usage above 80%', description: '' },
+              severity: 'info',
+            },
+          ],
+        },
+      ],
+    })
+
+    const recordedEvents: AppEvent[] = []
+    const runtime = createAppRuntime({
+      env: { api, storage: undefined },
+      onEvent: (event) => {
+        recordedEvents.push(event)
+      },
+    })
+
+    await runtime.dispatch({ type: 'attempt_start_requested', exerciseId: MODULE_FINAL_ID })
+    const startedAttempt = selectActiveAttempt(runtime.getState(), MODULE_FINAL_ID)
+    if (!startedAttempt) throw new Error('Expected started attempt')
+
+    await runtime.dispatch({
+      type: 'alert_ack_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: errorRateId,
+    })
+    await runtime.dispatch({
+      type: 'alert_silence_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: noiseId,
+      durationMs: 300_000,
+      reason: 'Scheduled log rotation',
+    })
+
+    const tokenResult = await api.issueRunnerToken(startedAttempt.id)
+    if (tokenResult.kind !== 'ok') throw new Error('Expected runner token')
+    await api.ingestAlertmanager(tokenResult.value.token, {
+      version: '4',
+      status: 'firing',
+      alerts: [
+        {
+          status: 'firing',
+          labels: { alertname: 'HighLatency', severity: 'warning', service: 'api' },
+          annotations: { summary: 'p99 latency above 1s', description: 'Check DB pool' },
+          startsAt: '2026-12-23T09:52:26.000Z',
+          endsAt: '0001-01-01T00:00:00Z',
+          fingerprint: must(parseAlertId('c3a1b2d4e5f60718')),
+        },
+      ],
+    })
+
+    await runtime.dispatch({ type: 'alerts_load_requested', exerciseId: MODULE_FINAL_ID })
+
+    const alerts = selectAttemptAlerts(getExerciseState(runtime.getState(), MODULE_FINAL_ID))
+    expect(alerts.map((alert) => [alert.name, alert.status, alert.source])).toEqual([
+      ['HighErrorRate', 'acknowledged', 'scripted'],
+      ['DiskFilling', 'silenced', 'scripted'],
+      ['HighLatency', 'firing', 'alertmanager'],
+    ])
+
+    const replayed = replayAppEvents(initialAppState(), recordedEvents)
+    expect(replayed).toEqual(runtime.getState())
+
+    const failingApi: ApiClient = {
+      ...api,
+      listAlerts: async () => err({ code: 'network', message: 'Offline' }),
+      acknowledgeAlert: async () => err({ code: 'conflict', message: 'Already acked' }),
+      silenceAlert: async () => err({ code: 'server_error', message: 'Alertmanager down' }),
+    }
+    const failingRuntime = createAppRuntime({
+      env: { api: failingApi, storage: undefined },
+      initialState: runtime.getState(),
+    })
+
+    await failingRuntime.dispatch({ type: 'alerts_load_requested', exerciseId: MODULE_FINAL_ID })
+    expect(getExerciseState(failingRuntime.getState(), MODULE_FINAL_ID).alerts.error).toEqual({
+      code: 'network',
+      message: 'Offline',
+    })
+
+    await failingRuntime.dispatch({
+      type: 'alert_ack_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: must(parseAlertId('c3a1b2d4e5f60718')),
+    })
+    expect(getExerciseState(failingRuntime.getState(), MODULE_FINAL_ID).alerts.error).toEqual({
+      code: 'conflict',
+      message: 'Already acked',
+    })
+
+    await failingRuntime.dispatch({
+      type: 'alert_silence_requested',
+      exerciseId: MODULE_FINAL_ID,
+      alertId: must(parseAlertId('c3a1b2d4e5f60718')),
+      durationMs: 60_000,
+      reason: 'Testing failure path',
+    })
+    expect(getExerciseState(failingRuntime.getState(), MODULE_FINAL_ID).alerts.error).toEqual({
+      code: 'server_error',
+      message: 'Alertmanager down',
+    })
   })
 })

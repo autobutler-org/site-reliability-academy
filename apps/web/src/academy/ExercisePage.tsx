@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 
 import { loadOutline } from '@sra/content/outline'
 import { formatFileError, type ContentFileError } from '@sra/content/parse'
+import type { AlertId } from '@sra/domain/contract'
 import type { Course } from '@sra/domain/course'
 import { parseExerciseId } from '@sra/domain/ids'
 import { pipe } from '@sra/domain/fn'
@@ -25,6 +26,7 @@ import {
   canRestartExercise,
   getExerciseState,
   selectActiveAttempt,
+  selectAttemptAlerts,
   selectEffectiveElapsedMs,
   useAppDispatch,
   useAppState,
@@ -32,6 +34,7 @@ import {
   type ExerciseState,
 } from '../state'
 import { Badge, Button, Card, Dialog, Heading, Table, type TableColumn, type TableRow } from '../ui'
+import { AlertsInbox } from './AlertsInbox'
 import {
   attemptStatusBadge,
   findExerciseInCourse,
@@ -68,6 +71,10 @@ export type ExerciseViewProps = {
   readonly onDraftNoteChange: (note: string) => void
   readonly onClockPreferenceChange: (preference: ClockPreference) => void
   readonly onDismissError: () => void
+  readonly onRefreshAlerts?: () => void
+  readonly onAcknowledgeAlert?: (alertId: AlertId) => void
+  readonly onSilenceAlert?: (alertId: AlertId, durationMs: number, reason: string) => void
+  readonly onDismissAlertsError?: () => void
 }
 
 export type ExercisePageProps = {
@@ -118,6 +125,10 @@ export function ExerciseView({
   onDraftNoteChange,
   onClockPreferenceChange,
   onDismissError,
+  onRefreshAlerts,
+  onAcknowledgeAlert,
+  onSilenceAlert,
+  onDismissAlertsError,
 }: ExerciseViewProps) {
   const [restartDialogOpen, setRestartDialogOpen] = useState(false)
   const notesId = useId()
@@ -376,6 +387,21 @@ export function ExerciseView({
         </div>
       </Card>
 
+      {activeAttempt &&
+        activeAttempt.state.status !== 'not_started' &&
+        onAcknowledgeAlert &&
+        onSilenceAlert && (
+          <AlertsInbox
+            key={activeAttempt.id}
+            exercise={exercise}
+            now={now}
+            onRefresh={onRefreshAlerts}
+            onAcknowledge={onAcknowledgeAlert}
+            onSilence={onSilenceAlert}
+            onDismissError={onDismissAlertsError}
+          />
+        )}
+
       {runtime && (
         <div className={styles.workspaceSlot}>
           <LabWorkspace controller={runtime} paused={isPaused} />
@@ -559,11 +585,18 @@ function ConnectedExercise({
     now,
   })
 
-  const timerActive =
-    entry.exercise.pressure !== 'practice' &&
-    exercise.clockPreference === 'timed' &&
+  const alerts = selectAttemptAlerts(exercise)
+  const hasLiveAlerts =
     exercise.phase.status === 'active' &&
-    activeAttempt?.state.status === 'running'
+    activeAttempt?.state.status === 'running' &&
+    alerts.some((alert) => alert.status === 'firing' || alert.status === 'silenced')
+
+  const timerActive =
+    hasLiveAlerts ||
+    (entry.exercise.pressure !== 'practice' &&
+      exercise.clockPreference === 'timed' &&
+      exercise.phase.status === 'active' &&
+      activeAttempt?.state.status === 'running')
 
   const clockNow = useClock(timerActive, now)
   const readTimestamp = now ?? defaultNow
@@ -584,6 +617,14 @@ function ConnectedExercise({
         dispatch({ type: 'clock_preference_changed', exerciseId, preference })
       }
       onDismissError={() => dispatch({ type: 'exercise_error_dismissed', exerciseId })}
+      onRefreshAlerts={() => dispatch({ type: 'alerts_load_requested', exerciseId })}
+      onAcknowledgeAlert={(alertId) =>
+        dispatch({ type: 'alert_ack_requested', exerciseId, alertId })
+      }
+      onSilenceAlert={(alertId, durationMs, reason) =>
+        dispatch({ type: 'alert_silence_requested', exerciseId, alertId, durationMs, reason })
+      }
+      onDismissAlertsError={() => dispatch({ type: 'alerts_error_dismissed', exerciseId })}
     />
   )
 }

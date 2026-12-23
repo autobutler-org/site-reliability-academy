@@ -1,6 +1,8 @@
 import type { Course, RunsIn } from '@sra/domain/course'
 import {
   parseActId,
+  parseAlertId,
+  parseAttemptId,
   parseExerciseId,
   parseLectureId,
   parseModuleId,
@@ -660,6 +662,126 @@ describe('ExercisePage', () => {
       ).toBeVisible()
     })
     expect(screen.getByText('dns-resolution')).toBeVisible()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('wires the AlertsInbox into ExercisePage for active attempts with scripted and Alertmanager alerts', async () => {
+    const user = userEvent.setup()
+    let clock = 1_700_000_000_000
+    const errorRateId = must(parseAlertId('alert-checkout-5xx'))
+    const diskNoiseId = must(parseAlertId('alert-disk-noise'))
+    const clusterFingerprint = must(parseAlertId('a1b2c3d4e5f60718'))
+
+    const api = createMemoryApiClient({
+      now: () => clock,
+      exercises: [
+        {
+          id: BROWSER_OUTAGE_ID,
+          policy: { pressure: 'module_final' },
+          variants: ['variant-a', 'variant-b'],
+          scriptedAlerts: [
+            {
+              id: errorRateId,
+              name: 'CheckoutHighErrorRate',
+              labels: { alertname: 'CheckoutHighErrorRate', service: 'checkout' },
+              annotations: {
+                summary: 'Checkout 5xx rate above 5%',
+                description: 'Users see payment failures.',
+              },
+              severity: 'critical',
+            },
+            {
+              id: diskNoiseId,
+              name: 'LogDiskUsageHigh',
+              labels: { alertname: 'LogDiskUsageHigh', host: 'worker-2' },
+              annotations: {
+                summary: 'Worker log disk above 80%',
+                description: 'Rotates at top of the hour.',
+              },
+              severity: 'info',
+            },
+          ],
+        },
+      ],
+    })
+
+    renderExercise({ exerciseId: BROWSER_OUTAGE_ID, api, now: () => clock })
+
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Alerts inbox' })
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Alerts inbox' })).toBeInTheDocument()
+    })
+
+    expect(screen.getByText('2 firing')).toBeInTheDocument()
+    expect(screen.getByText('CheckoutHighErrorRate')).toBeInTheDocument()
+    expect(screen.getByText('service=checkout')).toBeInTheDocument()
+    expect(screen.getByText('LogDiskUsageHigh')).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    clock += 30_000
+    const ackButton = screen.getByRole('button', { name: 'Acknowledge CheckoutHighErrorRate' })
+    ackButton.focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Firing (1)' })).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Acknowledged (1)' })).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Silence LogDiskUsageHigh' }))
+    const dialog = screen.getByRole('dialog', { name: 'Silence LogDiskUsageHigh' })
+    await user.selectOptions(within(dialog).getByLabelText('Duration'), String(5 * 60_000))
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Routine log rotation')
+    await user.click(within(dialog).getByRole('button', { name: 'Create silence' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Firing (0)' })).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Silenced (1)' })).toBeInTheDocument()
+    })
+
+    const attemptId = must(parseAttemptId(readDefinition('Attempt ID')))
+    const token = must(await api.issueRunnerToken(attemptId))
+    must(
+      await api.ingestAlertmanager(token.token, {
+        version: '4',
+        status: 'firing',
+        alerts: [
+          {
+            status: 'firing',
+            labels: { alertname: 'PodNotReady', severity: 'warning', namespace: 'web' },
+            annotations: {
+              summary: 'Web pod failed readiness probe',
+              description: 'Endpoint /healthz returned 503.',
+            },
+            startsAt: new Date(clock).toISOString(),
+            endsAt: '0001-01-01T00:00:00Z',
+            fingerprint: clusterFingerprint,
+          },
+        ],
+      })
+    )
+
+    const refreshButton = screen.getByRole('button', { name: 'Refresh alerts' })
+    await user.click(refreshButton)
+
+    await waitFor(() => {
+      expect(screen.getByText('PodNotReady')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Cluster')).toBeInTheDocument()
+    expect(screen.getByRole('log', { name: 'Alert notifications' })).toHaveTextContent(
+      'New warning alert firing: PodNotReady.'
+    )
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+    expect(screen.getByText('Read-only')).toBeInTheDocument()
     expect(await axeViolations()).toEqual([])
   })
 })
