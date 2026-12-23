@@ -21,5 +21,8 @@ test-results
 .claude/*
 !.claude/settings.json
 
+## Saddle's worktrees and local configuration
+.saddle
+
 ## The mission box and its snapshots: `make build/linux-image` builds them
 images/linux/build

@@ -63,6 +63,11 @@ const coreSyntax = [
 const edgeMessage =
   'The network, storage and the DOM live at the edge and are passed in (ADR 0001, convention 1).'
 
+const stateStorageMessage =
+  'Only apps/web/src/state/storage.ts touches browser storage: everything else in apps/web/src/state takes a StorageLike as an argument (ADR 0004).'
+
+const browserStorages = ['localStorage', 'sessionStorage']
+
 const noEdgeGlobals = [
   'error',
   ...['fetch', 'localStorage', 'sessionStorage', 'window', 'document'].map((name) => ({
@@ -87,7 +92,17 @@ const noAmbientTimeOrRandomness = [
 ]
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules', 'playwright-report', 'test-results', '.claude'] },
+  {
+    ignores: [
+      'dist',
+      'coverage',
+      'node_modules',
+      'playwright-report',
+      'test-results',
+      '.claude',
+      '.saddle',
+    ],
+  },
 
   {
     files: ['**/*.{ts,tsx}'],
@@ -127,6 +142,23 @@ export default tseslint.config(
             },
           ],
         },
+      ],
+    },
+  },
+
+  {
+    files: ['apps/web/src/state/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/state/storage.ts', 'apps/web/src/state/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...browserStorages.map((name) => ({ name, message: stateStorageMessage })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...['window', 'globalThis', 'self'].flatMap((object) =>
+          browserStorages.map((property) => ({ object, property, message: stateStorageMessage }))
+        ),
       ],
     },
   },

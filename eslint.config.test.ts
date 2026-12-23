@@ -14,6 +14,9 @@ const engine = 'packages/engine/bad.ts'
 const course = 'apps/web/src/course/bad.ts'
 const progress = 'apps/web/src/progress/progress.ts'
 const stateCore = 'apps/web/src/state/reducer.ts'
+const stateShell = ['apps/web/src/state/AppStateProvider.tsx', 'apps/web/src/state/interpreter.ts']
+const stateStorage = 'apps/web/src/state/storage.ts'
+const contract = 'packages/domain/contract/ids.ts'
 const page = 'apps/web/src/academy/bad.ts'
 
 const pure = [domain, content, engine, course, progress, stateCore]
@@ -127,15 +130,38 @@ const violations = [
   },
   {
     rule: 'no zustand in apps/web/src/state',
-    files: ['apps/web/src/state/AppStateProvider.tsx'],
+    files: [...stateShell, stateStorage],
     code: "import { create } from 'zustand'\n\nexport const used = create\n",
     ruleId: 'no-restricted-imports',
     message: 'zustand',
   },
+  ...['localStorage', 'sessionStorage'].flatMap((name) => [
+    {
+      rule: `no ${name} in apps/web/src/state outside storage.ts`,
+      files: stateShell,
+      code: `export const edge = ${name}\n`,
+      ruleId: 'no-restricted-globals',
+      message: 'storage.ts',
+    },
+    {
+      rule: `no window.${name} in apps/web/src/state outside storage.ts`,
+      files: stateShell,
+      code: `export const edge = () => window.${name}\n`,
+      ruleId: 'no-restricted-properties',
+      message: 'storage.ts',
+    },
+  ]),
   {
     rule: 'no import from outside packages/domain/contract',
-    files: ['packages/domain/contract/ids.ts'],
+    files: [contract],
     code: "import { parseExerciseId } from '../ids'\n\nexport const used = parseExerciseId\n",
+    ruleId: 'no-restricted-imports',
+    message: 'graupel-api',
+  },
+  {
+    rule: 'no workspace package import in packages/domain/contract',
+    files: [contract],
+    code: "import { ok } from '@sra/domain/result'\n\nexport const used = ok\n",
     ruleId: 'no-restricted-imports',
     message: 'graupel-api',
   },
@@ -214,6 +240,16 @@ const allowed = [
       'export const seed = () => Math.random() + Date.now() + new Date().getTime()',
       '',
     ].join('\n'),
+  },
+  {
+    what: 'browser storage in the one adapter that owns it',
+    files: [stateStorage],
+    code: 'export const browserStorage = () => window.localStorage\n',
+  },
+  {
+    what: 'zod and a sibling inside the contract directory',
+    files: [contract],
+    code: "import { z } from 'zod'\n\nimport { used } from './sibling'\n\nexport const schema = z.object({ used: z.literal(used) })\n",
   },
   {
     what: 'mutable local types and let, which existing code keeps',

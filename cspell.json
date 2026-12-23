@@ -4,6 +4,7 @@
   "ignorePaths": [
     ".git",
     ".claude",
+    ".saddle",
     "dist",
     "coverage",
     "node_modules",
