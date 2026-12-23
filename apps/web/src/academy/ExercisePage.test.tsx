@@ -784,4 +784,142 @@ describe('ExercisePage', () => {
     expect(screen.getByText('Read-only')).toBeInTheDocument()
     expect(await axeViolations()).toEqual([])
   })
+
+  it('wires the IncidentRoom into ExercisePage with scripted stakeholders, persisted status updates, symptom clearing reactions, and optional closing humor', async () => {
+    const user = userEvent.setup()
+    let clock = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+    })
+
+    renderExercise({ exerciseId: BROWSER_OUTAGE_ID, api, now: () => clock })
+
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Incident room' })
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Incident room' })).toBeInTheDocument()
+    })
+
+    const timeline = screen.getByRole('list', { name: 'Incident room timeline' })
+    expect(within(timeline).getByText('Taylor Brooks')).toBeInTheDocument()
+    expect(within(timeline).getByText('Support Lead')).toBeInTheDocument()
+    expect(screen.getByText('Status page: No update yet')).toBeInTheDocument()
+
+    // Learner posts a room reply and publishes a structured investigating status-page update
+    await user.type(
+      screen.getByRole('textbox', { name: 'Room message' }),
+      'Looking at the recent web rollout now.'
+    )
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+
+    await waitFor(() => {
+      expect(
+        within(timeline).getByText('Looking at the recent web rollout now.')
+      ).toBeInTheDocument()
+    })
+    expect(within(timeline).getByText('Morgan Diaz')).toBeInTheDocument()
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Status-page summary' }),
+      'Investigating elevated errors after a recent web rollout.'
+    )
+    await user.click(screen.getByRole('button', { name: 'Publish status update' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Status page: Investigating')).toBeInTheDocument()
+    })
+    expect(
+      within(timeline).getByText(/Thanks for posting the investigating update/)
+    ).toBeInTheDocument()
+
+    // Verify communication is persisted on the attempt via ApiClient for rubric grading
+    const attemptId = must(parseAttemptId(readDefinition('Attempt ID')))
+    const persisted = must(await api.getAttempt(attemptId))
+    expect(
+      persisted.state.status === 'running' &&
+        persisted.state.messages.some((message) => message.statusUpdate?.status === 'investigating')
+    ).toBe(true)
+
+    // Clearing the lab symptom triggers Alex Chen's deterministic scripted response
+    await user.click(screen.getByRole('button', { name: 'Roll back web' }))
+    await waitFor(() => {
+      expect(within(timeline).getByText('Alex Chen')).toBeInTheDocument()
+    })
+    expect(
+      within(timeline).getByText('Lab symptom checks report all symptoms cleared.')
+    ).toBeInTheDocument()
+
+    // Publishing resolved after symptom clearance triggers Taylor's all-clear and optional closing note
+    await user.selectOptions(screen.getByLabelText('Status'), 'resolved')
+    await user.type(
+      screen.getByRole('textbox', { name: 'Status-page summary' }),
+      'Rolled back web deployment and verified error rates returned to normal.'
+    )
+    await user.click(screen.getByRole('button', { name: 'Publish status update' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Status page: Resolved')).toBeInTheDocument()
+    })
+    expect(within(timeline).getByText(/Status page is green/)).toBeInTheDocument()
+
+    // On a final, optional closing humor starts collapsed so it never obstructs readability
+    const closingToggle = screen.getByRole('button', { name: 'Show closing note' })
+    expect(closingToggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(closingToggle)
+    expect(screen.getByText(/Plain-text description:/)).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('stops scripted stakeholder timers while practice is paused and resumes them cleanly', async () => {
+    vi.useFakeTimers({
+      now: new Date('2026-12-23T14:00:00.000Z'),
+      shouldAdvanceTime: true,
+    })
+
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => Date.now(),
+    })
+
+    renderExercise({ exerciseId: PRACTICE_ID, api })
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Incident room' })).toBeInTheDocument()
+    })
+
+    // Pause after 20s and let 3 minutes pass: no scripted stakeholder check-in should arrive while paused
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
+    await user.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(
+      screen.getByText(
+        'Incident timeline is paused. Stakeholder timers are stopped until you resume.'
+      )
+    ).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180_000)
+    })
+    const timeline = screen.getByRole('list', { name: 'Incident room timeline' })
+    expect(within(timeline).queryByText('Morgan Diaz')).not.toBeInTheDocument()
+
+    // Resume and advance the remaining 40s: Morgan Diaz's 60s active-time check-in arrives
+    await user.click(screen.getByRole('button', { name: 'Resume' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(40_000)
+    })
+    await waitFor(() => {
+      expect(within(timeline).getByText('Morgan Diaz')).toBeInTheDocument()
+    })
+  })
 })

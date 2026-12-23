@@ -7,9 +7,63 @@ import { initialAppState, update } from './reducer'
 import { clearAppState, saveAppState, type StorageLike } from './storage'
 import type { AppEffect, AppEvent, AppState } from './types'
 
+export type TimerHandle = ReturnType<typeof setTimeout>
+
+export type TimerApi = {
+  readonly setTimeout: (callback: () => void, delayMs: number) => TimerHandle
+  readonly clearTimeout: (handle: TimerHandle) => void
+}
+
+export type EffectScheduler = {
+  readonly schedule: (key: string, delayMs: number, run: () => void) => void
+  readonly cancel: (key: string) => void
+  readonly cancelAll: () => void
+}
+
+const defaultTimerApi: TimerApi = {
+  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+  clearTimeout: (handle) => globalThis.clearTimeout(handle),
+}
+
+export const createTimerScheduler = (timers: TimerApi = defaultTimerApi): EffectScheduler => {
+  const handles = new Map<string, TimerHandle>()
+
+  const cancel = (key: string): void => {
+    const existing = handles.get(key)
+    if (existing !== undefined) {
+      timers.clearTimeout(existing)
+      handles.delete(key)
+    }
+  }
+
+  return {
+    schedule: (key, delayMs, run) => {
+      cancel(key)
+      const handle = timers.setTimeout(
+        () => {
+          handles.delete(key)
+          run()
+        },
+        Math.max(0, delayMs)
+      )
+      handles.set(key, handle)
+    },
+    cancel,
+    cancelAll: () => {
+      for (const handle of handles.values()) {
+        timers.clearTimeout(handle)
+      }
+      handles.clear()
+    },
+  }
+}
+
+const roomTickKey = (exerciseId: string): string => `room:${exerciseId}`
+
 export type EffectEnv = {
   readonly api: ApiClient
   readonly storage: StorageLike | undefined
+  readonly scheduler?: EffectScheduler
 }
 
 export type AppDispatch = (event: AppEvent) => void
@@ -169,6 +223,40 @@ export const runAppEffect = async (
       )
       return
     }
+    case 'api_post_room_message': {
+      const result = await env.api.postRoomMessage(effect.attemptId, effect.request)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'room_message_posted',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              message: result.value,
+            }
+          : {
+              type: 'room_message_post_failed',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'schedule_room_tick': {
+      env.scheduler?.schedule(roomTickKey(effect.exerciseId), effect.delayMs, () => {
+        dispatch({
+          type: 'room_timeline_advanced',
+          exerciseId: effect.exerciseId,
+          attemptId: effect.attemptId,
+          at: effect.fireAt,
+        })
+      })
+      return
+    }
+    case 'cancel_room_tick': {
+      env.scheduler?.cancel(roomTickKey(effect.exerciseId))
+      return
+    }
     case 'api_get_video_manifest': {
       const result = await env.api.getVideoManifest()
       dispatch(
@@ -204,6 +292,7 @@ export const runAppEffect = async (
       return
     }
     case 'storage_clear': {
+      env.scheduler?.cancelAll()
       clearAppState(env.storage)
       return
     }

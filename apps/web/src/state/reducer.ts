@@ -7,9 +7,12 @@ import type {
   Grade,
   LectureId,
   LectureQuizChoice,
+  Message,
+  Sender,
   SignedPlaybackResponse,
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
+import { parseMessageId, parseStakeholderId } from '@sra/domain/ids'
 
 import { toPersistedState } from './persistence'
 import type {
@@ -18,6 +21,7 @@ import type {
   AppEvent,
   AppState,
   ExerciseAlertsState,
+  ExerciseRoomState,
   ExerciseState,
   LectureQuizState,
   LectureState,
@@ -38,6 +42,14 @@ export const emptyAlertsState = (): ExerciseAlertsState => ({
   error: null,
 })
 
+export const emptyRoomState = (): ExerciseRoomState => ({
+  post: { status: 'idle' },
+  error: null,
+  scriptedMessages: [],
+  firedBeatIds: [],
+  symptomCleared: false,
+})
+
 export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
   exerciseId,
   phase: { status: 'idle' },
@@ -46,6 +58,7 @@ export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
   clockPreference: 'timed',
   lastError: null,
   alerts: emptyAlertsState(),
+  room: emptyRoomState(),
 })
 
 export const emptyLectureQuizState = (): LectureQuizState => ({
@@ -194,6 +207,290 @@ const withoutPendingAlert = (
 
 const isAlertPending = (pending: readonly PendingAlertAction[], alertId: AlertId): boolean =>
   pending.some((entry) => entry.alertId === alertId)
+
+const stakeholderSender = (rawId: string, name: string, role: string): Sender => {
+  const parsed = parseStakeholderId(rawId)
+  return parsed.kind === 'ok'
+    ? { kind: 'stakeholder', id: parsed.value, name, role }
+    : { kind: 'system' }
+}
+
+const SYSTEM_SENDER: Sender = { kind: 'system' }
+const TAYLOR_BROOKS: Sender = stakeholderSender('taylor-brooks', 'Taylor Brooks', 'Support Lead')
+const MORGAN_DIAZ: Sender = stakeholderSender('morgan-diaz', 'Morgan Diaz', 'SRE Team Lead')
+const ALEX_CHEN: Sender = stakeholderSender('alex-chen', 'Alex Chen', 'Software Engineer')
+
+type RoomConditionContext = {
+  readonly hasStatusUpdate: boolean
+  readonly symptomCleared: boolean
+}
+
+type TimedStakeholderBeat = {
+  readonly id: string
+  readonly atMs: number
+  readonly sender: Sender
+  readonly body: string
+  readonly condition: (context: RoomConditionContext) => boolean
+}
+
+export const SCRIPTED_STAKEHOLDER_BEATS: readonly TimedStakeholderBeat[] = [
+  {
+    id: 'room-opened',
+    atMs: 0,
+    sender: SYSTEM_SENDER,
+    body: 'Incident room opened. Share updates with stakeholders and publish structured status-page updates as you investigate.',
+    condition: () => true,
+  },
+  {
+    id: 'support-first-report',
+    atMs: 0,
+    sender: TAYLOR_BROOKS,
+    body: 'Customers are starting to report errors in support tickets. Are you seeing impact on your side?',
+    condition: () => true,
+  },
+  {
+    id: 'lead-initial-check',
+    atMs: 60_000,
+    sender: MORGAN_DIAZ,
+    body: 'I am following along in the room. Once you confirm the impact, please publish an investigating update to the status page.',
+    condition: ({ hasStatusUpdate, symptomCleared }) => !hasStatusUpdate && !symptomCleared,
+  },
+  {
+    id: 'support-nudge-1',
+    atMs: 120_000,
+    sender: TAYLOR_BROOKS,
+    body: 'Support tickets are picking up and we still do not have a status-page update to share with customers. Could you post an investigating update soon?',
+    condition: ({ hasStatusUpdate, symptomCleared }) => !hasStatusUpdate && !symptomCleared,
+  },
+  {
+    id: 'support-nudge-2',
+    atMs: 240_000,
+    sender: TAYLOR_BROOKS,
+    body: 'Checking back in — customers are asking whether we know about the issue. Even a brief investigating note on the status page helps us respond.',
+    condition: ({ hasStatusUpdate, symptomCleared }) => !hasStatusUpdate && !symptomCleared,
+  },
+]
+
+const buildScriptedMessage = (
+  attemptId: Attempt['id'],
+  beatId: string,
+  at: number,
+  sender: Sender,
+  body: string
+): readonly Message[] => {
+  const parsed = parseMessageId(`scripted-${attemptId}-${beatId}`)
+  return parsed.kind === 'ok' ? [{ id: parsed.value, at, sender, body }] : []
+}
+
+const appendScriptedBeat = (
+  room: ExerciseRoomState,
+  attemptId: Attempt['id'],
+  beatId: string,
+  at: number,
+  sender: Sender,
+  body: string
+): ExerciseRoomState => {
+  if (room.firedBeatIds.includes(beatId)) return room
+  return {
+    ...room,
+    scriptedMessages: [
+      ...room.scriptedMessages,
+      ...buildScriptedMessage(attemptId, beatId, at, sender, body),
+    ],
+    firedBeatIds: [...room.firedBeatIds, beatId],
+  }
+}
+
+const attemptHasStatusUpdate = (attempt: Attempt): boolean =>
+  attempt.state.status !== 'not_started' &&
+  attempt.state.messages.some((message) => message.statusUpdate !== undefined)
+
+const attemptHasResolvedStatus = (attempt: Attempt): boolean =>
+  attempt.state.status !== 'not_started' &&
+  attempt.state.messages.some((message) => message.statusUpdate?.status === 'resolved')
+
+const mergeMessages = (
+  existing: readonly Message[],
+  incoming: readonly Message[]
+): readonly Message[] => {
+  const byId = new Map(incoming.map((message) => [message.id, message] as const))
+  const updated = existing.map((message) => byId.get(message.id) ?? message)
+  const knownIds = new Set(existing.map((message) => message.id))
+  const added = incoming.filter((message) => !knownIds.has(message.id))
+  return [...updated, ...added]
+}
+
+const replaceAttemptMessages = (attempt: Attempt, messages: readonly Message[]): Attempt => {
+  switch (attempt.state.status) {
+    case 'not_started':
+      return attempt
+    case 'running':
+    case 'submitted':
+    case 'graded':
+    case 'abandoned':
+      return {
+        ...attempt,
+        state: {
+          ...attempt.state,
+          messages,
+        },
+      }
+    default:
+      return assertNever(attempt.state)
+  }
+}
+
+const evaluateTimedBeats = (
+  attempt: Attempt,
+  room: ExerciseRoomState,
+  pause: PauseState,
+  at: number
+): ExerciseRoomState => {
+  if (attempt.state.status !== 'running' || pause.status === 'paused') return room
+  const activeElapsedMs = Math.max(0, at - attempt.state.startedAt - pause.totalPausedMs)
+  const context: RoomConditionContext = {
+    hasStatusUpdate: attemptHasStatusUpdate(attempt),
+    symptomCleared: room.symptomCleared,
+  }
+  return SCRIPTED_STAKEHOLDER_BEATS.reduce((current, beat) => {
+    if (beat.atMs > activeElapsedMs || !beat.condition(context)) return current
+    const beatAt =
+      attempt.state.status === 'running'
+        ? attempt.state.startedAt + pause.totalPausedMs + beat.atMs
+        : at
+    return appendScriptedBeat(current, attempt.id, beat.id, beatAt, beat.sender, beat.body)
+  }, room)
+}
+
+const nextRoomTickEffect = (
+  exerciseId: ExerciseId,
+  attempt: Attempt,
+  pause: PauseState,
+  room: ExerciseRoomState,
+  at: number
+): AppEffect => {
+  if (attempt.state.status !== 'running' || pause.status === 'paused') {
+    return { type: 'cancel_room_tick', exerciseId }
+  }
+  const context: RoomConditionContext = {
+    hasStatusUpdate: attemptHasStatusUpdate(attempt),
+    symptomCleared: room.symptomCleared,
+  }
+  const remaining = SCRIPTED_STAKEHOLDER_BEATS.filter(
+    (beat) => !room.firedBeatIds.includes(beat.id) && beat.condition(context)
+  )
+  const earliest = remaining.reduce<TimedStakeholderBeat | null>(
+    (best, candidate) => (best === null || candidate.atMs < best.atMs ? candidate : best),
+    null
+  )
+  if (earliest === null) {
+    return { type: 'cancel_room_tick', exerciseId }
+  }
+  const activeElapsedMs = Math.max(0, at - attempt.state.startedAt - pause.totalPausedMs)
+  return {
+    type: 'schedule_room_tick',
+    exerciseId,
+    attemptId: attempt.id,
+    delayMs: Math.max(0, earliest.atMs - activeElapsedMs),
+    fireAt: attempt.state.startedAt + pause.totalPausedMs + earliest.atMs,
+  }
+}
+
+const evaluateMessageReaction = (
+  attempt: Attempt,
+  room: ExerciseRoomState,
+  message: Message
+): ExerciseRoomState => {
+  if (message.sender.kind !== 'learner') return room
+  if (message.statusUpdate === undefined) {
+    return attemptHasStatusUpdate(attempt)
+      ? room
+      : appendScriptedBeat(
+          room,
+          attempt.id,
+          'reply-ack-no-status',
+          message.at,
+          MORGAN_DIAZ,
+          'Thanks for the update in the room. Remember to publish a status-page update when you are ready so customers see it too.'
+        )
+  }
+
+  switch (message.statusUpdate.status) {
+    case 'investigating':
+      return appendScriptedBeat(
+        room,
+        attempt.id,
+        'status-ack-investigating',
+        message.at,
+        TAYLOR_BROOKS,
+        'Thanks for posting the investigating update. Support now has a link to share with customers while you narrow down the cause.'
+      )
+    case 'identified':
+      return appendScriptedBeat(
+        room,
+        attempt.id,
+        'status-ack-identified',
+        message.at,
+        MORGAN_DIAZ,
+        'Good call publishing identified. Focus on mitigating customer impact next and keep the room posted.'
+      )
+    case 'monitoring':
+      return appendScriptedBeat(
+        room,
+        attempt.id,
+        'status-ack-monitoring',
+        message.at,
+        MORGAN_DIAZ,
+        'Monitoring update noted. Keep an eye on the symptom checks and alerts before calling all-clear.'
+      )
+    case 'resolved':
+      return room.symptomCleared
+        ? appendScriptedBeat(
+            room,
+            attempt.id,
+            'status-ack-resolved',
+            message.at,
+            TAYLOR_BROOKS,
+            'Status page is green and support tickets are tapering off. Thanks for steady communication throughout the incident.'
+          )
+        : appendScriptedBeat(
+            room,
+            attempt.id,
+            'status-resolved-early',
+            message.at,
+            MORGAN_DIAZ,
+            'Hold on — the lab checks still show the symptom active. Keep investigating and post another update once the symptom has cleared.'
+          )
+    default:
+      return assertNever(message.statusUpdate.status)
+  }
+}
+
+const evaluateSymptomClearedReaction = (
+  attempt: Attempt,
+  room: ExerciseRoomState,
+  at: number
+): ExerciseRoomState => {
+  const withSystem = appendScriptedBeat(
+    room,
+    attempt.id,
+    'system-symptom-cleared',
+    at,
+    SYSTEM_SENDER,
+    'Lab symptom checks report all symptoms cleared.'
+  )
+  const coworkerBody = attemptHasResolvedStatus(attempt)
+    ? 'Confirmed on my side too — the customer-facing symptom is clear and the status page is up to date.'
+    : 'Looks like the customer-facing symptom just cleared on my end too. Ready to help verify once you post a resolved status-page update.'
+  return appendScriptedBeat(
+    withSystem,
+    attempt.id,
+    'coworker-symptom-cleared',
+    at,
+    ALEX_CHEN,
+    coworkerBody
+  )
+}
 
 const previousAttemptForStart = (exercise: ExerciseState): Attempt | null => {
   switch (exercise.phase.status) {
@@ -383,14 +680,35 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
     case 'attempt_started': {
       const exercise = findOrCreateExercise(state, event.exerciseId)
       const previous = previousAttemptForStart(exercise)
+      const pause = runningPause()
+      const room =
+        event.attempt.state.status === 'running'
+          ? evaluateTimedBeats(
+              event.attempt,
+              emptyRoomState(),
+              pause,
+              event.attempt.state.startedAt
+            )
+          : emptyRoomState()
       const nextExercise: ExerciseState = {
         ...exercise,
-        phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
+        phase: { status: 'active', attempt: event.attempt, pause },
         history: appendHistory(exercise.history, previous, event.attempt.id),
         lastError: null,
         alerts: emptyAlertsState(),
+        room,
       }
-      return withSave(withExercise(state, nextExercise))
+      const tickEffect =
+        event.attempt.state.status === 'running'
+          ? nextRoomTickEffect(
+              event.exerciseId,
+              event.attempt,
+              pause,
+              room,
+              event.attempt.state.startedAt
+            )
+          : ({ type: 'cancel_room_tick', exerciseId: event.exerciseId } as const)
+      return withSave(withExercise(state, nextExercise), [tickEffect])
     }
 
     case 'attempt_load_requested': {
@@ -418,13 +736,34 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
 
     case 'attempt_loaded': {
       const exercise = findOrCreateExercise(state, event.exerciseId)
+      const pause = runningPause()
+      const room =
+        event.attempt.state.status === 'running'
+          ? evaluateTimedBeats(
+              event.attempt,
+              emptyRoomState(),
+              pause,
+              event.attempt.state.startedAt
+            )
+          : emptyRoomState()
       const nextExercise: ExerciseState = {
         ...exercise,
-        phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
+        phase: { status: 'active', attempt: event.attempt, pause },
         lastError: null,
         alerts: emptyAlertsState(),
+        room,
       }
-      return withSave(withExercise(state, nextExercise))
+      const tickEffect =
+        event.attempt.state.status === 'running'
+          ? nextRoomTickEffect(
+              event.exerciseId,
+              event.attempt,
+              pause,
+              room,
+              event.attempt.state.startedAt
+            )
+          : ({ type: 'cancel_room_tick', exerciseId: event.exerciseId } as const)
+      return withSave(withExercise(state, nextExercise), [tickEffect])
     }
 
     case 'attempt_submit_requested': {
@@ -461,12 +800,17 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
         lastError: null,
         alerts: emptyAlertsState(),
+        room: {
+          ...exercise.room,
+          post: { status: 'idle' },
+          error: null,
+        },
       }
       const nextState: AppState = {
         ...withExercise(state, nextExercise),
         grades: appendGradeFromAttempt(state.grades, event.attempt),
       }
-      return withSave(nextState)
+      return withSave(nextState, [{ type: 'cancel_room_tick', exerciseId: event.exerciseId }])
     }
 
     case 'attempt_request_failed': {
@@ -507,7 +851,11 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         ...withExercise(state, nextExercise),
         grades: appendGradeFromAttempt(state.grades, nextAttempt),
       }
-      return withSave(nextState)
+      const cancelEffect: readonly AppEffect[] =
+        nextAttempt.state.status === 'running'
+          ? []
+          : [{ type: 'cancel_room_tick', exerciseId: event.exerciseId }]
+      return withSave(nextState, cancelEffect)
     }
 
     case 'attempt_paused': {
@@ -531,7 +879,9 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
           },
         },
       }
-      return withSave(withExercise(state, nextExercise))
+      return withSave(withExercise(state, nextExercise), [
+        { type: 'cancel_room_tick', exerciseId: event.exerciseId },
+      ])
     }
 
     case 'attempt_resumed': {
@@ -540,14 +890,22 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         return noEffects(state)
       }
       const pausedDuration = Math.max(0, event.at - exercise.phase.pause.pausedAt)
+      const nextPause = runningPause(exercise.phase.pause.totalPausedMs + pausedDuration)
       const nextExercise: ExerciseState = {
         ...exercise,
         phase: {
           ...exercise.phase,
-          pause: runningPause(exercise.phase.pause.totalPausedMs + pausedDuration),
+          pause: nextPause,
         },
       }
-      return withSave(withExercise(state, nextExercise))
+      const tickEffect = nextRoomTickEffect(
+        event.exerciseId,
+        exercise.phase.attempt,
+        nextPause,
+        exercise.room,
+        event.at
+      )
+      return withSave(withExercise(state, nextExercise), [tickEffect])
     }
 
     case 'draft_note_changed': {
@@ -783,6 +1141,180 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
           alerts: { ...exercise.alerts, error: null },
         })
       )
+    }
+
+    case 'room_message_post_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.state.status !== 'running' ||
+        exercise.room.post.status === 'posting'
+      ) {
+        return noEffects(state)
+      }
+      const trimmedBody = event.body.trim()
+      if (trimmedBody.length === 0) {
+        return noEffects(
+          withExercise(state, {
+            ...exercise,
+            room: {
+              ...exercise.room,
+              error: {
+                code: 'bad_request',
+                message: 'Enter a message before posting to the incident room.',
+              },
+            },
+          })
+        )
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        room: {
+          ...exercise.room,
+          post: { status: 'posting' },
+          error: null,
+        },
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_post_room_message',
+            exerciseId: event.exerciseId,
+            attemptId: exercise.phase.attempt.id,
+            request:
+              event.statusUpdate === undefined
+                ? { body: trimmedBody }
+                : { body: trimmedBody, statusUpdate: event.statusUpdate },
+          },
+        ],
+      }
+    }
+
+    case 'room_message_posted': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.id !== event.attemptId ||
+        exercise.phase.attempt.state.status === 'not_started'
+      ) {
+        return noEffects(state)
+      }
+      const mergedMessages = mergeMessages(exercise.phase.attempt.state.messages, [event.message])
+      const nextAttempt = replaceAttemptMessages(exercise.phase.attempt, mergedMessages)
+      const reactedRoom = evaluateMessageReaction(
+        nextAttempt,
+        {
+          ...exercise.room,
+          post: { status: 'idle' },
+          error: null,
+        },
+        event.message
+      )
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: {
+          ...exercise.phase,
+          attempt: nextAttempt,
+        },
+        room: reactedRoom,
+      }
+      const tickEffect = nextRoomTickEffect(
+        event.exerciseId,
+        nextAttempt,
+        exercise.phase.pause,
+        reactedRoom,
+        event.message.at
+      )
+      return withSave(withExercise(state, nextExercise), [tickEffect])
+    }
+
+    case 'room_message_post_failed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.attempt.id !== event.attemptId) {
+        return noEffects(state)
+      }
+      return noEffects(
+        withExercise(state, {
+          ...exercise,
+          room: {
+            ...exercise.room,
+            post: { status: 'idle' },
+            error: event.error,
+          },
+        })
+      )
+    }
+
+    case 'room_error_dismissed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.room.error === null) return noEffects(state)
+      return noEffects(
+        withExercise(state, {
+          ...exercise,
+          room: { ...exercise.room, error: null },
+        })
+      )
+    }
+
+    case 'room_timeline_advanced': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.id !== event.attemptId ||
+        exercise.phase.attempt.state.status !== 'running' ||
+        exercise.phase.pause.status === 'paused'
+      ) {
+        return noEffects(state)
+      }
+      const nextRoom = evaluateTimedBeats(
+        exercise.phase.attempt,
+        exercise.room,
+        exercise.phase.pause,
+        event.at
+      )
+      const tickEffect = nextRoomTickEffect(
+        event.exerciseId,
+        exercise.phase.attempt,
+        exercise.phase.pause,
+        nextRoom,
+        event.at
+      )
+      if (nextRoom === exercise.room) {
+        return { state, effects: [tickEffect] }
+      }
+      return withSave(withExercise(state, { ...exercise, room: nextRoom }), [tickEffect])
+    }
+
+    case 'room_symptom_changed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.id !== event.attemptId ||
+        exercise.phase.attempt.state.status !== 'running' ||
+        exercise.room.symptomCleared === event.cleared
+      ) {
+        return noEffects(state)
+      }
+      const updatedRoom: ExerciseRoomState = {
+        ...exercise.room,
+        symptomCleared: event.cleared,
+      }
+      const nextRoom = event.cleared
+        ? evaluateSymptomClearedReaction(exercise.phase.attempt, updatedRoom, event.at)
+        : updatedRoom
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        room: nextRoom,
+      }
+      const tickEffect = nextRoomTickEffect(
+        event.exerciseId,
+        exercise.phase.attempt,
+        exercise.phase.pause,
+        nextRoom,
+        event.at
+      )
+      return withSave(withExercise(state, nextExercise), [tickEffect])
     }
 
     case 'video_manifest_requested': {

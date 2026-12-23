@@ -5,6 +5,7 @@ import {
   LearnerSchema,
   LectureIdSchema,
   LectureQuizResultSchema,
+  MessageSchema,
   type Attempt,
   type LectureQuizResult,
 } from '@sra/domain/contract'
@@ -47,6 +48,14 @@ export const PauseStateSchema = z.discriminatedUnion('status', [
     .readonly(),
 ])
 
+export const PersistedRoomSchema = z
+  .object({
+    scriptedMessages: z.array(MessageSchema).readonly(),
+    firedBeatIds: z.array(z.string().min(1)).readonly(),
+    symptomCleared: z.boolean(),
+  })
+  .readonly()
+
 export const PersistedExerciseSchema = z
   .object({
     exerciseId: ExerciseIdSchema,
@@ -55,6 +64,7 @@ export const PersistedExerciseSchema = z
     draftNote: z.string(),
     clockPreference: ClockPreferenceSchema,
     pause: PauseStateSchema,
+    room: PersistedRoomSchema.optional(),
   })
   .readonly()
 
@@ -239,6 +249,11 @@ export const toPersistedState = (state: AppState): PersistedAppState => ({
       draftNote: exercise.draftNote,
       clockPreference: exercise.clockPreference,
       pause,
+      room: {
+        scriptedMessages: exercise.room.scriptedMessages,
+        firedBeatIds: exercise.room.firedBeatIds,
+        symptomCleared: exercise.room.symptomCleared,
+      },
     }
   }),
   lectures: state.lectures.map((lecture): PersistedLecture => ({
@@ -275,6 +290,13 @@ export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
     clockPreference: entry.clockPreference,
     lastError: null,
     alerts: { sync: { status: 'idle' }, pendingActions: [], error: null },
+    room: {
+      post: { status: 'idle' },
+      error: null,
+      scriptedMessages: entry.room?.scriptedMessages ?? [],
+      firedBeatIds: entry.room?.firedBeatIds ?? [],
+      symptomCleared: entry.room?.symptomCleared ?? false,
+    },
   })),
   videoManifest: { status: 'idle' },
   lectures: persisted.lectures.map((entry): LectureState => ({

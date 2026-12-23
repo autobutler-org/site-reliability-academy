@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 
 import { assertNever } from '@sra/domain/exhaustive'
 
 import type { ApiClient } from '../api/client'
-import { runAppEffects, type AppDispatch } from './interpreter'
+import {
+  createTimerScheduler,
+  runAppEffects,
+  type AppDispatch,
+  type EffectScheduler,
+} from './interpreter'
 import { update } from './reducer'
 import { loadAppState, type LoadAppStateOptions, type StorageLike } from './storage'
 import type { AppEffect, AppEvent, AppState } from './types'
@@ -50,6 +55,7 @@ const reduceRuntime = (current: RuntimeState, action: RuntimeAction): RuntimeSta
 export type UseAppStateRuntimeOptions = {
   readonly api: ApiClient
   readonly storage?: StorageLike
+  readonly scheduler?: EffectScheduler
   readonly initialState?: AppState
   readonly loadOptions?: LoadAppStateOptions
 }
@@ -68,13 +74,16 @@ export function useAppStateRuntime(options: UseAppStateRuntimeOptions): UseAppSt
 
   const mountedRef = useRef(true)
   const lastExecutedIdRef = useRef(0)
+  const [defaultScheduler] = useState<EffectScheduler>(() => createTimerScheduler())
+  const activeScheduler = options.scheduler ?? defaultScheduler
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      activeScheduler.cancelAll()
     }
-  }, [])
+  }, [activeScheduler])
 
   const dispatch = useCallback<AppDispatch>((event) => {
     if (!mountedRef.current) return
@@ -89,11 +98,11 @@ export function useAppStateRuntime(options: UseAppStateRuntimeOptions): UseAppSt
     lastExecutedIdRef.current = maxId
     rawDispatch({ kind: 'ack', upToId: maxId })
 
-    const env = { api: options.api, storage: options.storage }
+    const env = { api: options.api, storage: options.storage, scheduler: activeScheduler }
     for (const batch of ready) {
       void runAppEffects(batch.effects, env, dispatch)
     }
-  }, [runtime.pending, options.api, options.storage, dispatch])
+  }, [runtime.pending, options.api, options.storage, activeScheduler, dispatch])
 
   return { state: runtime.app, dispatch }
 }

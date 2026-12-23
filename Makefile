@@ -182,8 +182,8 @@ check/types: node_modules ## Type-check every project
 	npm run typecheck
 
 .PHONY: check/content
-check/content: node_modules ## Check the course outline in packages/content/outline parses and validates
-	npx vitest run --project content packages/content/outline.test.ts
+check/content: node_modules ## Check course content in packages/content parses and validates
+	npx vitest run --project content packages/content/outline.test.ts packages/content/jokes/jokes.test.ts
 
 # Real answer keys live in the private sra-assessments repository (docs/design/repo-layout.md).
 # This reads every JSON file git tracks or would track, so a local copy in private/ passes.
