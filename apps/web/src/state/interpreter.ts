@@ -169,6 +169,33 @@ export const runAppEffect = async (
       )
       return
     }
+    case 'api_get_video_manifest': {
+      const result = await env.api.getVideoManifest()
+      dispatch(
+        result.kind === 'ok'
+          ? { type: 'video_manifest_loaded', entries: result.value.entries }
+          : { type: 'video_manifest_failed', error: result.error }
+      )
+      return
+    }
+    case 'api_sign_playback': {
+      const result = await env.api.signPlayback(effect.lectureId)
+      dispatch(
+        result.kind === 'ok'
+          ? { type: 'lecture_playback_loaded', lectureId: effect.lectureId, playback: result.value }
+          : { type: 'lecture_playback_failed', lectureId: effect.lectureId, error: result.error }
+      )
+      return
+    }
+    case 'api_submit_lecture_quiz': {
+      const result = await env.api.submitLectureQuiz(effect.lectureId, effect.request)
+      dispatch(
+        result.kind === 'ok'
+          ? { type: 'lecture_quiz_submitted', lectureId: effect.lectureId, result: result.value }
+          : { type: 'lecture_quiz_submit_failed', lectureId: effect.lectureId, error: result.error }
+      )
+      return
+    }
     case 'storage_save': {
       const saved = saveAppState(env.storage, effect.snapshot)
       if (saved.kind === 'err') {

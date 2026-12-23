@@ -9,9 +9,15 @@ import type {
   GitHubIdentity,
   Grade,
   Learner,
+  LectureId,
+  LectureQuizChoice,
+  LectureQuizResult,
+  SignedPlaybackResponse,
   SilenceAlertRequest,
   StartAttemptRequest,
   SubmitAttemptRequest,
+  SubmitLectureQuizRequest,
+  VideoManifestEntry,
 } from '@sra/domain/contract'
 import type { ParseIssue } from '@sra/domain/parse'
 
@@ -103,10 +109,46 @@ export type StorageStatus =
   | { readonly status: 'discarded_on_load'; readonly reason: PersistenceError['reason'] }
   | { readonly status: 'save_failed'; readonly message: string }
 
+export type VideoManifestState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly entries: readonly VideoManifestEntry[] }
+  | { readonly status: 'error'; readonly error: ApiError }
+
+export type SignedPlaybackState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'loading'; readonly previous: SignedPlaybackResponse | null }
+  | { readonly status: 'ready'; readonly playback: SignedPlaybackResponse }
+  | {
+      readonly status: 'error'
+      readonly error: ApiError
+      readonly previous: SignedPlaybackResponse | null
+    }
+
+export type LectureQuizPhase =
+  | { readonly status: 'idle' }
+  | { readonly status: 'submitting'; readonly lastResult: LectureQuizResult | null }
+  | { readonly status: 'graded'; readonly result: LectureQuizResult }
+
+export type LectureQuizState = {
+  readonly answers: readonly LectureQuizChoice[]
+  readonly phase: LectureQuizPhase
+  readonly error: ApiError | null
+}
+
+export type LectureState = {
+  readonly lectureId: LectureId
+  readonly positionSeconds: number
+  readonly playback: SignedPlaybackState
+  readonly quiz: LectureQuizState
+}
+
 export type AppState = {
   readonly session: SessionState
   readonly grades: readonly Grade[]
   readonly exercises: readonly ExerciseState[]
+  readonly videoManifest: VideoManifestState
+  readonly lectures: readonly LectureState[]
   readonly storage: StorageStatus
 }
 
@@ -119,11 +161,18 @@ export type PersistedExercise = {
   readonly pause: PauseState
 }
 
+export type PersistedLecture = {
+  readonly lectureId: LectureId
+  readonly positionSeconds: number
+  readonly lastQuizResult: LectureQuizResult | null
+}
+
 export type PersistedAppState = {
-  readonly version: 2
+  readonly version: 3
   readonly learner: Learner | null
   readonly grades: readonly Grade[]
   readonly exercises: readonly PersistedExercise[]
+  readonly lectures: readonly PersistedLecture[]
 }
 
 export type AppEvent =
@@ -234,6 +283,44 @@ export type AppEvent =
       readonly error: ApiError
     }
   | { readonly type: 'alerts_error_dismissed'; readonly exerciseId: ExerciseId }
+  | { readonly type: 'video_manifest_requested' }
+  | { readonly type: 'video_manifest_loaded'; readonly entries: readonly VideoManifestEntry[] }
+  | { readonly type: 'video_manifest_failed'; readonly error: ApiError }
+  | { readonly type: 'lecture_playback_requested'; readonly lectureId: LectureId }
+  | {
+      readonly type: 'lecture_playback_loaded'
+      readonly lectureId: LectureId
+      readonly playback: SignedPlaybackResponse
+    }
+  | {
+      readonly type: 'lecture_playback_failed'
+      readonly lectureId: LectureId
+      readonly error: ApiError
+    }
+  | {
+      readonly type: 'lecture_video_position_changed'
+      readonly lectureId: LectureId
+      readonly positionSeconds: number
+    }
+  | {
+      readonly type: 'lecture_quiz_answer_selected'
+      readonly lectureId: LectureId
+      readonly questionId: string
+      readonly optionId: string
+    }
+  | { readonly type: 'lecture_quiz_submit_requested'; readonly lectureId: LectureId }
+  | {
+      readonly type: 'lecture_quiz_submitted'
+      readonly lectureId: LectureId
+      readonly result: LectureQuizResult
+    }
+  | {
+      readonly type: 'lecture_quiz_submit_failed'
+      readonly lectureId: LectureId
+      readonly error: ApiError
+    }
+  | { readonly type: 'lecture_quiz_reset'; readonly lectureId: LectureId }
+  | { readonly type: 'lecture_quiz_error_dismissed'; readonly lectureId: LectureId }
   | { readonly type: 'storage_save_failed'; readonly message: string }
   | { readonly type: 'app_reset' }
 
@@ -274,6 +361,13 @@ export type AppEffect =
       readonly attemptId: AttemptId
       readonly alertId: AlertId
       readonly request: SilenceAlertRequest
+    }
+  | { readonly type: 'api_get_video_manifest' }
+  | { readonly type: 'api_sign_playback'; readonly lectureId: LectureId }
+  | {
+      readonly type: 'api_submit_lecture_quiz'
+      readonly lectureId: LectureId
+      readonly request: SubmitLectureQuizRequest
     }
   | {
       readonly type: 'storage_save'

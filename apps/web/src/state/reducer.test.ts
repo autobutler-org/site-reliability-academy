@@ -1,6 +1,20 @@
 import { notStarted, transition, type AlertDetails } from '@sra/domain/attempt'
-import type { Alert, Attempt, AttemptId, ExerciseId, Learner } from '@sra/domain/contract'
-import { parseAlertId, parseAttemptId, parseExerciseId, parseLearnerId } from '@sra/domain/ids'
+import {
+  VideoManifestEntrySchema,
+  type Alert,
+  type Attempt,
+  type AttemptId,
+  type ExerciseId,
+  type Learner,
+} from '@sra/domain/contract'
+import {
+  parseAlertId,
+  parseAttemptId,
+  parseExerciseId,
+  parseLearnerId,
+  parseLectureId,
+} from '@sra/domain/ids'
+import { parseWith } from '@sra/domain/parse'
 import { seedFromKey } from '@sra/domain/random'
 import { err } from '@sra/domain/result'
 import { describe, expect, it } from 'vitest'
@@ -15,14 +29,19 @@ import {
   canRestartExercise,
   canSilenceAlert,
   getExerciseState,
+  getLectureState,
   selectActiveAttempt,
   selectAlertCounts,
   selectAlertFiringDurationMs,
   selectAttemptAlerts,
   selectEffectiveElapsedMs,
   selectFilteredAlerts,
+  selectLecturePlaybackExpired,
+  selectLectureQuizAnswer,
+  selectLectureQuizQuestionResult,
   selectPendingAlertAction,
   selectSilenceRemainingMs,
+  selectVideoManifestEntry,
 } from './selectors'
 import type { AppEvent, AppState, SessionState } from './types'
 
@@ -1044,5 +1063,148 @@ describe('application state reducer', () => {
       code: 'server_error',
       message: 'Alertmanager down',
     })
+  })
+
+  it('handles lecture video manifest, signed playback refresh, remembered position, and lecture quizzes', async () => {
+    const lectureId = must(parseLectureId('lecture-1-1-1'))
+    const videoEntry = must(
+      parseWith(VideoManifestEntrySchema)({
+        kind: 'video',
+        lectureId,
+        durationMs: 600_000,
+        chapters: [{ title: 'Hook', startMs: 0 }],
+        captionsUrl: 'https://video.example.test/l1/captions.vtt',
+        transcriptUrl: 'https://video.example.test/l1/transcript.md',
+      })
+    )
+    const api = createMemoryApiClient({
+      videos: [videoEntry],
+      quizzes: [
+        {
+          lectureId,
+          questions: [
+            {
+              id: 'q-1',
+              prompt: 'What is an SLO?',
+              options: [
+                { id: 'opt-a', label: 'A target over an SLI' },
+                { id: 'opt-b', label: 'A deploy freeze' },
+              ],
+              correctOptionId: 'opt-a',
+              explanation: 'An SLO is a reliability target over an SLI.',
+            },
+          ],
+        },
+      ],
+    })
+
+    const recordedEvents: AppEvent[] = []
+    const runtime = createAppRuntime({
+      env: { api, storage: undefined },
+      onEvent: (event) => {
+        recordedEvents.push(event)
+      },
+    })
+
+    await runtime.dispatch({ type: 'video_manifest_requested' })
+    expect(selectVideoManifestEntry(runtime.getState(), lectureId)).toEqual(videoEntry)
+
+    await runtime.dispatch({ type: 'lecture_playback_requested', lectureId })
+    const loadedPlayback = getLectureState(runtime.getState(), lectureId).playback
+    expect(loadedPlayback.status).toBe('ready')
+    if (loadedPlayback.status !== 'ready') return
+
+    expect(
+      selectLecturePlaybackExpired(loadedPlayback, loadedPlayback.playback.expiresAt - 1)
+    ).toBe(false)
+    expect(selectLecturePlaybackExpired(loadedPlayback, loadedPlayback.playback.expiresAt)).toBe(
+      true
+    )
+
+    await runtime.dispatch({
+      type: 'lecture_video_position_changed',
+      lectureId,
+      positionSeconds: 95.9,
+    })
+    expect(getLectureState(runtime.getState(), lectureId).positionSeconds).toBe(95)
+
+    await runtime.dispatch({
+      type: 'lecture_quiz_answer_selected',
+      lectureId,
+      questionId: 'q-1',
+      optionId: 'opt-b',
+    })
+    expect(
+      selectLectureQuizAnswer(getLectureState(runtime.getState(), lectureId).quiz, 'q-1')
+    ).toBe('opt-b')
+
+    await runtime.dispatch({ type: 'lecture_quiz_submit_requested', lectureId })
+    const failedQuiz = getLectureState(runtime.getState(), lectureId).quiz
+    expect(failedQuiz.phase).toMatchObject({
+      status: 'graded',
+      result: { outcome: 'failed', correctCount: 0, totalCount: 1 },
+    })
+    expect(selectLectureQuizQuestionResult(failedQuiz, 'q-1')).toMatchObject({
+      correct: false,
+      explanation: 'An SLO is a reliability target over an SLI.',
+    })
+
+    await runtime.dispatch({
+      type: 'lecture_quiz_answer_selected',
+      lectureId,
+      questionId: 'q-1',
+      optionId: 'opt-a',
+    })
+    await runtime.dispatch({ type: 'lecture_quiz_submit_requested', lectureId })
+    expect(getLectureState(runtime.getState(), lectureId).quiz.phase).toMatchObject({
+      status: 'graded',
+      result: { outcome: 'passed', correctCount: 1, totalCount: 1 },
+    })
+
+    expect(replayAppEvents(initialAppState(), recordedEvents)).toEqual(runtime.getState())
+
+    await runtime.dispatch({ type: 'lecture_quiz_reset', lectureId })
+    expect(getLectureState(runtime.getState(), lectureId).quiz).toEqual({
+      answers: [],
+      phase: { status: 'idle' },
+      error: null,
+    })
+
+    const failingApi: ApiClient = {
+      ...api,
+      getVideoManifest: async () => err({ code: 'network', message: 'Manifest unavailable' }),
+      signPlayback: async () => err({ code: 'server_error', message: 'Signer down' }),
+      submitLectureQuiz: async () => err({ code: 'network', message: 'Quiz grader unreachable' }),
+    }
+    const failingRuntime = createAppRuntime({
+      env: { api: failingApi, storage: undefined },
+    })
+
+    await failingRuntime.dispatch({ type: 'video_manifest_requested' })
+    expect(failingRuntime.getState().videoManifest).toEqual({
+      status: 'error',
+      error: { code: 'network', message: 'Manifest unavailable' },
+    })
+
+    await failingRuntime.dispatch({ type: 'lecture_playback_requested', lectureId })
+    expect(getLectureState(failingRuntime.getState(), lectureId).playback).toEqual({
+      status: 'error',
+      error: { code: 'server_error', message: 'Signer down' },
+      previous: null,
+    })
+
+    await failingRuntime.dispatch({
+      type: 'lecture_quiz_answer_selected',
+      lectureId,
+      questionId: 'q-1',
+      optionId: 'opt-a',
+    })
+    await failingRuntime.dispatch({ type: 'lecture_quiz_submit_requested', lectureId })
+    expect(getLectureState(failingRuntime.getState(), lectureId).quiz.error).toEqual({
+      code: 'network',
+      message: 'Quiz grader unreachable',
+    })
+    await failingRuntime.dispatch({ type: 'lecture_quiz_error_dismissed', lectureId })
+    expect(getLectureState(failingRuntime.getState(), lectureId).quiz.error).toBeNull()
   })
 })

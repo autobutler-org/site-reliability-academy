@@ -19,6 +19,7 @@ import type {
   IngestAlertmanagerRequest,
   IngestAlertmanagerResponse,
   LectureId,
+  LectureQuizResult,
   LogoutResponse,
   MeResponse,
   Message,
@@ -36,6 +37,7 @@ import type {
   SilenceAlertRequest,
   StartAttemptRequest,
   SubmitAttemptRequest,
+  SubmitLectureQuizRequest,
   VideoManifestResponse,
 } from '@sra/domain/contract'
 import type { Result } from '@sra/domain/result'
@@ -98,6 +100,10 @@ export type ApiClient = {
   readonly listFavors: () => Promise<Result<FavorListResponse, ApiError>>
   readonly getVideoManifest: () => Promise<Result<VideoManifestResponse, ApiError>>
   readonly signPlayback: (lectureId: LectureId) => Promise<Result<SignedPlaybackResponse, ApiError>>
+  readonly submitLectureQuiz: (
+    lectureId: LectureId,
+    request: SubmitLectureQuizRequest
+  ) => Promise<Result<LectureQuizResult, ApiError>>
   readonly listEntitlements: () => Promise<Result<EntitlementListResponse, ApiError>>
   readonly createCheckoutSession: (
     request: CheckoutSessionRequest

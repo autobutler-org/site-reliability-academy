@@ -12,6 +12,7 @@ export {
   createMemoryApiClient,
   type MemoryApiClientOptions,
   type MemoryExercise,
+  type MemoryLectureQuiz,
   type MemoryScriptedAlert,
 } from './memory'
 export { useApi } from './useApi'

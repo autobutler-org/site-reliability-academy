@@ -40,6 +40,7 @@ is the record.
 | `GET /me/favors`                                |                             | `FavorListResponse`          |
 | `GET /videos`                                   |                             | `VideoManifestResponse`      |
 | `POST /lectures/{id}/playback`                  |                             | `SignedPlaybackResponse`     |
+| `POST /lectures/{id}/quiz`                      | `SubmitLectureQuizRequest`  | `LectureQuizResult`          |
 | `GET /me/entitlements`                          |                             | `EntitlementListResponse`    |
 | `POST /billing/checkout`                        | `CheckoutSessionRequest`    | `CheckoutSessionResponse`    |
 | `POST /billing/portal`                          |                             | `BillingPortalResponse`      |

@@ -59,6 +59,45 @@ export const GradeRecordListResponseSchema = z
   .readonly()
 export type GradeRecordListResponse = z.infer<typeof GradeRecordListResponseSchema>
 
+const QuizSlugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+
+export const LectureQuizChoiceSchema = z
+  .object({
+    questionId: QuizSlugSchema,
+    selectedOptionId: QuizSlugSchema,
+  })
+  .readonly()
+export type LectureQuizChoice = z.infer<typeof LectureQuizChoiceSchema>
+
+export const SubmitLectureQuizRequestSchema = z
+  .object({
+    answers: z.array(LectureQuizChoiceSchema).min(1).readonly(),
+  })
+  .readonly()
+export type SubmitLectureQuizRequest = z.infer<typeof SubmitLectureQuizRequestSchema>
+
+export const LectureQuizQuestionResultSchema = z
+  .object({
+    questionId: QuizSlugSchema,
+    selectedOptionId: QuizSlugSchema,
+    correct: z.boolean(),
+    explanation: z.string().min(1),
+  })
+  .readonly()
+export type LectureQuizQuestionResult = z.infer<typeof LectureQuizQuestionResultSchema>
+
+export const LectureQuizResultSchema = z
+  .object({
+    lectureId: LectureIdSchema,
+    gradedAt: z.number(),
+    outcome: OutcomeSchema,
+    correctCount: z.int().nonnegative(),
+    totalCount: z.int().positive(),
+    results: z.array(LectureQuizQuestionResultSchema).min(1).readonly(),
+  })
+  .readonly()
+export type LectureQuizResult = z.infer<typeof LectureQuizResultSchema>
+
 export const PostmortemTimelineEntrySchema = z
   .object({
     at: z.number(),

@@ -3,7 +3,10 @@ import {
   ExerciseIdSchema,
   GradeSchema,
   LearnerSchema,
+  LectureIdSchema,
+  LectureQuizResultSchema,
   type Attempt,
+  type LectureQuizResult,
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 import { parseWith } from '@sra/domain/parse'
@@ -13,15 +16,18 @@ import { z } from 'zod'
 import type {
   AppState,
   ExerciseState,
+  LectureQuizPhase,
+  LectureState,
   PauseState,
   PersistedAppState,
   PersistedExercise,
+  PersistedLecture,
   PersistenceError,
   SessionState,
 } from './types'
 
 export const APP_STATE_KEY = 'sra:app:v1'
-export const APP_STATE_VERSION = 2 as const
+export const APP_STATE_VERSION = 3 as const
 
 export const ClockPreferenceSchema = z.enum(['timed', 'untimed'])
 
@@ -52,12 +58,21 @@ export const PersistedExerciseSchema = z
   })
   .readonly()
 
+export const PersistedLectureSchema = z
+  .object({
+    lectureId: LectureIdSchema,
+    positionSeconds: z.int().nonnegative(),
+    lastQuizResult: LectureQuizResultSchema.nullable(),
+  })
+  .readonly()
+
 export const PersistedAppStateSchema = z
   .object({
     version: z.literal(APP_STATE_VERSION),
     learner: LearnerSchema.nullable(),
     grades: z.array(GradeSchema).readonly(),
     exercises: z.array(PersistedExerciseSchema).readonly(),
+    lectures: z.array(PersistedLectureSchema).readonly(),
   })
   .readonly()
 
@@ -141,7 +156,26 @@ const migrateV1ToV2: MigrationStep = {
   },
 }
 
-export const APP_STATE_MIGRATIONS: readonly MigrationStep[] = [migrateV1ToV2]
+const SavedV2AppStateSchema = z.looseObject({
+  version: z.literal(2),
+})
+
+const migrateV2ToV3: MigrationStep = {
+  fromVersion: 2,
+  toVersion: 3,
+  migrate: (raw) => {
+    const saved = parseWith(SavedV2AppStateSchema)(raw)
+    return saved.kind === 'err'
+      ? err({ reason: 'invalid_schema', issues: saved.error })
+      : ok({
+          ...saved.value,
+          version: 3,
+          lectures: [],
+        })
+  },
+}
+
+export const APP_STATE_MIGRATIONS: readonly MigrationStep[] = [migrateV1ToV2, migrateV2ToV3]
 
 const runningPause = (totalPausedMs = 0): PauseState => ({
   status: 'running',
@@ -179,6 +213,19 @@ const persistedLearnerFromSession = (session: SessionState): PersistedAppState['
   }
 }
 
+const persistedQuizResult = (phase: LectureQuizPhase): LectureQuizResult | null => {
+  switch (phase.status) {
+    case 'idle':
+      return null
+    case 'submitting':
+      return phase.lastResult
+    case 'graded':
+      return phase.result
+    default:
+      return assertNever(phase)
+  }
+}
+
 export const toPersistedState = (state: AppState): PersistedAppState => ({
   version: APP_STATE_VERSION,
   learner: persistedLearnerFromSession(state.session),
@@ -194,6 +241,11 @@ export const toPersistedState = (state: AppState): PersistedAppState => ({
       pause,
     }
   }),
+  lectures: state.lectures.map((lecture): PersistedLecture => ({
+    lectureId: lecture.lectureId,
+    positionSeconds: lecture.positionSeconds,
+    lastQuizResult: persistedQuizResult(lecture.quiz.phase),
+  })),
 })
 
 const normalizePauseForAttempt = (attempt: Attempt, pause: PauseState): PauseState => {
@@ -223,6 +275,26 @@ export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
     clockPreference: entry.clockPreference,
     lastError: null,
     alerts: { sync: { status: 'idle' }, pendingActions: [], error: null },
+  })),
+  videoManifest: { status: 'idle' },
+  lectures: persisted.lectures.map((entry): LectureState => ({
+    lectureId: entry.lectureId,
+    positionSeconds: entry.positionSeconds,
+    playback: { status: 'idle' },
+    quiz: {
+      answers:
+        entry.lastQuizResult === null
+          ? []
+          : entry.lastQuizResult.results.map(({ questionId, selectedOptionId }) => ({
+              questionId,
+              selectedOptionId,
+            })),
+      phase:
+        entry.lastQuizResult === null
+          ? { status: 'idle' }
+          : { status: 'graded', result: entry.lastQuizResult },
+      error: null,
+    },
   })),
   storage: { status: 'ok' },
 })

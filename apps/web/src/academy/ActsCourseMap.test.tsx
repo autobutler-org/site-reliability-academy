@@ -215,6 +215,10 @@ describe('ActsCourseMap', () => {
     const first = moduleCard(CUSTOM_MODULE_1)
     expect(within(first).getByText('Browser')).toBeInTheDocument()
     expect(within(first).getByText('1 lecture')).toBeInTheDocument()
+    expect(within(first).getByRole('link', { name: 'Lecture 1' })).toHaveAttribute(
+      'href',
+      '/lecture/lecture-a1-1'
+    )
     expect(within(first).getByRole('link', { name: 'Practice 1' })).toHaveAttribute(
       'href',
       '/exercise/practice-a1-1'
@@ -228,6 +232,10 @@ describe('ActsCourseMap', () => {
     const second = moduleCard(CUSTOM_MODULE_2)
     expect(within(second).getByText('Browser and cluster')).toBeInTheDocument()
     expect(within(second).getByText('2 lectures')).toBeInTheDocument()
+    expect(within(second).getByRole('link', { name: 'Lecture 2' })).toHaveAttribute(
+      'href',
+      '/lecture/lecture-a2-2'
+    )
     expect(within(second).getByRole('link', { name: 'Practice 2' })).toHaveAttribute(
       'href',
       '/exercise/practice-a2-2'

@@ -1,8 +1,24 @@
-import type { Alert, AlertId, Attempt, ExerciseId } from '@sra/domain/contract'
+import type {
+  Alert,
+  AlertId,
+  Attempt,
+  ExerciseId,
+  LectureId,
+  LectureQuizQuestionResult,
+  VideoManifestEntry,
+} from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 
-import { emptyExerciseState } from './reducer'
-import type { AlertActionKind, AlertFilter, AppState, ExerciseState } from './types'
+import { emptyExerciseState, emptyLectureState } from './reducer'
+import type {
+  AlertActionKind,
+  AlertFilter,
+  AppState,
+  ExerciseState,
+  LectureQuizState,
+  LectureState,
+  SignedPlaybackState,
+} from './types'
 
 export const getExerciseState = (state: AppState, exerciseId: ExerciseId): ExerciseState =>
   state.exercises.find((entry) => entry.exerciseId === exerciseId) ?? emptyExerciseState(exerciseId)
@@ -135,3 +151,39 @@ export const canSilenceAlert = (exercise: ExerciseState, alert: Alert): boolean 
   exercise.phase.attempt.state.status === 'running' &&
   alert.status !== 'resolved' &&
   selectPendingAlertAction(exercise, alert.id) === null
+
+export const getLectureState = (state: AppState, lectureId: LectureId): LectureState =>
+  state.lectures.find((entry) => entry.lectureId === lectureId) ?? emptyLectureState(lectureId)
+
+export const selectVideoManifestEntry = (
+  state: AppState,
+  lectureId: LectureId
+): VideoManifestEntry | null =>
+  state.videoManifest.status === 'ready'
+    ? (state.videoManifest.entries.find((entry) => entry.lectureId === lectureId) ?? null)
+    : null
+
+export const selectLecturePlaybackExpired = (playback: SignedPlaybackState, now: number): boolean =>
+  playback.status === 'ready' && now >= playback.playback.expiresAt
+
+export const selectLectureQuizAnswer = (
+  quiz: LectureQuizState,
+  questionId: string
+): string | undefined =>
+  quiz.answers.find((entry) => entry.questionId === questionId)?.selectedOptionId
+
+export const selectLectureQuizQuestionResult = (
+  quiz: LectureQuizState,
+  questionId: string
+): LectureQuizQuestionResult | null => {
+  switch (quiz.phase.status) {
+    case 'idle':
+      return null
+    case 'submitting':
+      return quiz.phase.lastResult?.results.find((entry) => entry.questionId === questionId) ?? null
+    case 'graded':
+      return quiz.phase.result.results.find((entry) => entry.questionId === questionId) ?? null
+    default:
+      return assertNever(quiz.phase)
+  }
+}

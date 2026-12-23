@@ -25,9 +25,25 @@ export type ActFinal = {
 
 export type Exercise = PracticeExercise | Outage | ActFinal
 
+export type LectureQuizOption = {
+  readonly id: string
+  readonly label: string
+}
+
+export type LectureQuizQuestion = {
+  readonly id: string
+  readonly prompt: string
+  readonly options: readonly LectureQuizOption[]
+  readonly correctOptionId: string
+  readonly explanation: string
+}
+
 export type Lecture = {
   readonly id: LectureId
   readonly title: string
+  readonly brief?: string | undefined
+  readonly transcript?: string | undefined
+  readonly quiz?: readonly LectureQuizQuestion[] | undefined
   readonly exercise: PracticeExercise
 }
 

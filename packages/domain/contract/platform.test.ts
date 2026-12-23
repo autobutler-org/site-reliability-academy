@@ -18,6 +18,7 @@ import {
   GradeRecordSchema,
   HttpsUrlSchema,
   LectureIdSchema,
+  LectureQuizResultSchema,
   LogoutRequestSchema,
   LogoutResponseSchema,
   PostmortemCheckResultSchema,
@@ -28,6 +29,7 @@ import {
   SessionSchema,
   SignedPlaybackResponseSchema,
   SubmitAttemptRequestSchema,
+  SubmitLectureQuizRequestSchema,
   VideoManifestEntrySchema,
   VideoManifestResponseSchema,
 } from './index'
@@ -230,6 +232,50 @@ describe('wire contract grade schemas', () => {
     expect(PostmortemCheckResultSchema.safeParse({ ...result, outcome: 'pending' }).success).toBe(
       false
     )
+  })
+
+  it('parses lecture quiz submissions and graded results', () => {
+    const submission = {
+      answers: [
+        { questionId: 'q-1', selectedOptionId: 'opt-a' },
+        { questionId: 'q-2', selectedOptionId: 'opt-b' },
+      ],
+    }
+    expect(SubmitLectureQuizRequestSchema.safeParse(submission)).toEqual({
+      success: true,
+      data: submission,
+    })
+    expect(SubmitLectureQuizRequestSchema.safeParse({ answers: [] }).success).toBe(false)
+    expect(
+      SubmitLectureQuizRequestSchema.safeParse({
+        answers: [{ questionId: 'Not A Slug', selectedOptionId: 'opt-a' }],
+      }).success
+    ).toBe(false)
+
+    const graded = {
+      lectureId: 'lecture-1-1-1',
+      gradedAt: 1_700_000_500_000,
+      outcome: 'failed',
+      correctCount: 1,
+      totalCount: 2,
+      results: [
+        {
+          questionId: 'q-1',
+          selectedOptionId: 'opt-a',
+          correct: true,
+          explanation: 'An SLO is a target for a user-facing SLI.',
+        },
+        {
+          questionId: 'q-2',
+          selectedOptionId: 'opt-b',
+          correct: false,
+          explanation: 'Error budget is 1 minus the SLO target over the window.',
+        },
+      ],
+    }
+    expect(LectureQuizResultSchema.safeParse(graded)).toEqual({ success: true, data: graded })
+    expect(LectureQuizResultSchema.safeParse({ ...graded, totalCount: 0 }).success).toBe(false)
+    expect(LectureQuizResultSchema.safeParse({ ...graded, results: [] }).success).toBe(false)
   })
 
   it('parses a rematch comparison and its record', () => {

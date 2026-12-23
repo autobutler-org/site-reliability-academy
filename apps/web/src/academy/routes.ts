@@ -5,6 +5,7 @@ import { ActsCourseMapPage } from './ActsCourseMap'
 import { CourseMap } from './CourseMap'
 import { ExercisePage } from './ExercisePage'
 import { Landing } from './Landing'
+import { LecturePage } from './LecturePage'
 import { LessonPage } from './LessonPage'
 import { NotFound } from './NotFound'
 import { PlacementCheckPage } from './PlacementCheckPage'
@@ -28,6 +29,7 @@ export const ACADEMY_ROUTES: readonly AcademyRoute[] = [
   { kind: 'redirect', path: '/course', to: '/course/practitioner' },
   { kind: 'page', path: '/course/:trackId', component: CourseMap },
   { kind: 'page', path: '/acts', component: ActsCourseMapPage },
+  { kind: 'page', path: '/lecture/:lectureId', component: LecturePage },
   { kind: 'page', path: '/exercise/:exerciseId', component: ExercisePage },
   { kind: 'page', path: '/lesson/:lessonId', component: LessonPage },
   { kind: 'page', path: '/placement/:unitId', component: PlacementCheckPage },
