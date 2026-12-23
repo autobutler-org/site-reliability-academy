@@ -3,19 +3,25 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import { integers, strings, uint32s } from './__fixtures__/samples'
 import {
   parseActId,
+  parseAlertId,
   parseAttemptId,
   parseExerciseId,
   parseLearnerId,
   parseLectureId,
+  parseMessageId,
   parseModuleId,
   parseSeed,
+  parseStakeholderId,
   type ActId,
+  type AlertId,
   type AttemptId,
   type ExerciseId,
   type LearnerId,
   type LectureId,
+  type MessageId,
   type ModuleId,
   type Seed,
+  type StakeholderId,
 } from './ids'
 import type { ParseIssue } from './parse'
 import { isErr, isOk, ok, type Result } from './result'
@@ -27,6 +33,9 @@ describe('branded identifiers', () => {
     ['LearnerId', parseLearnerId],
     ['ExerciseId', parseExerciseId],
     ['AttemptId', parseAttemptId],
+    ['AlertId', parseAlertId],
+    ['MessageId', parseMessageId],
+    ['StakeholderId', parseStakeholderId],
     ['ActId', parseActId],
     ['ModuleId', parseModuleId],
     ['LectureId', parseLectureId],
@@ -83,6 +92,12 @@ describe('branded identifiers', () => {
     expectTypeOf<ModuleId>().not.toExtend<LectureId>()
     expectTypeOf<LectureId>().not.toExtend<ExerciseId>()
     expectTypeOf<ExerciseId>().not.toExtend<ActId>()
+    expectTypeOf<AlertId>().not.toExtend<MessageId>()
+    expectTypeOf<MessageId>().not.toExtend<StakeholderId>()
+    expectTypeOf<StakeholderId>().not.toExtend<AlertId>()
+    expectTypeOf<string>().not.toExtend<AlertId>()
+    expectTypeOf<string>().not.toExtend<MessageId>()
+    expectTypeOf<string>().not.toExtend<StakeholderId>()
     expectTypeOf<string>().not.toExtend<ActId>()
     expectTypeOf<string>().not.toExtend<ModuleId>()
     expectTypeOf<string>().not.toExtend<LectureId>()

@@ -1,5 +1,5 @@
-import type { AttemptId, ExerciseId, WireError } from '@sra/domain/contract'
-import { parseAttemptId, parseExerciseId } from '@sra/domain/ids'
+import type { AlertId, AttemptId, ExerciseId, WireError } from '@sra/domain/contract'
+import { parseAlertId, parseAttemptId, parseExerciseId } from '@sra/domain/ids'
 import { isErr, isOk } from '@sra/domain/result'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -17,10 +17,71 @@ const attemptId = (raw: string): AttemptId => {
   return parsed.value
 }
 
+const alertId = (raw: string): AlertId => {
+  const parsed = parseAlertId(raw)
+  if (parsed.kind === 'err') throw new Error(`Bad alert id: ${raw}`)
+  return parsed.value
+}
+
 const respond = (body: string, status = 200): FetchLike =>
   vi.fn(async () => new Response(body, { status }))
 
 describe('createHttpApiClient', () => {
+  it('sends each incident console request to its path, with the runner token as the bearer', async () => {
+    const calls: { url: string; init?: RequestInit }[] = []
+    const client = createHttpApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch: async (url, init) => {
+        calls.push({ url, init })
+        return new Response('{}', { status: 200 })
+      },
+      headers: { Authorization: 'Bearer session', 'X-Trace': 'abc' },
+    })
+    const attempt = attemptId('attempt/1')
+    const alert = alertId('alert 1')
+
+    await client.listAlerts(attempt)
+    await client.acknowledgeAlert(attempt, alert)
+    await client.silenceAlert(attempt, alert, { durationMs: 60_000, reason: 'Flapping' })
+    await client.postRoomMessage(attempt, { body: 'hello' })
+    await client.issueRunnerToken(attempt)
+    await client.reportRunner('runner-token-1', { observedAt: 1, symptoms: [] })
+    await client.ingestAlertmanager('runner-token-1', {
+      version: '4',
+      status: 'firing',
+      alerts: [],
+    })
+
+    expect(calls.map(({ url, init }) => `${init?.method} ${url}`)).toEqual([
+      'GET https://api.example.com/attempts/attempt%2F1/alerts',
+      'POST https://api.example.com/attempts/attempt%2F1/alerts/alert%201/ack',
+      'POST https://api.example.com/attempts/attempt%2F1/alerts/alert%201/silence',
+      'POST https://api.example.com/attempts/attempt%2F1/room',
+      'POST https://api.example.com/attempts/attempt%2F1/runner-token',
+      'POST https://api.example.com/runner/report',
+      'POST https://api.example.com/ingest/alertmanager',
+    ])
+    expect(calls.map(({ init }) => init?.body)).toEqual([
+      undefined,
+      undefined,
+      '{"durationMs":60000,"reason":"Flapping"}',
+      '{"body":"hello"}',
+      undefined,
+      '{"observedAt":1,"symptoms":[]}',
+      '{"version":"4","status":"firing","alerts":[]}',
+    ])
+    expect(calls.map(({ init }) => new Headers(init?.headers).get('Authorization'))).toEqual([
+      'Bearer session',
+      'Bearer session',
+      'Bearer session',
+      'Bearer session',
+      'Bearer session',
+      'Bearer runner-token-1',
+      'Bearer runner-token-1',
+    ])
+    expect(new Headers(calls[5]?.init?.headers).get('X-Trace')).toBe('abc')
+  })
+
   it('normalizes trailing slashes, encodes path segments, and forwards custom headers', async () => {
     const calls: { url: string; init?: RequestInit }[] = []
     const fetchStub: FetchLike = async (url, init) => {

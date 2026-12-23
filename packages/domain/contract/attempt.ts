@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
+import { AlertSchema } from './alert'
 import { AttemptIdSchema, ExerciseIdSchema } from './ids'
+import { MessageSchema } from './room'
 
 export const OutcomeSchema = z.enum(['passed', 'failed'])
 export type Outcome = z.infer<typeof OutcomeSchema>
@@ -19,22 +21,6 @@ export const RestartPolicySchema = z.discriminatedUnion('pressure', [
     .readonly(),
 ])
 export type RestartPolicy = z.infer<typeof RestartPolicySchema>
-
-export const AlertSchema = z
-  .object({
-    at: z.number(),
-    name: z.string().min(1),
-  })
-  .readonly()
-export type Alert = z.infer<typeof AlertSchema>
-
-export const MessageSchema = z
-  .object({
-    at: z.number(),
-    body: z.string(),
-  })
-  .readonly()
-export type Message = z.infer<typeof MessageSchema>
 
 const assignedFields = {
   exerciseId: ExerciseIdSchema,
@@ -108,9 +94,17 @@ export const AttemptSchema = z
   .readonly()
 export type Attempt = z.infer<typeof AttemptSchema>
 
+export const VariantChoiceSchema = z.enum(['same', 'new'])
+export type VariantChoice = z.infer<typeof VariantChoiceSchema>
+
+export const ClockModeSchema = z.enum(['timed', 'untimed'])
+export type ClockMode = z.infer<typeof ClockModeSchema>
+
 export const StartAttemptRequestSchema = z
   .object({
     mode: z.enum(['start', 'restart']),
+    variantChoice: VariantChoiceSchema.optional(),
+    clockMode: ClockModeSchema.optional(),
   })
   .readonly()
 export type StartAttemptRequest = z.infer<typeof StartAttemptRequestSchema>

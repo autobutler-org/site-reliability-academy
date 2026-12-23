@@ -21,7 +21,7 @@ import type {
 } from './types'
 
 export const APP_STATE_KEY = 'sra:app:v1'
-export const APP_STATE_VERSION = 1 as const
+export const APP_STATE_VERSION = 2 as const
 
 export const ClockPreferenceSchema = z.enum(['timed', 'untimed'])
 
@@ -73,7 +73,75 @@ export type MigrationStep = {
   readonly migrate: (raw: unknown) => Result<unknown, PersistenceError>
 }
 
-export const APP_STATE_MIGRATIONS: readonly MigrationStep[] = []
+const SavedV1AttemptSchema = z.looseObject({
+  state: z.looseObject({
+    alerts: z.array(z.object({ at: z.number(), name: z.string() })).optional(),
+    messages: z.array(z.object({ at: z.number(), body: z.string() })).optional(),
+  }),
+})
+type SavedV1Attempt = z.infer<typeof SavedV1AttemptSchema>
+
+const SavedV1AppStateSchema = z.looseObject({
+  version: z.literal(1),
+  exercises: z.array(
+    z.looseObject({
+      attempt: SavedV1AttemptSchema.nullable(),
+      history: z.array(SavedV1AttemptSchema),
+    })
+  ),
+})
+
+const upgradeV1Attempt = ({ state, ...attempt }: SavedV1Attempt): unknown => ({
+  ...attempt,
+  state: {
+    ...state,
+    ...(state.alerts === undefined
+      ? {}
+      : {
+          alerts: state.alerts.map(({ at, name }, index) => ({
+            id: `saved-alert-${index + 1}`,
+            name,
+            labels: { alertname: name },
+            annotations: { summary: name, description: '' },
+            severity: 'warning',
+            status: 'firing',
+            source: 'scripted',
+            firedAt: at,
+          })),
+        }),
+    ...(state.messages === undefined
+      ? {}
+      : {
+          messages: state.messages.map(({ at, body }, index) => ({
+            id: `saved-message-${index + 1}`,
+            at,
+            sender: { kind: 'learner' },
+            body,
+          })),
+        }),
+  },
+})
+
+const migrateV1ToV2: MigrationStep = {
+  fromVersion: 1,
+  toVersion: 2,
+  migrate: (raw) => {
+    const saved = parseWith(SavedV1AppStateSchema)(raw)
+    return saved.kind === 'err'
+      ? err({ reason: 'invalid_schema', issues: saved.error })
+      : ok({
+          ...saved.value,
+          version: 2,
+          exercises: saved.value.exercises.map((exercise) => ({
+            ...exercise,
+            attempt: exercise.attempt === null ? null : upgradeV1Attempt(exercise.attempt),
+            history: exercise.history.map(upgradeV1Attempt),
+          })),
+        })
+  },
+}
+
+export const APP_STATE_MIGRATIONS: readonly MigrationStep[] = [migrateV1ToV2]
 
 const runningPause = (totalPausedMs = 0): PauseState => ({
   status: 'running',

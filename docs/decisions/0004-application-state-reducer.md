@@ -58,6 +58,10 @@ transient errors are stripped by `toPersistedState`, so a reload never wakes up 
 Older versions step through pure `MigrationStep` functions before final schema validation; corrupt
 or unsupported saves are set aside under `sra:app:v1:discarded` and fall back to `initialAppState`.
 
+The key keeps its `v1` name for good; the `version` field inside the snapshot is what moves. Version
+2 is the first step: it gives the alerts and room messages in a version 1 save the ids, sender and
+alert status the wire contract grew (#176).
+
 ## Consequences
 
 - Existing learners keep every finished lesson, checked item, timestamp, and Keep artifact in

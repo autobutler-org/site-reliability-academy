@@ -378,6 +378,7 @@ describe('ExercisePage', () => {
   it('displays and dismisses API errors cleanly', async () => {
     const user = userEvent.setup()
     const failingApi: ApiClient = {
+      ...createMemoryApiClient(),
       getMe: async () => err({ code: 'network', message: 'Offline' }),
       startAttempt: async () => err({ code: 'server_error', message: 'Cluster controller busy' }),
       getAttempt: async () => err({ code: 'not_found', message: 'Missing' }),

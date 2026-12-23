@@ -1,6 +1,6 @@
-import { notStarted, transition } from '@sra/domain/attempt'
+import { notStarted, transition, type AlertDetails } from '@sra/domain/attempt'
 import type { Attempt, AttemptId, ExerciseId, Learner, MeResponse } from '@sra/domain/contract'
-import { parseAttemptId, parseExerciseId, parseLearnerId } from '@sra/domain/ids'
+import { parseAlertId, parseAttemptId, parseExerciseId, parseLearnerId } from '@sra/domain/ids'
 import { seedFromKey } from '@sra/domain/random'
 import { describe, expect, it } from 'vitest'
 
@@ -26,6 +26,15 @@ const MODULE_FINAL_ID: ExerciseId = must(parseExerciseId('ex-outage-1'))
 const ACT_FINAL_ID: ExerciseId = must(parseExerciseId('ex-act-final-1'))
 const ATTEMPT_1_ID: AttemptId = must(parseAttemptId('attempt-1'))
 const ATTEMPT_2_ID: AttemptId = must(parseAttemptId('attempt-2'))
+
+const scriptedAlert = (name: string): AlertDetails => ({
+  id: must(parseAlertId(`alert-${name}`)),
+  name,
+  labels: { alertname: name },
+  annotations: { summary: name, description: '' },
+  severity: 'warning',
+  source: 'scripted',
+})
 
 const LEARNER: Learner = {
   id: must(parseLearnerId('learner-1')),
@@ -320,7 +329,7 @@ describe('application state reducer', () => {
     const idleResult = update(initialAppState(), {
       type: 'attempt_domain_event',
       exerciseId: MODULE_FINAL_ID,
-      event: { type: 'alert_fired', at: 1_200, name: 'HighLatency' },
+      event: { type: 'alert_fired', at: 1_200, alert: scriptedAlert('HighLatency') },
     })
     expect(idleResult.state).toEqual(initialAppState())
     expect(idleResult.effects).toEqual([])
@@ -334,11 +343,11 @@ describe('application state reducer', () => {
     const withAlert = update(active, {
       type: 'attempt_domain_event',
       exerciseId: MODULE_FINAL_ID,
-      event: { type: 'alert_fired', at: 1_500, name: 'HighLatency' },
+      event: { type: 'alert_fired', at: 1_500, alert: scriptedAlert('HighLatency') },
     })
     expect(selectActiveAttempt(withAlert.state, MODULE_FINAL_ID)?.state).toMatchObject({
       status: 'running',
-      alerts: [{ at: 1_500, name: 'HighLatency' }],
+      alerts: [{ ...scriptedAlert('HighLatency'), status: 'firing', firedAt: 1_500 }],
     })
 
     const badRestart = update(withAlert.state, {
@@ -476,7 +485,7 @@ describe('application state reducer', () => {
       {
         type: 'attempt_domain_event',
         exerciseId: PRACTICE_ID,
-        event: { type: 'alert_fired', at: 1_500, name: 'PodCrashLoop' },
+        event: { type: 'alert_fired', at: 1_500, alert: scriptedAlert('PodCrashLoop') },
       },
       { type: 'attempt_paused', exerciseId: PRACTICE_ID, at: 2_000 },
       { type: 'attempt_resumed', exerciseId: PRACTICE_ID, at: 4_000 },
@@ -503,7 +512,7 @@ describe('application state reducer', () => {
         id: ATTEMPT_1_ID,
         state: {
           ...attempt1.state,
-          alerts: [{ at: 1_500, name: 'PodCrashLoop' }],
+          alerts: [{ ...scriptedAlert('PodCrashLoop'), status: 'firing', firedAt: 1_500 }],
         },
       },
     ])
