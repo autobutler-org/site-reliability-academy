@@ -99,6 +99,25 @@ export const ActSchema = z
 
 export const CourseSchema = z.strictObject({ acts: z.array(ActSchema).readonly() }).readonly()
 
+export const HumorMomentSchema = z.enum(['incident_resolved', 'status_all_clear'])
+
+export const HumorEntrySchema = z
+  .strictObject({
+    id: SlugSchema,
+    moment: HumorMomentSchema,
+    speaker: TextSchema,
+    role: TextSchema,
+    line: TextSchema,
+    altText: TextSchema,
+  })
+  .readonly()
+
+export const HumorBankSchema = z
+  .strictObject({
+    entries: z.array(HumorEntrySchema).min(1).readonly(),
+  })
+  .readonly()
+
 export type LectureQuizOption = z.infer<typeof LectureQuizOptionSchema>
 export type LectureQuizQuestion = z.infer<typeof LectureQuizQuestionSchema>
 export type Exercise = z.infer<typeof ExerciseSchema>
@@ -107,3 +126,6 @@ export type InterviewRound = z.infer<typeof InterviewRoundSchema>
 export type Module = z.infer<typeof ModuleSchema>
 export type Act = z.infer<typeof ActSchema>
 export type Course = z.infer<typeof CourseSchema>
+export type HumorMoment = z.infer<typeof HumorMomentSchema>
+export type HumorEntry = z.infer<typeof HumorEntrySchema>
+export type HumorBank = z.infer<typeof HumorBankSchema>

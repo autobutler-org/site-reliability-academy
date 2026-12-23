@@ -1,0 +1,68 @@
+{
+  "entries": [
+    {
+      "id": "quiet-graphs-again",
+      "moment": "incident_resolved",
+      "speaker": "Kai Nakamura",
+      "role": "Senior SRE",
+      "line": "The dashboards are boring again. Boring is our favorite color on a graph.",
+      "altText": "Kai Nakamura celebrates the end of the incident with a dry remark that flat, steady monitoring graphs are the best outcome for an on-call shift."
+    },
+    {
+      "id": "tea-still-warm",
+      "moment": "incident_resolved",
+      "speaker": "Morgan Diaz",
+      "role": "SRE Team Lead",
+      "line": "Mitigated before the kettle even cooled down. Not a bad shift.",
+      "altText": "Morgan Diaz notes with relief that the incident was mitigated quickly enough that a fresh cup of tea would still be warm."
+    },
+    {
+      "id": "queue-back-to-questions",
+      "moment": "status_all_clear",
+      "speaker": "Taylor Brooks",
+      "role": "Support Lead",
+      "line": "Support tickets are back to keyboard shortcut questions. Nature is healing.",
+      "altText": "Taylor Brooks shares that customer support has shifted from outage reports back to routine product questions after the all-clear status update."
+    },
+    {
+      "id": "postmortem-draft-ready",
+      "moment": "incident_resolved",
+      "speaker": "Robin Okafor",
+      "role": "Documentation",
+      "line": "I already titled the follow-up doc 'What the cluster taught us today.' Blameless title, zero drama.",
+      "altText": "Robin Okafor lightheartedly notes that the postmortem document is started with a blameless, learning-focused title."
+    },
+    {
+      "id": "green-status-banner",
+      "moment": "status_all_clear",
+      "speaker": "Alex Chen",
+      "role": "Software Engineer",
+      "line": "All systems operational on the status page. I will bring the good coffee to the follow-up review.",
+      "altText": "Alex Chen welcomes the all-clear status page update and offers to bring coffee to the blameless postmortem meeting."
+    },
+    {
+      "id": "pager-can-nap",
+      "moment": "incident_resolved",
+      "speaker": "Kai Nakamura",
+      "role": "Senior SRE",
+      "line": "The pager finally stopped buzzing. Let us leave it undisturbed in its natural silent habitat.",
+      "altText": "Kai Nakamura jokes about the on-call pager returning to silence now that the incident is resolved."
+    },
+    {
+      "id": "customer-update-clarity",
+      "moment": "status_all_clear",
+      "speaker": "Taylor Brooks",
+      "role": "Support Lead",
+      "line": "A clear resolved update saves fifty follow-up emails. Future us already says thank you.",
+      "altText": "Taylor Brooks appreciates the clear resolved status-page update for preventing dozens of follow-up customer messages."
+    },
+    {
+      "id": "steady-metrics-wrap",
+      "moment": "status_all_clear",
+      "speaker": "Morgan Diaz",
+      "role": "SRE Team Lead",
+      "line": "Graphs flat, status page green, notes captured. That is the quiet we work for.",
+      "altText": "Morgan Diaz wraps up the incident by noting that steady metrics, a green status page, and captured notes are the goal of reliability work."
+    }
+  ]
+}

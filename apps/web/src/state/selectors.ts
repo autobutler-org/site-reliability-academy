@@ -5,6 +5,8 @@ import type {
   ExerciseId,
   LectureId,
   LectureQuizQuestionResult,
+  Message,
+  StatusPageUpdate,
   VideoManifestEntry,
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
@@ -151,6 +153,51 @@ export const canSilenceAlert = (exercise: ExerciseState, alert: Alert): boolean 
   exercise.phase.attempt.state.status === 'running' &&
   alert.status !== 'resolved' &&
   selectPendingAlertAction(exercise, alert.id) === null
+
+export const selectAttemptMessages = (exercise: ExerciseState): readonly Message[] => {
+  const attempt = attemptFromPhase(exercise.phase)
+  if (attempt === null || attempt.state.status === 'not_started') return []
+  return attempt.state.messages
+}
+
+export const selectIncidentTimeline = (exercise: ExerciseState): readonly Message[] => {
+  const apiMessages = selectAttemptMessages(exercise)
+  const knownIds = new Set(apiMessages.map((message) => message.id))
+  const combined = [
+    ...exercise.room.scriptedMessages.filter((message) => !knownIds.has(message.id)),
+    ...apiMessages,
+  ]
+  return [...combined].sort((left, right) => left.at - right.at)
+}
+
+export type StatusUpdateMessage = Message & { readonly statusUpdate: StatusPageUpdate }
+
+const isStatusUpdateMessage = (message: Message): message is StatusUpdateMessage =>
+  message.statusUpdate !== undefined
+
+export const selectStatusUpdateHistory = (
+  exercise: ExerciseState
+): readonly StatusUpdateMessage[] => selectIncidentTimeline(exercise).filter(isStatusUpdateMessage)
+
+export const selectLatestStatusUpdate = (exercise: ExerciseState): StatusUpdateMessage | null => {
+  const updates = selectStatusUpdateHistory(exercise)
+  return updates[updates.length - 1] ?? null
+}
+
+export const canPostRoomMessage = (exercise: ExerciseState): boolean =>
+  exercise.phase.status === 'active' &&
+  exercise.phase.attempt.state.status === 'running' &&
+  exercise.room.post.status === 'idle'
+
+export const isIncidentClosing = (exercise: ExerciseState): boolean => {
+  const attempt = attemptFromPhase(exercise.phase)
+  if (attempt === null || attempt.state.status === 'not_started') return false
+  if (attempt.state.status === 'submitted') return true
+  if (attempt.state.status === 'graded') return attempt.state.outcome === 'passed'
+  if (attempt.state.status !== 'running') return false
+  const latest = selectLatestStatusUpdate(exercise)
+  return latest?.statusUpdate.status === 'resolved' && exercise.room.symptomCleared
+}
 
 export const getLectureState = (state: AppState, lectureId: LectureId): LectureState =>
   state.lectures.find((entry) => entry.lectureId === lectureId) ?? emptyLectureState(lectureId)

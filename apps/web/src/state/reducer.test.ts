@@ -13,6 +13,7 @@ import {
   parseExerciseId,
   parseLearnerId,
   parseLectureId,
+  parseMessageId,
 } from '@sra/domain/ids'
 import { parseWith } from '@sra/domain/parse'
 import { seedFromKey } from '@sra/domain/random'
@@ -26,21 +27,27 @@ import { emptyExerciseState, initialAppState, replayAppEvents, update } from './
 import {
   canAcknowledgeAlert,
   canPauseExercise,
+  canPostRoomMessage,
   canRestartExercise,
   canSilenceAlert,
   getExerciseState,
   getLectureState,
+  isIncidentClosing,
   selectActiveAttempt,
   selectAlertCounts,
   selectAlertFiringDurationMs,
   selectAttemptAlerts,
+  selectAttemptMessages,
   selectEffectiveElapsedMs,
   selectFilteredAlerts,
+  selectIncidentTimeline,
+  selectLatestStatusUpdate,
   selectLecturePlaybackExpired,
   selectLectureQuizAnswer,
   selectLectureQuizQuestionResult,
   selectPendingAlertAction,
   selectSilenceRemainingMs,
+  selectStatusUpdateHistory,
   selectVideoManifestEntry,
 } from './selectors'
 import type { AppEvent, AppState, SessionState } from './types'
@@ -1206,5 +1213,359 @@ describe('application state reducer', () => {
     })
     await failingRuntime.dispatch({ type: 'lecture_quiz_error_dismissed', lectureId })
     expect(getLectureState(failingRuntime.getState(), lectureId).quiz.error).toBeNull()
+  })
+
+  it('schedules deterministic scripted stakeholder beats, stops clocks on pause, and reacts to status updates and symptom clearing', () => {
+    const attempt1 = runningAttempt(ATTEMPT_1_ID, PRACTICE_ID, 'practice')
+
+    const started = update(initialAppState(), {
+      type: 'attempt_started',
+      exerciseId: PRACTICE_ID,
+      mode: 'start',
+      attempt: attempt1,
+    })
+
+    const initialTimeline = selectIncidentTimeline(getExerciseState(started.state, PRACTICE_ID))
+    expect(initialTimeline).toHaveLength(2)
+    expect(initialTimeline[0]?.sender).toEqual({ kind: 'system' })
+    expect(initialTimeline[1]?.sender).toMatchObject({
+      kind: 'stakeholder',
+      name: 'Taylor Brooks',
+      role: 'Support Lead',
+    })
+    expect(started.effects).toContainEqual({
+      type: 'schedule_room_tick',
+      exerciseId: PRACTICE_ID,
+      attemptId: ATTEMPT_1_ID,
+      delayMs: 60_000,
+      fireAt: 61_000,
+    })
+
+    // Pause cancels scheduled stakeholder ticks and freezes timeline progression
+    const paused = update(started.state, {
+      type: 'attempt_paused',
+      exerciseId: PRACTICE_ID,
+      at: 21_000,
+    })
+    expect(paused.effects).toContainEqual({
+      type: 'cancel_room_tick',
+      exerciseId: PRACTICE_ID,
+    })
+
+    const tickWhilePaused = update(paused.state, {
+      type: 'room_timeline_advanced',
+      exerciseId: PRACTICE_ID,
+      attemptId: ATTEMPT_1_ID,
+      at: 200_000,
+    })
+    expect(tickWhilePaused).toEqual({ state: paused.state, effects: [] })
+
+    // Resuming after 50s paused shifts the remaining 40s delay cleanly
+    const resumed = update(paused.state, {
+      type: 'attempt_resumed',
+      exerciseId: PRACTICE_ID,
+      at: 71_000,
+    })
+    expect(resumed.effects).toContainEqual({
+      type: 'schedule_room_tick',
+      exerciseId: PRACTICE_ID,
+      attemptId: ATTEMPT_1_ID,
+      delayMs: 40_000,
+      fireAt: 111_000,
+    })
+
+    // Advancing to 60s active time (111_000 wall clock) fires Morgan Diaz's check-in and schedules 120s
+    const at60s = update(resumed.state, {
+      type: 'room_timeline_advanced',
+      exerciseId: PRACTICE_ID,
+      attemptId: ATTEMPT_1_ID,
+      at: 111_000,
+    })
+    const timeline60s = selectIncidentTimeline(getExerciseState(at60s.state, PRACTICE_ID))
+    expect(timeline60s).toHaveLength(3)
+    expect(timeline60s[2]).toMatchObject({
+      at: 111_000,
+      sender: { kind: 'stakeholder', name: 'Morgan Diaz', role: 'SRE Team Lead' },
+    })
+    expect(at60s.effects).toContainEqual({
+      type: 'schedule_room_tick',
+      exerciseId: PRACTICE_ID,
+      attemptId: ATTEMPT_1_ID,
+      delayMs: 60_000,
+      fireAt: 171_000,
+    })
+
+    // Advancing across both 120s and 240s fires both Support Lead nudges with deterministic timestamps
+    const at240s = update(at60s.state, {
+      type: 'room_timeline_advanced',
+      exerciseId: PRACTICE_ID,
+      attemptId: ATTEMPT_1_ID,
+      at: 291_000,
+    })
+    const timeline240s = selectIncidentTimeline(getExerciseState(at240s.state, PRACTICE_ID))
+    expect(timeline240s).toHaveLength(5)
+    expect(timeline240s[3]?.at).toBe(171_000)
+    expect(timeline240s[4]?.at).toBe(291_000)
+    expect(at240s.effects).toContainEqual({
+      type: 'cancel_room_tick',
+      exerciseId: PRACTICE_ID,
+    })
+
+    // Repeating an advance after all timed beats fired produces no duplicate messages
+    const noExtra = update(at240s.state, {
+      type: 'room_timeline_advanced',
+      exerciseId: PRACTICE_ID,
+      attemptId: ATTEMPT_1_ID,
+      at: 400_000,
+    })
+    expect(noExtra.state).toBe(at240s.state)
+  })
+
+  it('validates room message posts, reacts to status updates and symptom clearing, and tracks closing eligibility', () => {
+    const attempt1 = runningAttempt(ATTEMPT_1_ID, MODULE_FINAL_ID, 'module_final')
+    expect(selectAttemptMessages(emptyExerciseState(MODULE_FINAL_ID))).toEqual([])
+    expect(selectLatestStatusUpdate(emptyExerciseState(MODULE_FINAL_ID))).toBeNull()
+    expect(canPostRoomMessage(emptyExerciseState(MODULE_FINAL_ID))).toBe(false)
+    expect(isIncidentClosing(emptyExerciseState(MODULE_FINAL_ID))).toBe(false)
+
+    let state = update(initialAppState(), {
+      type: 'attempt_started',
+      exerciseId: MODULE_FINAL_ID,
+      mode: 'start',
+      attempt: attempt1,
+    }).state
+    expect(canPostRoomMessage(getExerciseState(state, MODULE_FINAL_ID))).toBe(true)
+
+    // Blank message fails validation locally without calling the API
+    const blank = update(state, {
+      type: 'room_message_post_requested',
+      exerciseId: MODULE_FINAL_ID,
+      body: '   ',
+    })
+    expect(blank.effects).toEqual([])
+    expect(getExerciseState(blank.state, MODULE_FINAL_ID).room.error?.code).toBe('bad_request')
+
+    const dismissed = update(blank.state, {
+      type: 'room_error_dismissed',
+      exerciseId: MODULE_FINAL_ID,
+    })
+    expect(getExerciseState(dismissed.state, MODULE_FINAL_ID).room.error).toBeNull()
+    expect(
+      update(dismissed.state, { type: 'room_error_dismissed', exerciseId: MODULE_FINAL_ID }).state
+    ).toBe(dismissed.state)
+
+    // Plain reply triggers Morgan's gentle status-update reminder and keeps timed nudges scheduled
+    const plainReq = update(state, {
+      type: 'room_message_post_requested',
+      exerciseId: MODULE_FINAL_ID,
+      body: '  Checking pod logs now. ',
+    })
+    expect(canPostRoomMessage(getExerciseState(plainReq.state, MODULE_FINAL_ID))).toBe(false)
+    expect(plainReq.effects).toEqual([
+      {
+        type: 'api_post_room_message',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_1_ID,
+        request: { body: 'Checking pod logs now.' },
+      },
+    ])
+    // Duplicate post while in flight is ignored
+    expect(
+      update(plainReq.state, {
+        type: 'room_message_post_requested',
+        exerciseId: MODULE_FINAL_ID,
+        body: 'Second message',
+      }).effects
+    ).toEqual([])
+
+    const plainPosted = update(plainReq.state, {
+      type: 'room_message_posted',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      message: {
+        id: must(parseMessageId('msg-1')),
+        at: 5_000,
+        sender: { kind: 'learner' },
+        body: 'Checking pod logs now.',
+      },
+    })
+    state = plainPosted.state
+    expect(
+      selectIncidentTimeline(getExerciseState(state, MODULE_FINAL_ID)).some((m) =>
+        m.body.includes('Remember to publish a status-page update')
+      )
+    ).toBe(true)
+    expect(plainPosted.effects).toContainEqual({
+      type: 'schedule_room_tick',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      delayMs: 56_000,
+      fireAt: 61_000,
+    })
+
+    // Publishing investigating status update cancels impatient timed nudges and triggers Taylor's thanks
+    const invReq = update(state, {
+      type: 'room_message_post_requested',
+      exerciseId: MODULE_FINAL_ID,
+      body: 'Investigating checkout 5xx spike.',
+      statusUpdate: { status: 'investigating' },
+    })
+    expect(invReq.effects).toEqual([
+      {
+        type: 'api_post_room_message',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_1_ID,
+        request: {
+          body: 'Investigating checkout 5xx spike.',
+          statusUpdate: { status: 'investigating' },
+        },
+      },
+    ])
+    const invPosted = update(invReq.state, {
+      type: 'room_message_posted',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      message: {
+        id: must(parseMessageId('msg-2')),
+        at: 10_000,
+        sender: { kind: 'learner' },
+        body: 'Investigating checkout 5xx spike.',
+        statusUpdate: { status: 'investigating' },
+      },
+    })
+    state = invPosted.state
+    expect(invPosted.effects).toContainEqual({
+      type: 'cancel_room_tick',
+      exerciseId: MODULE_FINAL_ID,
+    })
+    expect(
+      selectLatestStatusUpdate(getExerciseState(state, MODULE_FINAL_ID))?.statusUpdate
+    ).toEqual({
+      status: 'investigating',
+    })
+
+    // Publishing identified, monitoring, and early resolved (before symptom clears) each get deterministic responses
+    state = update(state, {
+      type: 'room_message_posted',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      message: {
+        id: must(parseMessageId('msg-3')),
+        at: 15_000,
+        sender: { kind: 'learner' },
+        body: 'Identified bad rollout on checkout.',
+        statusUpdate: { status: 'identified' },
+      },
+    }).state
+    state = update(state, {
+      type: 'room_message_posted',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      message: {
+        id: must(parseMessageId('msg-4')),
+        at: 20_000,
+        sender: { kind: 'learner' },
+        body: 'Rollback applied, monitoring error rate.',
+        statusUpdate: { status: 'monitoring' },
+      },
+    }).state
+    state = update(state, {
+      type: 'room_message_posted',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      message: {
+        id: must(parseMessageId('msg-5')),
+        at: 25_000,
+        sender: { kind: 'learner' },
+        body: 'Calling resolved early.',
+        statusUpdate: { status: 'resolved' },
+      },
+    }).state
+    expect(
+      selectIncidentTimeline(getExerciseState(state, MODULE_FINAL_ID)).some((m) =>
+        m.body.includes('lab checks still show the symptom active')
+      )
+    ).toBe(true)
+    expect(isIncidentClosing(getExerciseState(state, MODULE_FINAL_ID))).toBe(false)
+
+    // Symptom clearing fires system notice and Alex Chen's supportive message
+    const cleared = update(state, {
+      type: 'room_symptom_changed',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      cleared: true,
+      at: 30_000,
+    })
+    state = cleared.state
+    expect(
+      selectIncidentTimeline(getExerciseState(state, MODULE_FINAL_ID)).some(
+        (m) => m.sender.kind === 'stakeholder' && m.sender.name === 'Alex Chen'
+      )
+    ).toBe(true)
+    expect(isIncidentClosing(getExerciseState(state, MODULE_FINAL_ID))).toBe(true)
+
+    // Duplicate symptom change is a no-op
+    expect(
+      update(state, {
+        type: 'room_symptom_changed',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_1_ID,
+        cleared: true,
+        at: 31_000,
+      })
+    ).toEqual({ state, effects: [] })
+
+    // Posting resolved after symptom clears fires Taylor's all-clear response
+    state = update(state, {
+      type: 'room_message_posted',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      message: {
+        id: must(parseMessageId('msg-6')),
+        at: 35_000,
+        sender: { kind: 'learner' },
+        body: 'Checkout is healthy and verified.',
+        statusUpdate: { status: 'resolved' },
+      },
+    }).state
+    expect(selectStatusUpdateHistory(getExerciseState(state, MODULE_FINAL_ID))).toHaveLength(5)
+    expect(
+      selectIncidentTimeline(getExerciseState(state, MODULE_FINAL_ID)).some((m) =>
+        m.body.includes('Status page is green')
+      )
+    ).toBe(true)
+
+    // Post failure and stale attempt IDs are handled cleanly
+    const failed = update(state, {
+      type: 'room_message_post_failed',
+      exerciseId: MODULE_FINAL_ID,
+      attemptId: ATTEMPT_1_ID,
+      error: { code: 'network', message: 'Offline' },
+    })
+    expect(getExerciseState(failed.state, MODULE_FINAL_ID).room.error).toEqual({
+      code: 'network',
+      message: 'Offline',
+    })
+    expect(
+      update(state, {
+        type: 'room_message_post_failed',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_2_ID,
+        error: { code: 'network', message: 'Stale' },
+      }).state
+    ).toBe(state)
+    expect(
+      update(state, {
+        type: 'room_message_posted',
+        exerciseId: MODULE_FINAL_ID,
+        attemptId: ATTEMPT_2_ID,
+        message: {
+          id: must(parseMessageId('msg-stale')),
+          at: 40_000,
+          sender: { kind: 'learner' },
+          body: 'Stale attempt',
+        },
+      }).state
+    ).toBe(state)
   })
 })

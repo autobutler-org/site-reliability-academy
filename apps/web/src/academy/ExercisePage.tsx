@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 
 import { loadOutline } from '@sra/content/outline'
 import { formatFileError, type ContentFileError } from '@sra/content/parse'
-import type { AlertId } from '@sra/domain/contract'
+import type { AlertId, StatusPageUpdate } from '@sra/domain/contract'
 import type { Course } from '@sra/domain/course'
 import { parseExerciseId } from '@sra/domain/ids'
 import { pipe } from '@sra/domain/fn'
@@ -47,8 +47,10 @@ import {
   type ExerciseEntry,
 } from './exerciseModel'
 import styles from './ExercisePage.module.css'
+import { IncidentRoom } from './IncidentRoom'
 import { RouteLink } from './RouteLink'
 import { defaultNow, useClock } from './useClock'
+import { useRoomSymptomSync } from './useRoomSymptomSync'
 
 const DEFAULT_OUTLINE: Result<Course, readonly ContentFileError[]> = loadOutline()
 
@@ -75,6 +77,8 @@ export type ExerciseViewProps = {
   readonly onAcknowledgeAlert?: (alertId: AlertId) => void
   readonly onSilenceAlert?: (alertId: AlertId, durationMs: number, reason: string) => void
   readonly onDismissAlertsError?: () => void
+  readonly onPostRoomMessage?: (body: string, statusUpdate?: StatusPageUpdate) => void
+  readonly onDismissRoomError?: () => void
 }
 
 export type ExercisePageProps = {
@@ -129,6 +133,8 @@ export function ExerciseView({
   onAcknowledgeAlert,
   onSilenceAlert,
   onDismissAlertsError,
+  onPostRoomMessage,
+  onDismissRoomError,
 }: ExerciseViewProps) {
   const [restartDialogOpen, setRestartDialogOpen] = useState(false)
   const notesId = useId()
@@ -392,7 +398,7 @@ export function ExerciseView({
         onAcknowledgeAlert &&
         onSilenceAlert && (
           <AlertsInbox
-            key={activeAttempt.id}
+            key={`alerts-${activeAttempt.id}`}
             exercise={exercise}
             now={now}
             onRefresh={onRefreshAlerts}
@@ -401,6 +407,16 @@ export function ExerciseView({
             onDismissError={onDismissAlertsError}
           />
         )}
+
+      {activeAttempt && activeAttempt.state.status !== 'not_started' && onPostRoomMessage && (
+        <IncidentRoom
+          key={`room-${activeAttempt.id}`}
+          exercise={exercise}
+          pressure={entry.exercise.pressure}
+          onPostMessage={onPostRoomMessage}
+          onDismissError={onDismissRoomError}
+        />
+      )}
 
       {runtime && (
         <div className={styles.workspaceSlot}>
@@ -585,6 +601,9 @@ function ConnectedExercise({
     now,
   })
 
+  useRoomSymptomSync(exerciseId, exercise, runtime.state, dispatch)
+
+  const isPaused = exercise.phase.status === 'active' && exercise.phase.pause.status === 'paused'
   const alerts = selectAttemptAlerts(exercise)
   const hasLiveAlerts =
     exercise.phase.status === 'active' &&
@@ -592,11 +611,12 @@ function ConnectedExercise({
     alerts.some((alert) => alert.status === 'firing' || alert.status === 'silenced')
 
   const timerActive =
-    hasLiveAlerts ||
-    (entry.exercise.pressure !== 'practice' &&
-      exercise.clockPreference === 'timed' &&
-      exercise.phase.status === 'active' &&
-      activeAttempt?.state.status === 'running')
+    !isPaused &&
+    (hasLiveAlerts ||
+      (entry.exercise.pressure !== 'practice' &&
+        exercise.clockPreference === 'timed' &&
+        exercise.phase.status === 'active' &&
+        activeAttempt?.state.status === 'running'))
 
   const clockNow = useClock(timerActive, now)
   const readTimestamp = now ?? defaultNow
@@ -625,6 +645,15 @@ function ConnectedExercise({
         dispatch({ type: 'alert_silence_requested', exerciseId, alertId, durationMs, reason })
       }
       onDismissAlertsError={() => dispatch({ type: 'alerts_error_dismissed', exerciseId })}
+      onPostRoomMessage={(body, statusUpdate) =>
+        dispatch({
+          type: 'room_message_post_requested',
+          exerciseId,
+          body,
+          ...(statusUpdate === undefined ? {} : { statusUpdate }),
+        })
+      }
+      onDismissRoomError={() => dispatch({ type: 'room_error_dismissed', exerciseId })}
     />
   )
 }

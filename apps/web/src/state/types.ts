@@ -12,9 +12,12 @@ import type {
   LectureId,
   LectureQuizChoice,
   LectureQuizResult,
+  Message,
+  PostRoomMessageRequest,
   SignedPlaybackResponse,
   SilenceAlertRequest,
   StartAttemptRequest,
+  StatusPageUpdate,
   SubmitAttemptRequest,
   SubmitLectureQuizRequest,
   VideoManifestEntry,
@@ -38,6 +41,16 @@ export type ExerciseAlertsState = {
   readonly sync: AlertSyncStatus
   readonly pendingActions: readonly PendingAlertAction[]
   readonly error: ApiError | null
+}
+
+export type RoomPostStatus = { readonly status: 'idle' } | { readonly status: 'posting' }
+
+export type ExerciseRoomState = {
+  readonly post: RoomPostStatus
+  readonly error: ApiError | null
+  readonly scriptedMessages: readonly Message[]
+  readonly firedBeatIds: readonly string[]
+  readonly symptomCleared: boolean
 }
 
 export type PauseState =
@@ -72,6 +85,7 @@ export type ExerciseState = {
   readonly clockPreference: ClockPreference
   readonly lastError: ExerciseError | null
   readonly alerts: ExerciseAlertsState
+  readonly room: ExerciseRoomState
 }
 
 export type SignOutScope = 'this_device' | 'all_devices'
@@ -152,6 +166,12 @@ export type AppState = {
   readonly storage: StorageStatus
 }
 
+export type PersistedRoom = {
+  readonly scriptedMessages: readonly Message[]
+  readonly firedBeatIds: readonly string[]
+  readonly symptomCleared: boolean
+}
+
 export type PersistedExercise = {
   readonly exerciseId: ExerciseId
   readonly attempt: Attempt | null
@@ -159,6 +179,7 @@ export type PersistedExercise = {
   readonly draftNote: string
   readonly clockPreference: ClockPreference
   readonly pause: PauseState
+  readonly room?: PersistedRoom
 }
 
 export type PersistedLecture = {
@@ -283,6 +304,38 @@ export type AppEvent =
       readonly error: ApiError
     }
   | { readonly type: 'alerts_error_dismissed'; readonly exerciseId: ExerciseId }
+  | {
+      readonly type: 'room_message_post_requested'
+      readonly exerciseId: ExerciseId
+      readonly body: string
+      readonly statusUpdate?: StatusPageUpdate
+    }
+  | {
+      readonly type: 'room_message_posted'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly message: Message
+    }
+  | {
+      readonly type: 'room_message_post_failed'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly error: ApiError
+    }
+  | { readonly type: 'room_error_dismissed'; readonly exerciseId: ExerciseId }
+  | {
+      readonly type: 'room_timeline_advanced'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly at: number
+    }
+  | {
+      readonly type: 'room_symptom_changed'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly cleared: boolean
+      readonly at: number
+    }
   | { readonly type: 'video_manifest_requested' }
   | { readonly type: 'video_manifest_loaded'; readonly entries: readonly VideoManifestEntry[] }
   | { readonly type: 'video_manifest_failed'; readonly error: ApiError }
@@ -361,6 +414,23 @@ export type AppEffect =
       readonly attemptId: AttemptId
       readonly alertId: AlertId
       readonly request: SilenceAlertRequest
+    }
+  | {
+      readonly type: 'api_post_room_message'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly request: PostRoomMessageRequest
+    }
+  | {
+      readonly type: 'schedule_room_tick'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly delayMs: number
+      readonly fireAt: number
+    }
+  | {
+      readonly type: 'cancel_room_tick'
+      readonly exerciseId: ExerciseId
     }
   | { readonly type: 'api_get_video_manifest' }
   | { readonly type: 'api_sign_playback'; readonly lectureId: LectureId }

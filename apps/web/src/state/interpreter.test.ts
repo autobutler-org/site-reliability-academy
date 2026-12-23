@@ -7,10 +7,21 @@ import { describe, expect, it } from 'vitest'
 import type { ApiClient } from '../api/client'
 import { createMemoryApiClient } from '../api/memory'
 import { PROGRESS_KEY } from '../progress/progress'
-import { createAppRuntime, runAppEffect } from './interpreter'
+import {
+  createAppRuntime,
+  createTimerScheduler,
+  runAppEffect,
+  type TimerApi,
+  type TimerHandle,
+} from './interpreter'
 import { APP_STATE_KEY } from './persistence'
 import { initialAppState, replayAppEvents } from './reducer'
-import { getExerciseState, selectActiveAttempt } from './selectors'
+import {
+  getExerciseState,
+  selectActiveAttempt,
+  selectIncidentTimeline,
+  selectLatestStatusUpdate,
+} from './selectors'
 import { loadAppState, type StorageLike } from './storage'
 import type { AppEvent } from './types'
 
@@ -303,5 +314,130 @@ describe('application effect interpreter and runtime', () => {
     expect(storage.data[APP_STATE_KEY]).toBeUndefined()
     expect(storage.data[PROGRESS_KEY]).toBe(existingProgress)
     expect(runtime.getState()).toEqual(initialAppState())
+  })
+
+  it('schedules and cancels incident room stakeholder ticks through the interpreter and persists room posts', async () => {
+    const exerciseId = must(parseExerciseId('practice-room-1'))
+
+    let nextTimerId = 1
+    const scheduled = new Map<number, { readonly delayMs: number; readonly callback: () => void }>()
+    const fakeTimers: TimerApi = {
+      setTimeout: (callback, delayMs) => {
+        const id = nextTimerId
+        nextTimerId += 1
+        scheduled.set(id, { delayMs, callback })
+        // Numeric handle cast to TimerHandle for deterministic unit test timer map
+        return id as unknown as TimerHandle
+      },
+      clearTimeout: (handle) => {
+        scheduled.delete(handle as unknown as number)
+      },
+    }
+    const scheduler = createTimerScheduler(fakeTimers)
+
+    let now = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      now: () => now,
+      exercises: [
+        {
+          id: exerciseId,
+          policy: { pressure: 'practice' },
+          variants: ['variant-a', 'variant-b'],
+        },
+      ],
+    })
+    const storage = createFakeStorage()
+    const recordedEvents: AppEvent[] = []
+    const runtime = createAppRuntime({
+      env: { api, storage, scheduler },
+      onEvent: (event) => {
+        recordedEvents.push(event)
+      },
+    })
+
+    await runtime.dispatch({ type: 'attempt_start_requested', exerciseId })
+    expect(scheduled.size).toBe(1)
+    const firstEntry = [...scheduled.values()][0]
+    expect(firstEntry?.delayMs).toBe(60_000)
+
+    // Pausing cancels the scheduled stakeholder timer
+    now += 20_000
+    await runtime.dispatch({ type: 'attempt_paused', exerciseId, at: now })
+    expect(scheduled.size).toBe(0)
+
+    // Resuming reschedules the remaining 40s delay
+    now += 30_000
+    await runtime.dispatch({ type: 'attempt_resumed', exerciseId, at: now })
+    expect(scheduled.size).toBe(1)
+    const resumedPair = [...scheduled.entries()][0]
+    expect(resumedPair?.[1].delayMs).toBe(40_000)
+
+    // Firing the timer advances the timeline through the reducer and schedules the next beat
+    if (resumedPair) {
+      scheduled.delete(resumedPair[0])
+      resumedPair[1].callback()
+    }
+    await Promise.resolve()
+    const afterFirstTick = selectIncidentTimeline(getExerciseState(runtime.getState(), exerciseId))
+    expect(
+      afterFirstTick.some((m) => m.sender.kind === 'stakeholder' && m.sender.name === 'Morgan Diaz')
+    ).toBe(true)
+    expect(scheduled.size).toBe(1)
+
+    // Posting a status-page update persists via ApiClient and cancels remaining nudges
+    now += 5_000
+    await runtime.dispatch({
+      type: 'room_message_post_requested',
+      exerciseId,
+      body: 'Investigating elevated error rates on checkout.',
+      statusUpdate: { status: 'investigating' },
+    })
+    expect(scheduled.size).toBe(0)
+    expect(
+      selectLatestStatusUpdate(getExerciseState(runtime.getState(), exerciseId))?.statusUpdate
+    ).toEqual({ status: 'investigating' })
+
+    const attempt = selectActiveAttempt(runtime.getState(), exerciseId)
+    if (!attempt) throw new Error('Expected active attempt')
+    const fromApi = await api.getAttempt(attempt.id)
+    expect(
+      fromApi.kind === 'ok' &&
+        fromApi.value.state.status === 'running' &&
+        fromApi.value.state.messages[0]?.statusUpdate
+    ).toEqual({ status: 'investigating' })
+
+    // Replaying recorded events reproduces the exact state
+    expect(replayAppEvents(initialAppState(), recordedEvents)).toEqual(runtime.getState())
+
+    // Posting failure dispatches room_message_post_failed cleanly
+    const failingApi: ApiClient = {
+      ...api,
+      postRoomMessage: async () => err({ code: 'network', message: 'Room offline' }),
+    }
+    const failingDispatched: AppEvent[] = []
+    await runAppEffect(
+      {
+        type: 'api_post_room_message',
+        exerciseId,
+        attemptId: attempt.id,
+        request: { body: 'Update' },
+      },
+      { api: failingApi, storage: undefined },
+      (event) => {
+        failingDispatched.push(event)
+      }
+    )
+    expect(failingDispatched).toEqual([
+      {
+        type: 'room_message_post_failed',
+        exerciseId,
+        attemptId: attempt.id,
+        error: { code: 'network', message: 'Room offline' },
+      },
+    ])
+
+    // Resetting clears all timers
+    await runtime.dispatch({ type: 'app_reset' })
+    expect(scheduled.size).toBe(0)
   })
 })
