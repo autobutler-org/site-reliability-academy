@@ -3,9 +3,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 /**
  * Phase 3 end to end (#9): a learner with an empty browser opens the Practitioner course map and
- * plays the Phase 3 weeks in order, through the real UI. Week 11 is the first one built; later
- * weeks extend this playthrough in place, so what one week leaves behind is tested against the
- * next.
+ * plays the Phase 3 weeks in order, through the real UI. Later weeks extend this playthrough in
+ * place, so what one week leaves behind is tested against the next.
  */
 
 async function noAxeViolations(page: Page, what: string) {
@@ -47,7 +46,7 @@ async function specify(page: Page, journey: string, choices: readonly RegExp[]) 
   for (const name of choices) await card.getByRole('radio', { name }).check()
 }
 
-test('Phase 3, week 11: from the course map through SLI specifications to a target', async ({
+test('Phase 3, weeks 11 and 13: from the course map through SLIs, target, and burn-rate alerting', async ({
   page,
 }) => {
   await page.goto('./#/course/practitioner')
@@ -166,4 +165,85 @@ test('Phase 3, week 11: from the course map through SLI specifications to a targ
   for (const title of ['SLIs from user journeys', 'From an SLI to a target']) {
     await expect(page.getByRole('link', { name: title }).locator('..')).toContainText('Complete')
   }
+
+  // Week 13: Burn-rate alerting, reached directly from the course map.
+  await page.getByRole('link', { name: 'Burn-rate alerting' }).click()
+  await expect(page).toHaveURL(/#\/lesson\/alerting-on-slos\?track=practitioner$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Burn-rate alerting' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Knight Capital Americas LLC/ })).toBeVisible()
+  await expect(page.getByText(/local-lab half of week 13/).first()).toBeVisible()
+  await noAxeViolations(page, 'the week 13 lesson, before playing')
+
+  // Step 1: replay the naive 5-minute threshold (3 blip noise pages + missed slow burn), then widen.
+  const checkGoal = page.getByRole('region', { name: 'Check goal' })
+  await checkGoal.getByRole('button', { name: 'Replay & check goal' }).click()
+  await expect(checkGoal.getByRole('status')).toContainText('3 noise pages fired')
+
+  const step1Rule = page.getByRole('group', { name: 'Error rate > 2% (5 min)' })
+  await step1Rule.getByLabel('Long window').selectOption('60')
+  await step1Rule.getByLabel('Burn-rate threshold (×)').fill('14.4')
+  await checkGoal.getByRole('button', { name: 'Replay & check goal' }).click()
+  await expect(checkGoal.getByRole('status')).toContainText('Goal met:')
+  await expect(page.getByRole('region', { name: 'Step takeaway' })).toBeVisible()
+
+  // Step 2: replay the single-window 1-hour rule (60 min reset lag), then add the 5-minute short window.
+  await page.getByRole('button', { name: 'Next step: One burn-rate window' }).click()
+  await expect(
+    page.getByRole('heading', { level: 2, name: /Step 2: Why one burn-rate window is not enough/ })
+  ).toBeVisible()
+  await checkGoal.getByRole('button', { name: 'Replay & check goal' }).click()
+  await expect(checkGoal.getByRole('status')).toContainText('Slow reset on:')
+
+  const step2Rule = page.getByRole('group', { name: 'Single-window fast burn (1 hr @ 14.4×)' })
+  await step2Rule.getByLabel('Short window').selectOption('5')
+  await checkGoal.getByRole('button', { name: 'Replay & check goal' }).click()
+  await expect(checkGoal.getByRole('status')).toContainText('Goal met:')
+
+  // Step 3: replay fast-only (misses slow burn), then add 6 hr / 30 min @ 6× to reach the final goal.
+  await page.getByRole('button', { name: 'Next step: Multi-window, multi-burn-rate' }).click()
+  await expect(
+    page.getByRole('heading', { level: 2, name: /Step 3: Multi-window, multi-burn-rate alerting/ })
+  ).toBeVisible()
+  await checkGoal.getByRole('button', { name: 'Replay & check goal' }).click()
+  await expect(checkGoal.getByRole('status')).toContainText('Missed 1 of 2')
+
+  await page.getByRole('button', { name: 'Add alert rule' }).click()
+  const rule2 = page.getByRole('group', { name: 'Alert rule 2' })
+  await rule2.getByLabel('Long window').selectOption('360')
+  await rule2.getByLabel('Short window').selectOption('30')
+  await rule2.getByLabel('Burn-rate threshold (×)').fill('6')
+  await checkGoal.getByRole('button', { name: 'Replay & check goal' }).click()
+  await expect(checkGoal.getByRole('status')).toContainText('Goal met: 2/2')
+  await expect(
+    page.getByText('All 3 steps complete. Write down your alert rules in the Keep below.')
+  ).toBeVisible()
+  await noAxeViolations(page, 'the week 13 lesson, progression complete')
+
+  await page.setViewportSize({ width: 390, height: 800 })
+  await noSideways(page, 'the week 13 lesson at phone width')
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Score the Keep against all seven rubric checks.
+  const alertKeep = page.getByRole('region', { name: 'Keep' })
+  await expect(
+    alertKeep.getByRole('heading', { level: 3, name: 'Alert rules (browser half)' })
+  ).toBeVisible()
+  await expect(alertKeep.getByRole('status')).toContainText('0 of 7 are yes.')
+  for (const check of await alertKeep.getByRole('checkbox').all()) await check.check()
+  await expect(alertKeep.getByRole('status')).toContainText('All 7 are yes: your work is finished.')
+  await noAxeViolations(page, 'the week 13 lesson, Keep scored')
+
+  await completeLesson(page, 5)
+
+  // Week 13 survives reload and shows Complete on the course map.
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Practitioner' })
+    .click()
+  await expect(page).toHaveURL(/#\/course\/practitioner$/)
+  await expect(page.getByRole('link', { name: 'Burn-rate alerting' }).locator('..')).toContainText(
+    'Complete'
+  )
 })

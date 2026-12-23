@@ -271,6 +271,7 @@ export function simulateBurnRateAlerts(
     {
       readonly firstPageId: string
       readonly firstPageMinute: number
+      readonly firstPageResolvedAtMinute: number | null
       readonly delayMinutes: number
       readonly incidentBudgetBeforePageEvents: number
       readonly incidentBudgetBeforePageFraction: number | null
@@ -322,6 +323,7 @@ export function simulateBurnRateAlerts(
         caughtByIncidentId.set(matched.incident.id, {
           firstPageId: id,
           firstPageMinute: firedAtMinute,
+          firstPageResolvedAtMinute: resolvedAtMinute,
           delayMinutes,
           incidentBudgetBeforePageEvents: incidentBadBefore,
           incidentBudgetBeforePageFraction: incidentFracBefore,
@@ -426,6 +428,8 @@ export function simulateBurnRateAlerts(
 
     const withinDelayTarget =
       item.incident.maxDelayMinutes === null || caught.delayMinutes <= item.incident.maxDelayMinutes
+    const resolvedMinute = caught.firstPageResolvedAtMinute ?? totalMinutes
+    const resetLagMinutes = Math.max(0, resolvedMinute - item.endMinute)
 
     return {
       status: 'caught',
@@ -438,6 +442,7 @@ export function simulateBurnRateAlerts(
       firstPageId: caught.firstPageId,
       firstPageMinute: caught.firstPageMinute,
       delayMinutes: caught.delayMinutes,
+      resetLagMinutes,
       withinDelayTarget,
       incidentBudgetBeforePageEvents: caught.incidentBudgetBeforePageEvents,
       incidentBudgetBeforePageFraction: caught.incidentBudgetBeforePageFraction,
@@ -458,6 +463,10 @@ export function simulateBurnRateAlerts(
   const maxDelayMinutes =
     caughtResults.length > 0
       ? Math.max(...caughtResults.map((result) => result.delayMinutes))
+      : null
+  const maxResetLagMinutes =
+    caughtResults.length > 0
+      ? Math.max(...caughtResults.map((result) => result.resetLagMinutes))
       : null
   const caughtBudgetFractions = caughtResults
     .map((result) => result.incidentBudgetBeforePageFraction)
@@ -488,6 +497,7 @@ export function simulateBurnRateAlerts(
     missedIncidentCount,
     lateIncidentCount,
     maxDelayMinutes,
+    maxResetLagMinutes,
     maxBudgetFractionBeforeFirstPage,
     totalValidEvents,
     totalBadEvents,
@@ -534,30 +544,46 @@ export function evaluateGoal(
   const { scorecard } = simulation
   const criteria: GoalCriterion[] = []
 
-  if (scorecard.actionableIncidentCount > 0) {
-    const caughtAll = scorecard.missedIncidentCount === 0
+  const targetIncidents =
+    goal.requiredIncidentIds !== undefined
+      ? scorecard.incidentResults.filter((item) =>
+          goal.requiredIncidentIds?.includes(item.incidentId)
+        )
+      : scorecard.incidentResults
+  const targetCount = targetIncidents.length
+  const targetCaught = targetIncidents.filter(
+    (result): result is Extract<IncidentAlertResult, { readonly status: 'caught' }> =>
+      result.status === 'caught'
+  )
+  const targetMissedCount = targetCount - targetCaught.length
+  const targetLate = targetCaught.filter((item) => !item.withinDelayTarget)
+  const targetMaxDelay =
+    targetCaught.length > 0 ? Math.max(...targetCaught.map((item) => item.delayMinutes)) : null
+  const targetBudgetFractions = targetCaught
+    .map((item) => item.incidentBudgetBeforePageFraction)
+    .filter((value): value is number => value !== null)
+  const targetMaxBudgetFraction =
+    targetBudgetFractions.length > 0 ? Math.max(...targetBudgetFractions) : null
+
+  if (targetCount > 0) {
+    const caughtAll = targetMissedCount === 0
     criteria.push({
       id: 'catch-all',
-      label: `Catch all ${scorecard.actionableIncidentCount} actionable ${scorecard.actionableIncidentCount === 1 ? 'incident' : 'incidents'}`,
+      label: `Catch all ${targetCount} actionable ${targetCount === 1 ? 'incident' : 'incidents'}`,
       passed: caughtAll,
       detail: caughtAll
-        ? `Caught ${scorecard.caughtIncidentCount} of ${scorecard.actionableIncidentCount}.`
-        : `Missed ${scorecard.missedIncidentCount} of ${scorecard.actionableIncidentCount} (${scorecard.incidentResults
+        ? `Caught ${targetCaught.length} of ${targetCount}.`
+        : `Missed ${targetMissedCount} of ${targetCount} (${targetIncidents
             .filter((item) => item.status === 'missed')
             .map((item) => item.title)
             .join(', ')}).`,
     })
 
-    const onTime = caughtAll && scorecard.lateIncidentCount === 0
-    const lateTitles = scorecard.incidentResults
-      .filter(
-        (item): item is Extract<IncidentAlertResult, { readonly status: 'caught' }> =>
-          item.status === 'caught' && !item.withinDelayTarget
-      )
-      .map(
-        (item) =>
-          `${item.title} (${formatMinutesBrief(item.delayMinutes)} vs ${formatMinutesBrief(item.maxDelayMinutes ?? 0)} target)`
-      )
+    const onTime = caughtAll && targetLate.length === 0
+    const lateTitles = targetLate.map(
+      (item) =>
+        `${item.title} (${formatMinutesBrief(item.delayMinutes)} vs ${formatMinutesBrief(item.maxDelayMinutes ?? 0)} target)`
+    )
     criteria.push({
       id: 'within-delay',
       label: 'Detect every incident within its target delay',
@@ -565,8 +591,32 @@ export function evaluateGoal(
       detail: !caughtAll
         ? 'Catch all actionable incidents first to check detection delay.'
         : onTime
-          ? `Worst detection delay: ${formatMinutesBrief(scorecard.maxDelayMinutes ?? 0)}.`
+          ? `Worst detection delay: ${formatMinutesBrief(targetMaxDelay ?? 0)}.`
           : `Too late on: ${lateTitles.join('; ')}.`,
+    })
+  }
+
+  if (goal.maxResetLagMinutes !== undefined && targetCount > 0) {
+    const maxResetLimit = goal.maxResetLagMinutes
+    const slowResets = targetCaught.filter((item) => item.resetLagMinutes > maxResetLimit)
+    const resetOk = targetMissedCount === 0 && slowResets.length === 0
+    const worstReset =
+      targetCaught.length > 0 ? Math.max(...targetCaught.map((item) => item.resetLagMinutes)) : null
+    criteria.push({
+      id: 'max-reset-lag',
+      label: `Reset alerts within ${formatMinutesBrief(maxResetLimit)} after recovery`,
+      passed: resetOk,
+      detail:
+        targetMissedCount > 0
+          ? 'Catch the required incidents first to check alert reset time.'
+          : resetOk
+            ? `Worst reset lag: ${formatMinutesBrief(worstReset ?? 0)} after recovery.`
+            : `Slow reset on: ${slowResets
+                .map(
+                  (item) =>
+                    `${item.title} (${formatMinutesBrief(item.resetLagMinutes)} after recovery vs ${formatMinutesBrief(maxResetLimit)} target)`
+                )
+                .join('; ')}. Add a short confirmation window.`,
     })
   }
 
@@ -595,12 +645,10 @@ export function evaluateGoal(
     detail: `${scorecard.totalPages} total ${scorecard.totalPages === 1 ? 'page' : 'pages'} fired.`,
   })
 
-  if (goal.maxBudgetFractionBeforePage !== undefined && scorecard.actionableIncidentCount > 0) {
-    const observed = scorecard.maxBudgetFractionBeforeFirstPage
+  if (goal.maxBudgetFractionBeforePage !== undefined && targetCount > 0) {
+    const observed = targetMaxBudgetFraction
     const budgetOk =
-      scorecard.missedIncidentCount === 0 &&
-      observed !== null &&
-      observed <= goal.maxBudgetFractionBeforePage
+      targetMissedCount === 0 && observed !== null && observed <= goal.maxBudgetFractionBeforePage
     const targetPct = `${Math.round(goal.maxBudgetFractionBeforePage * 100)}%`
     criteria.push({
       id: 'budget-before-page',
@@ -636,7 +684,7 @@ export function evaluateGoal(
   const met = criteria.every((item) => item.passed)
   const failed = criteria.filter((item) => !item.passed)
   const summary = met
-    ? `Goal met: ${scorecard.caughtIncidentCount}/${scorecard.actionableIncidentCount} actionable incidents caught on time with ${scorecard.totalPages} ${scorecard.totalPages === 1 ? 'page' : 'pages'} (${scorecard.noisePages} noise).`
+    ? `Goal met: ${targetCaught.length}/${targetCount} actionable incidents caught on time with ${scorecard.totalPages} ${scorecard.totalPages === 1 ? 'page' : 'pages'} (${scorecard.noisePages} noise).`
     : `Not met yet: ${failed.map((item) => item.detail).join(' ')}`
 
   return { met, criteria, summary }

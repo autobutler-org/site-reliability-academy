@@ -40,7 +40,24 @@ export interface BurnRateGoal {
   readonly maxTotalPages: number
   readonly maxNoisePages: number
   readonly maxBudgetFractionBeforePage?: number
+  readonly maxResetLagMinutes?: number
+  readonly requiredIncidentIds?: readonly string[]
   readonly requireArmedRule?: ArmedRuleRequirement
+}
+
+export interface BurnRateProgressionStep {
+  readonly id: string
+  readonly label: string
+  readonly takeaway: string
+  readonly scenario: BurnRateScenario
+}
+
+export interface BurnRateScenarioSet {
+  readonly id: string
+  readonly title: string
+  readonly product: string
+  readonly description: string
+  readonly steps: readonly BurnRateProgressionStep[]
 }
 
 export interface BurnRateScenario extends TrafficSpec {
@@ -56,8 +73,14 @@ export interface BurnRateScenario extends TrafficSpec {
   readonly lines: readonly Line[]
 }
 
-export type NoiseReason =
-  'no-incident' | 'non-actionable-blip' | 'duplicate-incident' | 'stale-after-incident'
+export const NOISE_REASONS = [
+  'no-incident',
+  'non-actionable-blip',
+  'duplicate-incident',
+  'stale-after-incident',
+] as const
+
+export type NoiseReason = (typeof NOISE_REASONS)[number]
 
 export type PageClassification =
   | {
@@ -102,6 +125,7 @@ export type IncidentAlertResult =
       readonly firstPageId: string
       readonly firstPageMinute: number
       readonly delayMinutes: number
+      readonly resetLagMinutes: number
       readonly withinDelayTarget: boolean
       readonly incidentBudgetBeforePageEvents: number
       readonly incidentBudgetBeforePageFraction: number | null
@@ -150,6 +174,7 @@ export interface BurnRateScorecard {
   readonly missedIncidentCount: number
   readonly lateIncidentCount: number
   readonly maxDelayMinutes: number | null
+  readonly maxResetLagMinutes: number | null
   readonly maxBudgetFractionBeforeFirstPage: number | null
   readonly totalValidEvents: number
   readonly totalBadEvents: number
@@ -215,3 +240,13 @@ export type SimulatorAction =
   | { readonly type: 'tick' }
   | { readonly type: 'checkGoal' }
   | { readonly type: 'reseed'; readonly seed: number }
+
+export interface ProgressionState {
+  readonly setId: string
+  readonly currentIndex: number
+  readonly completedStepIds: readonly string[]
+}
+
+export type ProgressionAction =
+  | { readonly type: 'selectStep'; readonly index: number }
+  | { readonly type: 'markStepComplete'; readonly stepId: string }

@@ -8,4 +8,4 @@ export {
   simulateScenario,
   windowBudgetConsumptionFraction,
 } from './model'
-export { reduceSimulator, startSimulator } from './simulator'
+export { reduceProgression, reduceSimulator, startProgression, startSimulator } from './simulator'

@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import { AGENT_ACTION_IDS, MISTAKE_KINDS } from '@sra/engine/aisummary'
 import { AI_SUMMARY_SCENARIOS, findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
+import { NOISE_REASONS } from '@sra/engine/burnrate'
+import {
+  BURN_RATE_SCENARIO_SETS,
+  BURN_RATE_SCENARIOS,
+  findBurnRateScenario,
+  findBurnRateScenarioSet,
+} from '@sra/engine/burnrate/scenarios'
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
 import { ENGAGEMENT_MODELS, HARMFUL_TRAPS } from '@sra/engine/engagement'
@@ -56,6 +63,7 @@ const SCENARIO_IDS = {
   engagement: ENGAGEMENT_SCENARIOS.map((scenario) => scenario.id),
   aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
   wheel: WHEEL_SCENARIOS.map((scenario) => scenario.id),
+  burnrate: [...BURN_RATE_SCENARIOS, ...BURN_RATE_SCENARIO_SETS].map((item) => item.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 const PATH_SCENARIO_IDS = Object.fromEntries(
@@ -230,6 +238,14 @@ describe('validateCourse', () => {
     expect(
       validateCourse(wrongWheel, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
     ).toContain('lesson "wrong-wheel" refers to unknown wheel scenario "nines-half-year"')
+    const wrongBurnRate = withLesson(
+      lesson('wrong-burnrate', {
+        do: { kind: 'simulation', tool: 'burnrate', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(
+      validateCourse(wrongBurnRate, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-burnrate" refers to unknown burnrate scenario "nines-half-year"')
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -422,6 +438,29 @@ describe('lesson checklists (#19, #24)', () => {
             ),
             ...(scenario.events ?? []).map((event) => event.id),
             'goal',
+          ]
+          return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+        }
+        case 'burnrate': {
+          const set = findBurnRateScenarioSet(scenarioId)
+          if (set) {
+            const moments = [
+              ...set.steps.map((step) => step.id),
+              ...set.steps.flatMap((step) =>
+                step.scenario.incidents.map((incident) => incident.id)
+              ),
+              ...NOISE_REASONS,
+              'goal',
+              'keep',
+            ]
+            return new Set(moments.map((moment) => `${set.id}/${moment}`))
+          }
+          const scenario = findBurnRateScenario(scenarioId)!
+          const moments = [
+            ...scenario.incidents.map((incident) => incident.id),
+            ...NOISE_REASONS,
+            'goal',
+            'keep',
           ]
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
         }
@@ -621,6 +660,63 @@ describe('week 11 (#9)', () => {
       'what-it-misses',
     ])
     expect(target.keep).toBeUndefined()
+  })
+})
+
+describe('week 13 (#9)', () => {
+  const alerting = findLesson(COURSE, 'alerting-on-slos')!
+
+  it('lives in week 13 of Practitioner and plays the Inkwell Publish burn-rate progression', () => {
+    expect(findUnit(COURSE, 'week-13')?.lessons.map((lesson) => lesson.id)).toEqual([
+      'alerting-on-slos',
+    ])
+    expect(placementsOf(COURSE, 'alerting-on-slos').map((p) => p.track.id)).toEqual([
+      'practitioner',
+    ])
+    expect(findUnit(COURSE, 'week-13')?.tiers).toEqual(['browser', 'local'])
+    expect(alerting.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'burnrate',
+      scenario: 'publish-alert-tuning',
+    })
+    const set = findBurnRateScenarioSet('publish-alert-tuning')
+    expect(set?.product).toBe('Inkwell Publish')
+    expect(set?.steps).toHaveLength(3)
+  })
+
+  it('carries a written brief with a linked public story, tool notes, and local-lab scope note', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(alerting.brief).toContain(heading)
+    }
+    expect(alerting.brief).toContain('https://www.sec.gov/files/litigation/admin/2013/34-70694.pdf')
+    expect(alerting.notes).toContain('local-lab half of week 13')
+    expect(alerting.notes).toContain('service dashboard')
+  })
+
+  it('links Workbook ch. 5, SRE book ch. 6, and Workbook ch. 8 as reading, each with a reason', () => {
+    const links = alerting.reading ?? []
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(new Set(links.map((item) => item.href))).toEqual(
+      new Set([
+        'https://sre.google/workbook/alerting-on-slos/',
+        'https://sre.google/sre-book/monitoring-distributed-systems/',
+        'https://sre.google/workbook/on-call/',
+      ])
+    )
+  })
+
+  it('keeps the browser half of the alert rules, scored against the rubric’s seven checks', () => {
+    expect(alerting.keep?.title).toBe('Alert rules (browser half)')
+    expect(alerting.keep?.description).toContain('local-lab half of week 13')
+    expect(alerting.keep?.rubric?.map((item) => item.id)).toEqual([
+      'slo-named',
+      'burn-rate-and-windows',
+      'budget-math',
+      'fast-and-slow-covered',
+      'severity-split',
+      'blip-and-reset-safe',
+      'action-and-scope',
+    ])
   })
 })
 

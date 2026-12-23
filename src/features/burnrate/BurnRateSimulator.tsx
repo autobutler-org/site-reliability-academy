@@ -196,6 +196,10 @@ export function BurnRateSimulator({
 
     if (result.status === 'caught' && result.firstPageMinute <= visibleEndMinute) {
       const dupSuffix = result.duplicatePages > 0 ? ` (+${result.duplicatePages} duplicate)` : ''
+      const resetSuffix =
+        scenario.goal.maxResetLagMinutes !== undefined
+          ? ` · reset ${formatDelay(result.resetLagMinutes)}`
+          : ''
       return {
         id: incident.id,
         cells: {
@@ -207,7 +211,7 @@ export function BurnRateSimulator({
           ) : (
             <Badge tone="danger">Caught late</Badge>
           ),
-          delay: `${formatDelay(result.delayMinutes)} (target ${targetText})${dupSuffix}`,
+          delay: `${formatDelay(result.delayMinutes)} (target ${targetText})${dupSuffix}${resetSuffix}`,
           budget: `${formatBudgetPercent(result.incidentBudgetBeforePageFraction)} before page`,
         },
       }

@@ -99,16 +99,20 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(21)
+    expect(screen.getAllByText('Coming soon').length).toBe(20)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
-  it('lists week 11’s two lessons where it used to say coming soon', () => {
+  it('lists week 11’s two lessons and week 13’s lesson where they used to say coming soon', () => {
     renderAt('#/course/practitioner')
     const week11 = screen.getByText('Week 11').closest('li')!
     expect(within(week11).queryByText('Coming soon')).not.toBeInTheDocument()
     expect(within(week11).getByRole('link', { name: 'SLIs from user journeys' })).toBeVisible()
     expect(within(week11).getByRole('link', { name: 'From an SLI to a target' })).toBeVisible()
+
+    const week13 = screen.getByText('Week 13').closest('li')!
+    expect(within(week13).queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(within(week13).getByRole('link', { name: 'Burn-rate alerting' })).toBeVisible()
   })
 
   it('shows Phase 2 reading links on weeks 5–8', () => {
@@ -412,16 +416,43 @@ describe('week 11 (#9)', () => {
   })
 })
 
+describe('week 13 (#9)', () => {
+  it('plays the burn-rate alerting progression on the page and scores the Keep against its rubric', async () => {
+    const user = userEvent.setup()
+    const { store } = renderAt('#/lesson/alerting-on-slos?track=practitioner')
+    expect(screen.getByRole('heading', { level: 1, name: 'Burn-rate alerting' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Knight Capital Americas LLC/ })).toBeVisible()
+    expect(screen.getByRole('navigation', { name: 'Progression steps' })).toBeVisible()
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: /Step 1: Why a raw error-rate threshold fails/,
+      })
+    ).toBeVisible()
+
+    const keep = within(screen.getByRole('heading', { level: 2, name: 'Keep' }).parentElement!)
+    expect(
+      keep.getByRole('heading', { level: 3, name: 'Alert rules (browser half)' })
+    ).toBeVisible()
+    const checks = keep.getAllByRole('checkbox')
+    expect(checks).toHaveLength(7)
+    for (const check of checks) await user.click(check)
+    expect(keep.getByRole('status')).toHaveTextContent('All 7 are yes: your work is finished.')
+    expect(store.get().lessons['alerting-on-slos']?.keep).toBeUndefined()
+  })
+})
+
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 9 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 10 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 9 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 10 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 13 lessons'
     )

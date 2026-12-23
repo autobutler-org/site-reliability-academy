@@ -1,6 +1,8 @@
 import type { RubricItem, SimulationLesson } from '../types'
+import ALERTING_ON_SLOS_BRIEF from './briefs/alerting-on-slos.md?raw'
 import SLI_TO_SLO_TARGET_BRIEF from './briefs/sli-to-slo-target.md?raw'
 import SLIS_FROM_USER_JOURNEYS_BRIEF from './briefs/slis-from-user-journeys.md?raw'
+import ALERTING_ON_SLOS_NOTES from './notes/alerting-on-slos.md?raw'
 import SLI_TO_SLO_TARGET_NOTES from './notes/sli-to-slo-target.md?raw'
 import SLIS_FROM_USER_JOURNEYS_NOTES from './notes/slis-from-user-journeys.md?raw'
 
@@ -179,4 +181,118 @@ export const SLI_TO_SLO_TARGET: SimulationLesson = {
   ],
 }
 
-export const PHASE_3_LESSONS = [SLIS_FROM_USER_JOURNEYS, SLI_TO_SLO_TARGET]
+/** The seven checks of docs/rubrics/alert-rules.md, in its order. */
+export const ALERT_RULES_RUBRIC: readonly RubricItem[] = [
+  {
+    id: 'slo-named',
+    check: 'Does the rule set name the product, SLI, SLO target, and window it alerts on?',
+    yesWhen:
+      'It names Inkwell Publish, the load-balancer page-availability SLI, the 99.8% target, and the 30-day window so every burn rate has a concrete error-rate meaning.',
+  },
+  {
+    id: 'burn-rate-and-windows',
+    check: 'Does every rule state its burn-rate threshold, long window, and short window?',
+    yesWhen:
+      'Every rule lists a burn-rate multiple, a long window, and a strictly shorter confirmation window — no single-window paging rule.',
+  },
+  {
+    id: 'budget-math',
+    check: 'Does every rule show the share of the 30-day error budget it spends before firing?',
+    yesWhen:
+      'Each rule states the percentage of the 30-day error budget consumed across its long window (for example, 2% for 1 hr at 14.4×, 5% for 6 hr at 6×, or 10% for 3 days at 1×).',
+  },
+  {
+    id: 'fast-and-slow-covered',
+    check: 'Do the paging rules cover both a sudden outage and a multi-hour slow burn?',
+    yesWhen:
+      'At least one fast-burn paging rule catches a hard outage in minutes and one slower paging rule catches a sustained multi-hour leak before it drains a large share of the budget.',
+  },
+  {
+    id: 'severity-split',
+    check:
+      'Does every rule state its severity, with paging reserved for urgent burns and tickets for slow ones?',
+    yesWhen:
+      'Every rule is labeled `page` or `ticket`, urgent burns wake on-call, and a multi-day gentle burn routes to a business-hours ticket.',
+  },
+  {
+    id: 'blip-and-reset-safe',
+    check: 'Are the windows chosen to ignore self-healing blips and clear promptly after recovery?',
+    yesWhen:
+      'Each paging rule uses a long window of at least 1 hour to filter 5-minute blips and a short window near 1/12 of the long window so alerts clear minutes after recovery.',
+  },
+  {
+    id: 'action-and-scope',
+    check:
+      'Does each paging rule say what an on-call responder checks first, and note what waits for the local lab?',
+    yesWhen:
+      'Each paging rule names a concrete first diagnostic check, and the sheet notes that PromQL/Alertmanager rules and the service dashboard belong to the local-lab half of week 13.',
+  },
+]
+
+export const ALERTING_ON_SLOS: SimulationLesson = {
+  id: 'alerting-on-slos',
+  title: 'Burn-rate alerting',
+  summary:
+    'Tune alerts against a month of Inkwell Publish traffic, moving from a raw error-rate threshold to one burn-rate window to a multi-window, multi-burn-rate rule set. Leave with a written set of alert rules for Publish’s page-availability SLO, scored against a rubric.',
+  brief: ALERTING_ON_SLOS_BRIEF,
+  notes: ALERTING_ON_SLOS_NOTES,
+  do: {
+    kind: 'simulation',
+    tool: 'burnrate',
+    scenario: 'publish-alert-tuning',
+    summary:
+      'Three steps over the same 30-day Inkwell Publish replay (99.8% page availability). Replay the starting rule at each step to see how it fails, tune the rules until the step goal passes, and finish with a multi-window, multi-burn-rate set that catches everything real with the fewest pages.',
+  },
+  check: [
+    {
+      id: 'why-pages-must-be-actionable',
+      text: 'Explain why every paging alert must be actionable and symptom-based, and why noisy alerts cause real outages to be missed',
+      from: 'publish-alert-tuning/edge-retry-blip',
+    },
+    {
+      id: 'burn-rate-to-budget',
+      text: 'Convert a burn-rate threshold and long window into the share of a 30-day error budget spent before the alert fires',
+      from: 'publish-alert-tuning/publish-single-threshold',
+    },
+    {
+      id: 'why-short-window-fixes-reset',
+      text: 'Explain why a single long-window burn-rate alert is slow to reset after an outage ends, and how a short confirmation window fixes that',
+      from: 'publish-alert-tuning/publish-single-window',
+    },
+    {
+      id: 'fast-and-slow-pair',
+      text: 'Explain why catching both a 25-minute hard outage quickly and an 18-hour slow burn before it drains the budget takes more than one burn-rate rule',
+      from: 'publish-alert-tuning/long-thread-slow-burn',
+    },
+    {
+      id: 'page-versus-ticket',
+      text: 'Decide which burn-rate rules should wake on-call as a page and which belong in a business-hours ticket, and say what belongs on the service dashboard they open',
+      from: 'publish-alert-tuning/keep',
+    },
+  ],
+  keep: {
+    title: 'Alert rules (browser half)',
+    description:
+      'Away from this page, on paper or in a text file, write down the alert rule set you ended with for Inkwell Publish’s 99.8% page-availability SLO: burn rate, long window, short window, budget consumed, severity (page or ticket), and first check for each rule. Real PromQL rules and the service dashboard come in the local-lab half of week 13. Score your written rules against the seven checks below.',
+    rubric: ALERT_RULES_RUBRIC,
+  },
+  reading: [
+    {
+      title: 'The Site Reliability Workbook, chapter 5: Alerting on SLOs',
+      href: 'https://sre.google/workbook/alerting-on-slos/',
+      note: 'the progression from raw error-rate thresholds to multi-window, multi-burn-rate alerting and ticket-severity rules',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 6: Monitoring Distributed Systems',
+      href: 'https://sre.google/sre-book/monitoring-distributed-systems/',
+      note: 'symptom-based alerting, why pages must be urgent and actionable, and keeping pager load sustainable',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 8: On-Call',
+      href: 'https://sre.google/workbook/on-call/',
+      note: 'how alert quality and page load per shift determine whether an on-call rotation stays healthy',
+    },
+  ],
+}
+
+export const PHASE_3_LESSONS = [SLIS_FROM_USER_JOURNEYS, SLI_TO_SLO_TARGET, ALERTING_ON_SLOS]
