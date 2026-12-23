@@ -9,7 +9,10 @@ import { findEngagementScenario } from '@sra/engine/engagement/scenarios'
 import { findJourneyScenario, findSliSpecScenario } from '@sra/engine/journeys/scenarios'
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
-import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
+import {
+  findPostmortemReviewScenario,
+  findPostmortemScenario,
+} from '@sra/engine/postmortem/scenarios'
 import { findFailureScenarioSet } from '@sra/engine/replicas/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
@@ -34,7 +37,7 @@ import { JourneysPlayer, SliSpecPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
 import { NinesGame, PolicyNegotiation } from '../features/nines'
 import { target } from '../features/nines/format'
-import { PostmortemPlayer } from '../features/postmortem'
+import { PostmortemPlayer, PostmortemReviewPlayer } from '../features/postmortem'
 import { FailureModelPlayer } from '../features/replicas'
 import { SloWorkbench } from '../features/slo'
 import { WheelPlayer } from '../features/wheel'
@@ -295,11 +298,15 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
       }
       case 'postmortem': {
         const postmortemScenario = findPostmortemScenario(scenarioId)
+        const reviewScenario = findPostmortemReviewScenario(scenarioId)
         return (
           <>
             <p>{summary}</p>
             {postmortemScenario && (
               <PostmortemPlayer scenario={postmortemScenario} newSeed={randomSeed} />
+            )}
+            {reviewScenario && (
+              <PostmortemReviewPlayer scenario={reviewScenario} newSeed={randomSeed} />
             )}
           </>
         )

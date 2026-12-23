@@ -28,8 +28,13 @@ import {
   SLI_SPEC_SCENARIOS,
 } from '@sra/engine/journeys/scenarios'
 import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
-import { REWRITE_FLAWS } from '@sra/engine/postmortem'
-import { findPostmortemScenario, POSTMORTEM_SCENARIOS } from '@sra/engine/postmortem/scenarios'
+import { ACTION_FLAWS, FACTOR_TRAPS, REWRITE_FLAWS } from '@sra/engine/postmortem'
+import {
+  findPostmortemReviewScenario,
+  findPostmortemScenario,
+  POSTMORTEM_REVIEW_SCENARIOS,
+  POSTMORTEM_SCENARIOS,
+} from '@sra/engine/postmortem/scenarios'
 import { OUTCOME_LABELS } from '@sra/engine/replicas'
 import { FAILURE_SCENARIO_SETS, findFailureScenarioSet } from '@sra/engine/replicas/scenarios'
 import { findSloScenario, SLO_SCENARIOS } from '@sra/engine/slo/scenarios'
@@ -70,7 +75,9 @@ const SCENARIO_IDS = {
   path: PATH_SETS.map((set) => set.id),
   slo: SLO_SCENARIOS.map((scenario) => scenario.id),
   journeys: [...JOURNEY_SCENARIOS, ...SLI_SPEC_SCENARIOS].map((scenario) => scenario.id),
-  postmortem: POSTMORTEM_SCENARIOS.map((scenario) => scenario.id),
+  postmortem: [...POSTMORTEM_SCENARIOS, ...POSTMORTEM_REVIEW_SCENARIOS].map(
+    (scenario) => scenario.id
+  ),
   engagement: ENGAGEMENT_SCENARIOS.map((scenario) => scenario.id),
   aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
   wheel: WHEEL_SCENARIOS.map((scenario) => scenario.id),
@@ -421,6 +428,26 @@ describe('lesson checklists (#19, #24)', () => {
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
         }
         case 'postmortem': {
+          const review = findPostmortemReviewScenario(scenarioId)
+          if (review) {
+            const moments = [
+              ...review.sentences.map((sentence) => sentence.id),
+              ...REWRITE_FLAWS,
+              ...review.factorCandidates.map((candidate) => candidate.id),
+              ...FACTOR_TRAPS,
+              ...review.actionItems.map((item) => item.id),
+              ...ACTION_FLAWS,
+              ...review.proposals.map((item) => item.id),
+              ...review.exposures.map((exposure) => exposure.id),
+              'marks',
+              'rewrites',
+              'factors',
+              'action-items',
+              'plan',
+              'goal',
+            ]
+            return new Set(moments.map((moment) => `${review.id}/${moment}`))
+          }
           const scenario = findPostmortemScenario(scenarioId)!
           const moments = [
             ...scenario.sentences.map((sentence) => sentence.id),
@@ -883,6 +910,7 @@ describe('week 16 (#10)', () => {
     expect(phase.notice).toBe('ai-policy-reminder')
     expect(phase.units.filter((unit) => unit.lessons.length > 0).map((unit) => unit.id)).toEqual([
       'week-16',
+      'week-17',
     ])
   })
 
@@ -946,6 +974,107 @@ describe('week 16 (#10)', () => {
       'handoff-done-with-times',
       'handoff-open-items-owned',
       'handoff-command-named',
+    ])
+  })
+})
+
+describe('week 17 (#10)', () => {
+  const lesson = findLesson(COURSE, 'postmortem-contributing-factors')!
+  const scenario = findPostmortemReviewScenario('notebooks-export-review')!
+
+  it('lives in week 17 of Practitioner and plays the INC-204 review, not module 7’s scenario', () => {
+    expect(findUnit(COURSE, 'week-17')?.lessons.map((item) => item.id)).toEqual([
+      'postmortem-contributing-factors',
+    ])
+    expect(placementsOf(COURSE, 'postmortem-contributing-factors').map((p) => p.track.id)).toEqual([
+      'practitioner',
+    ])
+    expect(findUnit(COURSE, 'week-17')?.tiers).toEqual(['browser'])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'postmortem',
+      scenario: 'notebooks-export-review',
+    })
+    expect(findLesson(COURSE, 'blameless-postmortems')?.do).toMatchObject({
+      scenario: 'notebooks-export-postmortem',
+    })
+    expect(findPostmortemScenario('notebooks-export-review')).toBeUndefined()
+  })
+
+  it('reviews the incident week 16 commanded', () => {
+    expect(scenario.metadata.incidentId).toBe('INC-204')
+    expect(findWheelScenario('notebooks-export-command')?.title).toContain('May 12')
+    expect(scenario.metadata.date).toBe('May 12')
+    expect(lesson.notes).toContain('the Inkwell Notebooks outage\nyou commanded in week 16')
+  })
+
+  it('carries a written brief whose hook is one of the reading club’s write-ups, and no tool walkthrough', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(lesson.brief).toContain(heading)
+    }
+    expect(lesson.brief).toContain('https://aws.amazon.com/message/41926/')
+    expect(lesson.brief).not.toMatch(/Check marked|Move up|rank picker|Play the next/i)
+  })
+
+  it('runs the reading club in the notes: four public write-ups, each linked, read against three questions', () => {
+    const club = [
+      'https://aws.amazon.com/message/41926/',
+      'https://www.faa.gov/newsroom/faa-notam-statement',
+      'https://blog.cloudflare.com/5-december-2025-outage/',
+      'https://llis.nasa.gov/llis_lib/pdf/1009464main1_0641-mr.pdf',
+    ]
+    for (const href of club) expect(lesson.notes).toContain(`](${href})`)
+    for (const question of [
+      'What were the contributing factors?',
+      'Where does the language blame?',
+      'Which action items would actually get done?',
+    ]) {
+      expect(lesson.notes).toContain(question)
+    }
+    const links = lesson.reading ?? []
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(links.map((item) => item.href)).toEqual([
+      ...club,
+      'https://sre.google/sre-book/postmortem-culture/',
+      'https://sre.google/workbook/postmortem-culture/',
+      'https://docs.pagerduty.com/ops-guides/howie-guide',
+      'https://www.kitchensoap.com/2014/11/14/the-infinite-hows-or-the-dangers-of-the-five-whys/',
+    ])
+    expect(
+      links.filter((item) => item.note?.startsWith('reading club')).map((i) => i.href)
+    ).toEqual(club)
+  })
+
+  it('asks why human error is where an investigation starts, traced to the trap that shows it', () => {
+    expect(lesson.check).toHaveLength(6)
+    const why = lesson.check.find((item) => item.id === 'why-human-error-starts')
+    expect(why?.text).toMatch(/\bwhy\b/i)
+    expect(why?.from).toBe('notebooks-export-review/human-error')
+    expect(FACTOR_TRAPS).toContain('human-error')
+  })
+
+  it('keeps a postmortem for a week 15 drill, and for INC-204 until the local lab ships', () => {
+    expect(lesson.keep?.title).toBe('A postmortem')
+    expect(findUnit(COURSE, 'week-17')?.artifact).toBe('A postmortem')
+    expect(lesson.keep?.description).toContain(
+      'Write the postmortem for one of your week 15 drills.'
+    )
+    expect(lesson.keep?.description).toContain(
+      'Until the local lab ships, week 15 has no drills to write about: write it for INC-204, the incident you commanded in week 16'
+    )
+    expect(lesson.notes).toContain('Those drills need the `sra` lab,\nwhich is not built yet.')
+  })
+
+  it('scores it against the rubric’s eight checks', () => {
+    expect(lesson.keep?.rubric?.map((item) => item.id)).toEqual([
+      'impact-in-customer-terms',
+      'timeline-with-times',
+      'factors-not-one-cause',
+      'no-sentence-blames',
+      'what-went-well',
+      'action-items-owned',
+      'action-items-dated',
+      'action-items-checkable',
     ])
   })
 })

@@ -12,7 +12,7 @@ import {
   SLI_TO_SLO_TARGET,
   SLIS_FROM_USER_JOURNEYS,
 } from './lessons/phase3'
-import { INCIDENT_COMMAND_AND_COMMS } from './lessons/phase4'
+import { INCIDENT_COMMAND_AND_COMMS, POSTMORTEM_CONTRIBUTING_FACTORS } from './lessons/phase4'
 import { DISTRIBUTED_SYSTEMS_FAILURE_MODELS, NON_ABSTRACT_SYSTEM_DESIGN } from './lessons/phase6'
 import type { Track, Unit } from './types'
 
@@ -264,7 +264,8 @@ export const PRACTITIONER: Track = {
           'Postmortems and learning from incidents',
           'Postmortem reading club, then write one for a week 15 drill',
           ['browser'],
-          'A postmortem'
+          'A postmortem',
+          [POSTMORTEM_CONTRIBUTING_FACTORS]
         ),
         week(
           18,

@@ -99,11 +99,11 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(16)
+    expect(screen.getAllByText('Coming soon').length).toBe(15)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
-  it('lists the lessons of weeks 11, 12, 13, 16, 24 and 25 where they used to say coming soon', () => {
+  it('lists the lessons of weeks 11, 12, 13, 16, 17, 24 and 25 where they used to say coming soon', () => {
     renderAt('#/course/practitioner')
     const week11 = screen.getByText('Week 11').closest('li')!
     expect(within(week11).queryByText('Coming soon')).not.toBeInTheDocument()
@@ -122,6 +122,14 @@ describe('the course map', () => {
     expect(within(week16).queryByText('Coming soon')).not.toBeInTheDocument()
     expect(
       within(week16).getByRole('link', { name: 'Incident command and status updates' })
+    ).toBeVisible()
+
+    const week17 = screen.getByText('Week 17').closest('li')!
+    expect(within(week17).queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(
+      within(week17).getByRole('link', {
+        name: 'Postmortems: contributing factors and action items that get done',
+      })
     ).toBeVisible()
 
     const week24 = screen.getByText('Week 24').closest('li')!
@@ -523,13 +531,13 @@ describe('week 25 (#13)', () => {
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 14 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 15 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 14 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 15 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 13 lessons'
     )
@@ -634,6 +642,44 @@ describe('Practitioner week 16 (#10)', () => {
       })
     ).toBeVisible()
     expect(within(keep).getAllByRole('checkbox')).toHaveLength(9)
+  })
+})
+
+describe('Practitioner week 17 (#10)', () => {
+  it('shows the reading club, plays the INC-204 review and ends with a rubric-scored postmortem', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/postmortem-contributing-factors?track=practitioner')
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Postmortems: contributing factors and action items that get done',
+      })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'The reading club' })).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: /statements on the NOTAM system outage of January 11/ })
+    ).toHaveAttribute('href', 'https://www.faa.gov/newsroom/faa-notam-statement')
+    expect(screen.getByRole('article', { name: 'Postmortem INC-204' })).toBeVisible()
+    expect(
+      screen.queryByRole('region', { name: 'Rank action items against the Q3 roadmap' })
+    ).not.toBeInTheDocument()
+
+    const factors = screen.getByRole('region', {
+      name: 'Separate contributing factors from a root cause',
+    })
+    await user.click(
+      within(factors).getByRole('checkbox', {
+        name: 'Root cause: the export worker limit was set to 40.',
+      })
+    )
+    await user.click(within(factors).getByRole('button', { name: 'Check contributing factors' }))
+    expect(within(factors).getByText('One cause standing in for all of them')).toBeVisible()
+
+    const keep = screen.getByRole('region', { name: 'Keep' })
+    expect(within(keep).getByRole('heading', { level: 3, name: 'A postmortem' })).toBeVisible()
+    expect(within(keep).getByText(/Until the local lab ships/)).toBeVisible()
+    expect(within(keep).getAllByRole('checkbox')).toHaveLength(8)
   })
 })
 
