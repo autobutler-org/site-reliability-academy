@@ -170,9 +170,7 @@ describe('the Watch step without a video', () => {
   it('shows the written brief, as it does once an entry is removed', () => {
     const { container } = renderWatch(memoryStorage(), {})
     expect(container.querySelector('video')).not.toBeInTheDocument()
-    expect(container.querySelector('.brief')).toHaveTextContent(
-      'The one thing: a copy that dies comes back.'
-    )
+    expect(container).toHaveTextContent('The one thing: a copy that dies comes back.')
   })
 
   it('says a video is coming when the lesson has no brief either', () => {

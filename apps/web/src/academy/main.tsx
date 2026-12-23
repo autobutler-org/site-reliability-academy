@@ -11,7 +11,6 @@ import { progressFromGameSave } from '../progress/fromGameSave'
 import { browserStorage, createProgressStore } from '../progress/store'
 import { browserStorage as appBrowserStorage } from '../state'
 import { loadSave } from '../store/persistence'
-import './academy.css'
 import { App } from './App'
 
 const root = document.getElementById('root')

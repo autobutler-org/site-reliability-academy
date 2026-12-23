@@ -3,6 +3,7 @@ import '@xterm/xterm/css/xterm.css'
 import { useMemo } from 'react'
 
 import { isDone, type Mission } from '@sra/engine/terminal'
+import { Button } from '../../ui'
 import styles from './Terminal.module.css'
 import { Situation } from './TerminalMissions'
 import { useShellMission } from './useShellMission'
@@ -34,9 +35,9 @@ export function TerminalPlacement({ mission, seed, onResult }: TerminalPlacement
         and you get it once.
       </p>
       <div className={styles.actions}>
-        <button type="button" className="button" disabled={!observed} onClick={() => void submit()}>
+        <Button disabled={!observed} onClick={() => void submit()}>
           Check my work
-        </button>
+        </Button>
       </div>
     </section>
   )

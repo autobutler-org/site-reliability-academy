@@ -1,0 +1,14 @@
+.brief pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.placeholder {
+  margin: 0;
+  color: var(--text-muted);
+}

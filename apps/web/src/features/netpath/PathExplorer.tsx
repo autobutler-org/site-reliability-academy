@@ -32,6 +32,7 @@ import {
   type Table,
 } from '@sra/engine/netpath'
 import { characters } from '../../content/characters'
+import { Button } from '../../ui'
 import { Markdown } from '../shared/Markdown'
 import styles from './PathExplorer.module.css'
 
@@ -192,15 +193,15 @@ function CasePlayer({ model, scenario, number, current, act, aided }: CasePlayer
               {scenario.available
                 .filter((ref) => hopOf(ref) === hop.id)
                 .map((ref) => (
-                  <button
+                  <Button
                     key={refKey(ref)}
-                    type="button"
-                    className="button button-secondary button-small"
+                    variant="secondary"
+                    size="small"
                     disabled={!can({ type: 'inspect', ref })}
                     onClick={() => act({ type: 'inspect', ref })}
                   >
                     {lookLabel(ref)}
-                  </button>
+                  </Button>
                 ))}
             </span>
           </li>
@@ -228,14 +229,14 @@ function CasePlayer({ model, scenario, number, current, act, aided }: CasePlayer
             <li key={hint}>
               <Markdown inline source={hint} />{' '}
               {index === 1 && (
-                <button
-                  type="button"
-                  className="button button-secondary button-small"
+                <Button
+                  variant="secondary"
+                  size="small"
                   disabled={!can({ type: 'inspect', ref: lookRef })}
                   onClick={() => act({ type: 'inspect', ref: lookRef })}
                 >
                   Open it
-                </button>
+                </Button>
               )}
             </li>
           ))}
@@ -303,22 +304,17 @@ function CasePlayer({ model, scenario, number, current, act, aided }: CasePlayer
       ) : (
         <div className={styles.actions}>
           {current.hintsUsed < HINT_RUNGS ? (
-            <button
-              type="button"
-              className="button button-secondary"
+            <Button
+              variant="secondary"
               disabled={!can({ type: 'hint' })}
               onClick={() => act({ type: 'hint' })}
             >
               Get a hint
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => act({ type: 'showMe' })}
-            >
+            <Button variant="secondary" onClick={() => act({ type: 'showMe' })}>
               Show me
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -442,14 +438,9 @@ function CommandBar({ model, scenario, opened, onRun }: CommandBarProps) {
           </option>
         ))}
       </select>
-      <button
-        type="button"
-        className="button button-secondary button-small"
-        disabled={done}
-        onClick={() => onRun(picked)}
-      >
+      <Button variant="secondary" size="small" disabled={done} onClick={() => onRun(picked)}>
         Run
-      </button>
+      </Button>
       <span className={styles.note}>
         {done ? 'Already run: ' : 'Runs: '}
         {titleOf(model, scenario, picked)}
@@ -482,14 +473,9 @@ function Choice<T extends string>({ legend, options, submit, onSubmit }: ChoiceP
           <span>{option.label}</span>
         </label>
       ))}
-      <button
-        type="button"
-        className="button"
-        disabled={value === undefined}
-        onClick={() => value !== undefined && onSubmit(value)}
-      >
+      <Button disabled={value === undefined} onClick={() => value !== undefined && onSubmit(value)}>
         {submit}
-      </button>
+      </Button>
     </fieldset>
   )
 }
@@ -629,17 +615,13 @@ function WrapUp({ model, scenario, current, attempts, onAgain, onNewLuck, onNext
         </>
       )}
       <div className={styles.actions}>
-        {onNext && (
-          <button type="button" className="button" onClick={onNext}>
-            Next scenario
-          </button>
-        )}
-        <button type="button" className="button button-secondary" onClick={onAgain}>
+        {onNext && <Button onClick={onNext}>Next scenario</Button>}
+        <Button variant="secondary" onClick={onAgain}>
           Play it again
-        </button>
-        <button type="button" className="button button-secondary" onClick={onNewLuck}>
+        </Button>
+        <Button variant="secondary" onClick={onNewLuck}>
           Play it with new numbers
-        </button>
+        </Button>
       </div>
     </section>
   )

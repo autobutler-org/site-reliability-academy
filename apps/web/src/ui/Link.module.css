@@ -16,6 +16,10 @@
   composes: button secondary from './Button.module.css';
 }
 
+.small {
+  composes: small from './Button.module.css';
+}
+
 .hidden {
   position: absolute;
   width: 1px;

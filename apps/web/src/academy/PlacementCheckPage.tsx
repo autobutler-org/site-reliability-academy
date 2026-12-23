@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 
 import {
   IDLE_PLACEMENT,
@@ -14,8 +14,11 @@ import { COURSE, findUnit, placementItems, placementSeed, type PlacementCheck } 
 import { PathPlacement } from '../features/netpath'
 import { placeOut } from '../progress/progress'
 import { useProgressStore } from '../progress/react'
+import { Button, Heading } from '../ui'
 import { lessonHref, PLACEMENT_TERMS, unitLabel } from './links'
 import { NotFound } from './NotFound'
+import styles from './PlacementCheckPage.module.css'
+import { RouteLink } from './RouteLink'
 
 const TerminalPlacement = lazy(() =>
   import('../features/terminal').then((module) => ({ default: module.TerminalPlacement }))
@@ -111,25 +114,27 @@ export function PlacementCheckPage() {
     })
 
   return (
-    <article className="placement-check">
-      <nav aria-label="Breadcrumb" className="breadcrumb">
-        <ol>
-          <li>
-            <Link to={`/course/${track.id}`}>{track.title}</Link>
-          </li>
-          <li aria-current="page">{name} placement check</li>
-        </ol>
-      </nav>
-      <h1>{name} placement check</h1>
-      <p className="lesson-summary">{unit.title}</p>
+    <article className={styles.page}>
+      <header className={styles.header}>
+        <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
+          <ol>
+            <li>
+              <RouteLink to={`/course/${track.id}`}>{track.title}</RouteLink>
+            </li>
+            <li aria-current="page">{name} placement check</li>
+          </ol>
+        </nav>
+        <Heading level={1}>{name} placement check</Heading>
+        <p className={styles.summary}>{unit.title}</p>
+      </header>
 
       {run.status === 'idle' && (
         <>
-          <p>
+          <p className={styles.paragraph}>
             If you already know this week, show it here and skip it: {describe(check)} You get one
             attempt at each, with no hints and no Show me.
           </p>
-          <ul>
+          <ul className={styles.list}>
             <li>
               <strong>If you pass:</strong> {PLACEMENT_TERMS} The week shows as placed out, never as
               complete, and you can still play it whenever you like.
@@ -139,23 +144,21 @@ export function PlacementCheckPage() {
               you would have started anyway.
             </li>
           </ul>
-          <div className="actions">
-            <button type="button" className="button" onClick={start}>
-              Start the placement check
-            </button>
-            <Link className="button button-secondary" to={lessonLink}>
+          <div className={styles.actions}>
+            <Button onClick={start}>Start the placement check</Button>
+            <RouteLink appearance="secondary" to={lessonLink}>
               Go to the lesson instead
-            </Link>
+            </RouteLink>
           </div>
         </>
       )}
 
       {run.status === 'playing' && (
-        <section aria-labelledby="placement-item">
-          <h2 id="placement-item">
+        <section className={styles.section} aria-labelledby="placement-item">
+          <Heading level={2} id="placement-item">
             {NOUNS[check.tool]} {run.current + 1} of {run.items.length}
-          </h2>
-          <p role="status">
+          </Heading>
+          <p className={styles.paragraph} role="status">
             {run.passed} passed so far. One attempt, no hints. A miss sends you to the lesson.
           </p>
           <Player
@@ -170,21 +173,21 @@ export function PlacementCheckPage() {
 
       {run.status === 'passed' && (
         <>
-          <p className="notice" role="status">
+          <p className={styles.notice} role="status">
             Passed. {name} is placed out: it counts as done, and your portfolio entry for it stays
             empty.
           </p>
-          <p>
+          <p className={styles.paragraph}>
             Placed out is not the same as complete. Play the week any time and mark its lesson
             complete, and complete replaces placed out.
           </p>
-          <div className="actions">
-            <Link className="button" to={`/course/${track.id}`}>
+          <div className={styles.actions}>
+            <RouteLink appearance="primary" to={`/course/${track.id}`}>
               Back to the course map
-            </Link>
-            <Link className="button button-secondary" to="/portfolio">
+            </RouteLink>
+            <RouteLink appearance="secondary" to="/portfolio">
               View your portfolio
-            </Link>
+            </RouteLink>
           </div>
         </>
       )}

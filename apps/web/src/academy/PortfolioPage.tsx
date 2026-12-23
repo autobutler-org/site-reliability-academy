@@ -1,5 +1,3 @@
-import { Link } from 'react-router'
-
 import { COURSE } from '../course'
 import {
   buildPortfolio,
@@ -9,12 +7,15 @@ import {
 } from '../progress/portfolio'
 import { statusLabel } from '../progress/progress'
 import { useProgress } from '../progress/react'
+import { Button, Card, Heading } from '../ui'
+import styles from './PortfolioPage.module.css'
+import { RouteLink } from './RouteLink'
 
 function Artifact({ entry }: { entry: PortfolioEntry }) {
   switch (entry.kind) {
     case 'slo':
       return (
-        <dl>
+        <dl className={styles.facts}>
           <dt>SLI</dt>
           <dd>{entry.keep.sli}</dd>
           <dt>Target</dt>
@@ -26,9 +27,13 @@ function Artifact({ entry }: { entry: PortfolioEntry }) {
         </dl>
       )
     case 'placed-out':
-      return <p>{PLACED_OUT_REASON}</p>
+      return <p className={styles.paragraph}>{PLACED_OUT_REASON}</p>
     case 'external':
-      return <p>Artifact is made outside the site; its score is not saved yet.</p>
+      return (
+        <p className={styles.paragraph}>
+          Artifact is made outside the site; its score is not saved yet.
+        </p>
+      )
     default:
       return entry satisfies never
   }
@@ -48,32 +53,40 @@ export function PortfolioPage() {
     URL.revokeObjectURL(url)
   }
   return (
-    <article className="portfolio-page">
-      <h1>Your portfolio</h1>
-      <p>
+    <article className={styles.page}>
+      <Heading level={1}>Your portfolio</Heading>
+      <p className={styles.intro}>
         Keep artifacts from each lesson together. Saved SLOs appear here; other artifacts are made
         outside the site.
       </p>
-      <button type="button" className="button portfolio-export" onClick={exportPortfolio}>
-        Export portfolio
-      </button>
-      {entries.map((entry, index) => (
-        <section className="portfolio-entry" key={`${entry.trackId}-${entry.lesson.id}-${index}`}>
-          <h2>{entry.lesson.keep?.title ?? entry.lesson.title}</h2>
-          <p>
-            {entry.trackTitle} · {entry.phaseTitle} · {entry.unitTitle}
-          </p>
-          {entry.lesson.keep && <p>{entry.lesson.keep.description}</p>}
-          <p>
-            Status: {statusLabel(entry.status)}
-            {entry.completedAt ? ` (completed ${entry.completedAt})` : ''}
-          </p>
-          <Artifact entry={entry} />
-          <Link to={`/lesson/${entry.lesson.id}?track=${entry.trackId}`}>
-            Open {entry.lesson.title}
-          </Link>
-        </section>
-      ))}
+      <div className={styles.exportAction}>
+        <Button onClick={exportPortfolio}>Export portfolio</Button>
+      </div>
+      <div className={styles.entries}>
+        {entries.map((entry, index) => (
+          <Card as="section" key={`${entry.trackId}-${entry.lesson.id}-${index}`}>
+            <Heading level={2} size="md">
+              {entry.lesson.keep?.title ?? entry.lesson.title}
+            </Heading>
+            <p className={styles.meta}>
+              {entry.trackTitle} · {entry.phaseTitle} · {entry.unitTitle}
+            </p>
+            {entry.lesson.keep && (
+              <p className={styles.paragraph}>{entry.lesson.keep.description}</p>
+            )}
+            <p className={styles.paragraph}>
+              Status: {statusLabel(entry.status)}
+              {entry.completedAt ? ` (completed ${entry.completedAt})` : ''}
+            </p>
+            <Artifact entry={entry} />
+            <p className={styles.entryLink}>
+              <RouteLink to={`/lesson/${entry.lesson.id}?track=${entry.trackId}`}>
+                Open {entry.lesson.title}
+              </RouteLink>
+            </p>
+          </Card>
+        ))}
+      </div>
     </article>
   )
 }

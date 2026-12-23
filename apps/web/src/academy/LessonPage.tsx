@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId } from 'react'
-import { Link, useLocation, useParams, useSearchParams } from 'react-router'
+import { useLocation, useParams, useSearchParams } from 'react-router'
 
 import { findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
 import { findBurnRateScenario, findBurnRateScenarioSet } from '@sra/engine/burnrate/scenarios'
@@ -52,11 +52,14 @@ import {
   type LessonStatus,
 } from '../progress/progress'
 import { browserStorage } from '../progress/store'
+import { useProgress, useProgressStore } from '../progress/react'
+import { Button, Heading, Link } from '../ui'
+import styles from './LessonPage.module.css'
 import { lessonHref, PLACEMENT_TERMS, placementHref, playHref, unitLabel } from './links'
 import { NotFound } from './NotFound'
 import { ReadingList, TierBadges } from './parts'
+import { RouteLink } from './RouteLink'
 import { RubricKeep } from './RubricKeep'
-import { useProgress, useProgressStore } from '../progress/react'
 import { Watch } from './Watch'
 
 const TerminalMissions = lazy(() =>
@@ -102,50 +105,64 @@ export function LessonPage() {
   const unitName = unitLabel(unit)
 
   return (
-    <article className="lesson">
-      <nav aria-label="Breadcrumb" className="breadcrumb">
-        <ol>
-          <li>
-            <Link to={`/course/${track.id}`}>{track.title}</Link>
-          </li>
-          {track.phases.length > 1 && <li>{phase.title}</li>}
-          <li aria-current="page">{unitName}</li>
-        </ol>
-      </nav>
+    <article className={styles.page}>
+      <header className={styles.header}>
+        <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
+          <ol>
+            <li>
+              <RouteLink to={`/course/${track.id}`}>{track.title}</RouteLink>
+            </li>
+            {track.phases.length > 1 && <li>{phase.title}</li>}
+            <li aria-current="page">{unitName}</li>
+          </ol>
+        </nav>
 
-      <h1>{lesson.title}</h1>
-      <p className="lesson-summary">{lesson.summary}</p>
-      {cameFromFailedPlacement(location.state) && (
-        <p className="notice" role="status">
-          The placement check didn't pass this time, and that costs nothing. This is the lesson it
-          would have skipped.
-        </p>
-      )}
-      {unit.placement && (
-        <PlacementNote unit={unit} trackId={track.id} status={lessonStatus(progress, lesson.id)} />
-      )}
+        <Heading level={1}>{lesson.title}</Heading>
+        <p className={styles.summary}>{lesson.summary}</p>
+        {cameFromFailedPlacement(location.state) && (
+          <p className={styles.notice} role="status">
+            The placement check didn't pass this time, and that costs nothing. This is the lesson it
+            would have skipped.
+          </p>
+        )}
+        {unit.placement && (
+          <PlacementNote
+            unit={unit}
+            trackId={track.id}
+            status={lessonStatus(progress, lesson.id)}
+          />
+        )}
+      </header>
 
-      <section aria-labelledby="watch">
-        <h2 id="watch">Watch</h2>
+      <section className={styles.section} aria-labelledby="watch">
+        <Heading level={2} id="watch">
+          Watch
+        </Heading>
         <Watch lesson={lesson} video={findVideo(VIDEOS, lesson.id)} storage={browserStorage()} />
       </section>
 
-      <section aria-labelledby="do">
-        <h2 id="do">Do</h2>
-        <p>
+      <section className={styles.section} aria-labelledby="do">
+        <Heading level={2} id="do">
+          Do
+        </Heading>
+        <p className={styles.paragraph}>
           <TierBadges tiers={unit.tiers} />
         </p>
-        {lesson.notes && <Markdown source={lesson.notes} className="brief" />}
+        {lesson.notes && <Markdown source={lesson.notes} className={styles.brief} />}
         <DoPart lesson={lesson} trackId={track.id} />
       </section>
 
-      <section aria-labelledby="check">
-        <h2 id="check">Check</h2>
-        <p>Before moving on, make sure you can do each of these.</p>
+      <section className={styles.section} aria-labelledby="check">
+        <Heading level={2} id="check">
+          Check
+        </Heading>
+        <p className={styles.paragraph}>Before moving on, make sure you can do each of these.</p>
         {lesson.check.length === 0 ? (
-          <p className="placeholder">The checklist for this lesson is still being written.</p>
+          <p className={styles.placeholder}>
+            The checklist for this lesson is still being written.
+          </p>
         ) : (
-          <ul className="checklist">
+          <ul className={styles.checklist}>
             {lesson.check.map((item) => (
               <CheckRow
                 key={item.id}
@@ -160,53 +177,60 @@ export function LessonPage() {
             ))}
           </ul>
         )}
-        <button
-          type="button"
-          className={complete ? 'button button-secondary' : 'button'}
-          aria-pressed={complete}
-          onClick={() =>
-            store.update((current) => setComplete(current, lesson.id, !complete, new Date()))
-          }
-        >
-          {complete ? 'Completed. Mark as not done' : 'Mark lesson complete'}
-        </button>
+        <div className={styles.actions}>
+          <Button
+            variant={complete ? 'secondary' : 'primary'}
+            aria-pressed={complete}
+            onClick={() =>
+              store.update((current) => setComplete(current, lesson.id, !complete, new Date()))
+            }
+          >
+            {complete ? 'Completed. Mark as not done' : 'Mark lesson complete'}
+          </Button>
+        </div>
       </section>
 
       {lesson.keep && (
-        <section aria-labelledby="keep">
-          <h2 id="keep">Keep</h2>
-          <h3>{lesson.keep.title}</h3>
+        <section className={styles.section} aria-labelledby="keep">
+          <Heading level={2} id="keep">
+            Keep
+          </Heading>
+          <Heading level={3} size="md">
+            {lesson.keep.title}
+          </Heading>
           {record?.keep ? (
             <Kept keep={record.keep} />
           ) : lesson.keep.rubric ? (
             <RubricKeep description={lesson.keep.description} rubric={lesson.keep.rubric} />
           ) : (
-            <p>{lesson.keep.description}</p>
+            <p className={styles.paragraph}>{lesson.keep.description}</p>
           )}
         </section>
       )}
 
       {reading.length > 0 && (
-        <section aria-labelledby="reading">
-          <h2 id="reading">Reading</h2>
+        <section className={styles.section} aria-labelledby="reading">
+          <Heading level={2} id="reading">
+            Reading
+          </Heading>
           <ReadingList items={reading} />
         </section>
       )}
 
-      <nav aria-label="Lessons" className="pager">
+      <nav aria-label="Lessons" className={styles.pager}>
         {previous ? (
-          <Link to={lessonHref(previous.id, track.id)} rel="prev">
+          <RouteLink to={lessonHref(previous.id, track.id)} rel="prev">
             ← {previous.title}
-          </Link>
+          </RouteLink>
         ) : (
           <span />
         )}
         {next ? (
-          <Link to={lessonHref(next.id, track.id)} rel="next">
+          <RouteLink to={lessonHref(next.id, track.id)} rel="next">
             {next.title} →
-          </Link>
+          </RouteLink>
         ) : (
-          <Link to={`/course/${track.id}`}>Back to the course map</Link>
+          <RouteLink to={`/course/${track.id}`}>Back to the course map</RouteLink>
         )}
       </nav>
     </article>
@@ -227,7 +251,7 @@ function PlacementNote({
       return null
     case 'placed-out':
       return (
-        <p className="notice">
+        <p className={styles.notice}>
           <strong>Placed out.</strong> You passed this week's placement check, so it counts as done,
           and your portfolio entry for it stays empty. You can still play it: mark the lesson
           complete below, and complete replaces placed out.
@@ -236,11 +260,11 @@ function PlacementNote({
     case 'not-started':
     case 'in-progress':
       return (
-        <p className="notice">
+        <p className={styles.notice}>
           Already know this?{' '}
-          <Link to={placementHref(unit.id, trackId)}>
+          <RouteLink to={placementHref(unit.id, trackId)}>
             Take the {unitLabel(unit).toLowerCase()} placement check
-          </Link>
+          </RouteLink>
           . {PLACEMENT_TERMS}
         </p>
       )
@@ -395,13 +419,13 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
   }
   return (
     <>
-      <p>{lesson.do.summary}</p>
-      <p>
-        <a className="button" href={playHref(lesson.id, trackId)}>
+      <p className={styles.paragraph}>{lesson.do.summary}</p>
+      <div className={styles.actions}>
+        <Link appearance="primary" href={playHref(lesson.id, trackId)}>
           Play this lesson
-        </a>
-      </p>
-      <p className="hint">
+        </Link>
+      </div>
+      <p className={styles.hint}>
         The game works best on a laptop or desktop. It saves as you go, and a bar at the top brings
         you back here when you're done.
       </p>
@@ -454,11 +478,11 @@ function Kept({ keep }: { keep: LessonKeep }) {
   const budget = (1 - keep.target) * keep.windowDays * 24 * 60
   return (
     <>
-      <p className="kept">
+      <p className={styles.kept}>
         <strong>{target(keep.target)}</strong> of {keep.sli.toLowerCase()}, over {keep.windowDays}{' '}
         days.
       </p>
-      <p className="hint">
+      <p className={styles.hint}>
         That leaves an error budget of about{' '}
         {budget < 1 ? `${Math.round(budget * 60)} seconds` : `${Number(budget.toFixed(1))} minutes`}{' '}
         of full outage in {keep.windowDays} days. Chosen{' '}
@@ -480,10 +504,11 @@ function CheckRow({
 }) {
   const id = useId()
   return (
-    <li>
+    <li className={styles.checkItem}>
       <input
         id={id}
         type="checkbox"
+        className={styles.checkbox}
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />

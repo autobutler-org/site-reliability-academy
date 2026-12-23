@@ -35,13 +35,26 @@ describe('Link', () => {
         <Link href="#/c" appearance="secondary">
           Browse
         </Link>
+        <Link href="#/d" appearance="primary" size="small">
+          Continue
+        </Link>
       </>
     )
 
     const links = screen.getAllByRole('link')
-    expect(links).toHaveLength(3)
-    expect(new Set(links.map((link) => link.className)).size).toBe(3)
+    expect(links).toHaveLength(4)
+    expect(new Set(links.map((link) => link.className)).size).toBe(4)
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('passes rel through for navigation links', () => {
+    render(
+      <Link href="#/prev" rel="prev">
+        Previous
+      </Link>
+    )
+
+    expect(screen.getByRole('link', { name: 'Previous' })).toHaveAttribute('rel', 'prev')
   })
 
   it('passes axe', async () => {

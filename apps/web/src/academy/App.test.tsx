@@ -584,6 +584,36 @@ describe('the progress page', () => {
       '1 of 13 lessons'
     )
   })
+
+  it('confirms before clearing progress in a dialog', async () => {
+    const user = userEvent.setup()
+    const { store } = renderAt('#/progress')
+    store.update((p) => ({
+      ...p,
+      lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Clear progress' }))
+    const dialog = screen.getByRole('dialog', { name: 'Clear all progress?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(lessonStatus(store.get(), 'inkwell-boxes')).toBe('complete')
+
+    await user.click(screen.getByRole('button', { name: 'Clear progress' }))
+    const confirmDialog = screen.getByRole('dialog', { name: 'Clear all progress?' })
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Clear progress' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Progress cleared.')
+    expect(lessonStatus(store.get(), 'inkwell-boxes')).toBe('not-started')
+  })
+})
+
+describe('the academy shell', () => {
+  it('moves focus to main when the skip link is activated', async () => {
+    const user = userEvent.setup()
+    renderAt('#/')
+    await user.click(screen.getByRole('link', { name: 'Skip to content' }))
+    expect(screen.getByRole('main')).toHaveFocus()
+  })
 })
 
 describe('Reliability for Everyone module 3 (#6)', () => {

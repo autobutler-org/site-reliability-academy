@@ -12,6 +12,7 @@ import {
   type NegotiationNode,
   type SprintOutcome,
 } from '@sra/engine/decision'
+import { Button } from '../../ui'
 import { delivered, minutes, money, plural, signedMinutes, target } from './format'
 import { Message, Total } from './NinesGame'
 import styles from './Nines.module.css'
@@ -109,12 +110,10 @@ export function PolicyNegotiation({ scenario, negotiation }: PolicyNegotiationPr
         >
           {!signed && !talks.current && (
             <p className={styles.actions}>
-              <button type="button" className="button" onClick={() => setSigned(true)}>
-                Sign it and start the quarter
-              </button>
-              <button type="button" className="button button-secondary" onClick={restart}>
+              <Button onClick={() => setSigned(true)}>Sign it and start the quarter</Button>
+              <Button variant="secondary" onClick={restart}>
                 Start the negotiation over
-              </button>
+              </Button>
             </p>
           )}
         </Policy>
@@ -143,9 +142,9 @@ export function PolicyNegotiation({ scenario, negotiation }: PolicyNegotiationPr
             />
           ) : (
             <p className={styles.actions}>
-              <button type="button" className="button" onClick={() => setRevealed(revealed + 1)}>
+              <Button onClick={() => setRevealed(revealed + 1)}>
                 Play sprint {revealed + 1} of {scenario.turns}
-              </button>
+              </Button>
             </p>
           )}
         </>
@@ -178,14 +177,13 @@ function Position({
       <ul className={styles.choices}>
         {node.options.map((option) => (
           <li key={option.id} className={styles.choice}>
-            <button
-              type="button"
-              className="button button-secondary"
+            <Button
+              variant="secondary"
               aria-describedby={option.detail ? `${id}-${option.id}` : undefined}
               onClick={() => onChoose(option.id)}
             >
               {option.label}
-            </button>
+            </Button>
             {option.detail && (
               <p id={`${id}-${option.id}`} className={styles.choiceDetail}>
                 {option.detail}
@@ -261,7 +259,7 @@ function Sprint({
       <Message line={scenario.lines[report.reaction]} />
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <caption className="visually-hidden">Sprint {sprint.turn + 1}, in numbers</caption>
+          <caption className={styles.visuallyHidden}>Sprint {sprint.turn + 1}, in numbers</caption>
           <tbody>
             <Total
               label="The team’s sprint"
@@ -367,7 +365,7 @@ function Review({
       </p>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <caption className="visually-hidden">Your agreements this visit</caption>
+          <caption className={styles.visuallyHidden}>Your agreements this visit</caption>
           <thead>
             <tr>
               <th scope="col">Agreement</th>
@@ -396,9 +394,9 @@ function Review({
         </table>
       </div>
       <p className={styles.actions}>
-        <button type="button" className="button button-secondary" onClick={onRestart}>
+        <Button variant="secondary" onClick={onRestart}>
           Negotiate again
-        </button>
+        </Button>
       </p>
     </section>
   )
