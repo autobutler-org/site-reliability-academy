@@ -6,7 +6,7 @@ import {
   INKWELL_NINES,
 } from './lessons/phase1'
 import { FOLLOW_THE_PACKET, LINUX_FILES_AND_LOGS } from './lessons/phase2'
-import { SLI_TO_SLO_TARGET, SLIS_FROM_USER_JOURNEYS } from './lessons/phase3'
+import { ALERTING_ON_SLOS, SLI_TO_SLO_TARGET, SLIS_FROM_USER_JOURNEYS } from './lessons/phase3'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -221,7 +221,8 @@ export const PRACTITIONER: Track = {
           'Alerting on SLOs',
           'Tune burn-rate alerts against a month of replayed incidents',
           ['browser', 'local'],
-          'Alert rules and a service dashboard'
+          'Alert rules and a service dashboard',
+          [ALERTING_ON_SLOS]
         ),
       ],
     },

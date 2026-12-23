@@ -129,7 +129,11 @@ Every lesson page has the same four parts:
   `'wheel'` runs a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
   (`docs/design/wheel-of-misfortune.md`, `docs/design/everyone-module-6.md`), whose `from` names a
   role (`notebooks-export-outage/liaison`), a node ID, a choice ID
-  (`notebooks-export-outage/liaison-call-sev2`), an event ID, or `goal`.
+  (`notebooks-export-outage/liaison-call-sev2`), an event ID, or `goal`; `'burnrate'` runs a
+  burn-rate alert scenario or progression set from `@sra/engine/burnrate/scenarios`
+  (`docs/design/burn-rate-simulator.md`, `docs/design/week-13-alerting.md`), whose `from` names a
+  step scenario ID (`publish-alert-tuning/publish-single-threshold`), an incident ID
+  (`publish-alert-tuning/edge-retry-blip`), a noise reason, `goal`, or `keep`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on

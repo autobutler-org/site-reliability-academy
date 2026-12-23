@@ -6,8 +6,10 @@ import {
   CHECKOUT_FAST_AND_SLOW,
   CHECKOUT_FLAPPY_BLIP,
   CHECKOUT_QUIET_PERIOD,
+  PUBLISH_ALERT_TUNING,
 } from '@sra/engine/burnrate/scenarios'
 import { axeViolations } from '../../test/axe'
+import { BurnRateProgression } from './BurnRateProgression'
 import { BurnRateSimulator } from './BurnRateSimulator'
 
 afterEach(() => {
@@ -206,6 +208,78 @@ describe('BurnRateSimulator', () => {
     await user.keyboard('{Enter}')
     expect(screen.getByText('Goal met')).toBeVisible()
 
+    expect(await axeViolations()).toEqual([])
+  })
+})
+
+describe('BurnRateProgression', () => {
+  it('walks through all three Inkwell Publish steps cleanly with zero axe violations', async () => {
+    const user = userEvent.setup()
+    render(<BurnRateProgression set={PUBLISH_ALERT_TUNING} />)
+
+    expect(screen.getByText('0 of 3 steps complete.')).toBeVisible()
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: /Step 1: Why a raw error-rate threshold fails/,
+      })
+    ).toBeVisible()
+    expect(await axeViolations()).toEqual([])
+
+    // Step 1: replay naive 5m rule -> 3 noise pages; widen to 1h @ 14.4x -> step 1 solved.
+    const checkGoal = () => within(screen.getByRole('region', { name: 'Check goal' }))
+    await user.click(screen.getByRole('button', { name: 'Replay & check goal' }))
+    expect(checkGoal().getByRole('status')).toHaveTextContent(/3 noise pages fired/)
+
+    const step1Rule = screen.getByRole('group', { name: 'Error rate > 2% (5 min)' })
+    await user.selectOptions(within(step1Rule).getByLabelText('Long window'), '60')
+    fireEvent.change(within(step1Rule).getByLabelText('Burn-rate threshold (×)'), {
+      target: { value: '14.4' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Replay & check goal' }))
+    expect(screen.getByText('1 of 3 steps complete.')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Step takeaway' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Next step: One burn-rate window' }))
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: /Step 2: Why one burn-rate window is not enough/,
+      })
+    ).toBeVisible()
+
+    // Step 2: replay single 1h window -> fails reset lag; add 5m short window -> step 2 solved.
+    await user.click(screen.getByRole('button', { name: 'Replay & check goal' }))
+    expect(checkGoal().getByRole('status')).toHaveTextContent(/Slow reset on:/)
+
+    const step2Rule = screen.getByRole('group', { name: 'Single-window fast burn (1 hr @ 14.4×)' })
+    await user.selectOptions(within(step2Rule).getByLabelText('Short window'), '5')
+    await user.click(screen.getByRole('button', { name: 'Replay & check goal' }))
+    expect(screen.getByText('2 of 3 steps complete.')).toBeVisible()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Next step: Multi-window, multi-burn-rate' })
+    )
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: /Step 3: Multi-window, multi-burn-rate alerting/,
+      })
+    ).toBeVisible()
+
+    // Step 3: add 6h / 30m @ 6x -> all 3 steps complete.
+    await user.click(screen.getByRole('button', { name: 'Add alert rule' }))
+    const rule2 = screen.getByRole('group', { name: 'Alert rule 2' })
+    await user.selectOptions(within(rule2).getByLabelText('Long window'), '360')
+    await user.selectOptions(within(rule2).getByLabelText('Short window'), '30')
+    fireEvent.change(within(rule2).getByLabelText('Burn-rate threshold (×)'), {
+      target: { value: '6' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Replay & check goal' }))
+
+    expect(
+      screen.getByText('All 3 steps complete. Write down your alert rules in the Keep below.')
+    ).toBeVisible()
     expect(await axeViolations()).toEqual([])
   })
 })

@@ -1,5 +1,13 @@
 import { evaluateGoal, MAX_RULES, simulateScenario } from './model'
-import type { BurnRateRule, BurnRateScenario, SimulatorAction, SimulatorState } from './types'
+import type {
+  BurnRateRule,
+  BurnRateScenario,
+  BurnRateScenarioSet,
+  ProgressionAction,
+  ProgressionState,
+  SimulatorAction,
+  SimulatorState,
+} from './types'
 
 const clampDay = (day: number, windowDays: number): number =>
   Math.min(windowDays, Math.max(0, Math.round(day)))
@@ -141,6 +149,40 @@ export function reduceSimulator(
 
     case 'reseed': {
       return startSimulator(scenario, action.seed)
+    }
+
+    default:
+      return action satisfies never
+  }
+}
+
+export function startProgression(set: BurnRateScenarioSet): ProgressionState {
+  return {
+    setId: set.id,
+    currentIndex: 0,
+    completedStepIds: [],
+  }
+}
+
+export function reduceProgression(
+  set: BurnRateScenarioSet,
+  state: ProgressionState,
+  action: ProgressionAction
+): ProgressionState {
+  switch (action.type) {
+    case 'selectStep': {
+      const clamped = Math.min(set.steps.length - 1, Math.max(0, Math.round(action.index)))
+      if (clamped === state.currentIndex) return state
+      return { ...state, currentIndex: clamped }
+    }
+
+    case 'markStepComplete': {
+      const known = set.steps.some((step) => step.id === action.stepId)
+      if (!known || state.completedStepIds.includes(action.stepId)) return state
+      return {
+        ...state,
+        completedStepIds: [...state.completedStepIds, action.stepId],
+      }
     }
 
     default:

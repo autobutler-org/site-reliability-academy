@@ -436,3 +436,55 @@
   color: var(--danger-text);
   background: var(--paper);
 }
+
+.progression {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.stepList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.stepButton {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.stepButton:hover {
+  background: var(--chrome-hover);
+}
+
+.stepButton[aria-current='step'] {
+  border-color: var(--accent);
+  background: var(--paper);
+  font-weight: 700;
+}
+
+.solvedMark {
+  color: var(--success-text);
+  font-weight: 600;
+}
+
+.progressNote {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.takeawayBody {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-sm);
+}

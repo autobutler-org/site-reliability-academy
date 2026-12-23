@@ -4,9 +4,11 @@ import { generatePeriod, MINUTES_PER_DAY, type TrafficPeriod } from '../slo'
 import {
   evaluateGoal,
   MAX_RULES,
+  reduceProgression,
   reduceSimulator,
   simulateBurnRateAlerts,
   simulateScenario,
+  startProgression,
   startSimulator,
   windowBudgetConsumptionFraction,
   type BurnRateIncident,
@@ -14,12 +16,18 @@ import {
   type BurnRateScenario,
 } from '.'
 import {
+  BURN_RATE_SCENARIO_SETS,
   BURN_RATE_SCENARIOS,
   CHECKOUT_FAST_AND_SLOW,
   CHECKOUT_FLAPPY_BLIP,
   CHECKOUT_QUIET_PERIOD,
   CHECKOUT_SLOW_BURN_LATENCY,
   findBurnRateScenario,
+  findBurnRateScenarioSet,
+  PUBLISH_ALERT_TUNING,
+  PUBLISH_MULTI_WINDOW,
+  PUBLISH_SINGLE_THRESHOLD,
+  PUBLISH_SINGLE_WINDOW,
 } from './scenarios'
 
 const FAST_RULE: BurnRateRule = {
@@ -564,5 +572,201 @@ describe('simulator reducer and scenario catalog', () => {
       expect(scenario.bucketMinutes).toBeGreaterThan(0)
       expect(scenario.initialRules.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('week 13 Inkwell Publish alert tuning progression (seed 1301)', () => {
+  const SINGLE_WINDOW_SLOW: BurnRateRule = {
+    id: 'single-slow',
+    name: 'Single-window slow burn (6 hr @ 6×)',
+    enabled: true,
+    longWindowMinutes: 360,
+    shortWindowMinutes: null,
+    burnRateThreshold: 6,
+  }
+
+  it('registers the Publish scenario set with three steps and labeled assumptions', () => {
+    expect(findBurnRateScenarioSet('publish-alert-tuning')).toBe(PUBLISH_ALERT_TUNING)
+    expect(findBurnRateScenarioSet('unknown')).toBeUndefined()
+    expect(BURN_RATE_SCENARIO_SETS).toHaveLength(1)
+    expect(PUBLISH_ALERT_TUNING.steps.map((step) => step.id)).toEqual([
+      'publish-single-threshold',
+      'publish-single-window',
+      'publish-multi-window',
+    ])
+
+    for (const step of PUBLISH_ALERT_TUNING.steps) {
+      const { scenario } = step
+      expect(scenario.product).toBe('Inkwell Publish')
+      expect(scenario.slo).toEqual({ sli: 'availability', target: 0.998, windowDays: 30 })
+      const sourced = [
+        scenario.baseRequestsPerHour,
+        scenario.baseline.errorRate,
+        scenario.baseline.slow300msRate,
+        scenario.baseline.slow1000msRate,
+        ...scenario.incidents.flatMap((inc) => [
+          inc.addedErrorRate,
+          inc.addedSlow300msRate,
+          inc.addedSlow1000msRate,
+        ]),
+      ]
+      for (const item of sourced) {
+        const label = 'source' in item ? item.source : item.assumption
+        expect(label.trim().length, scenario.id).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('step 1: naive 5-minute threshold is noisy on the blip and blind to the slow burn', () => {
+    const initial = simulateScenario(
+      PUBLISH_SINGLE_THRESHOLD,
+      PUBLISH_SINGLE_THRESHOLD.initialRules,
+      1301
+    )
+    const initialGoal = evaluateGoal(
+      PUBLISH_SINGLE_THRESHOLD,
+      PUBLISH_SINGLE_THRESHOLD.initialRules,
+      initial
+    )
+
+    expect(initial.scorecard.noiseBreakdown.nonActionableBlip).toBe(3)
+    expect(initial.scorecard.noisePages).toBe(3)
+    expect(initial.scorecard.totalPages).toBe(4)
+    expect(initial.scorecard.incidentResults[0]).toMatchObject({
+      status: 'caught',
+      incidentId: 'origin-healthcheck-outage',
+      withinDelayTarget: true,
+    })
+    expect(initial.scorecard.incidentResults[1]).toMatchObject({
+      status: 'missed',
+      incidentId: 'long-thread-slow-burn',
+    })
+    expect(initialGoal.met).toBe(false)
+
+    // Widening to a 1-hour single window silences the blip and passes step 1 (still missing the slow burn).
+    const widened = simulateScenario(
+      PUBLISH_SINGLE_THRESHOLD,
+      PUBLISH_SINGLE_WINDOW.initialRules,
+      1301
+    )
+    expect(widened.scorecard.noisePages).toBe(0)
+    expect(widened.scorecard.totalPages).toBe(1)
+    expect(widened.scorecard.missedIncidentCount).toBe(1)
+    expect(
+      evaluateGoal(PUBLISH_SINGLE_THRESHOLD, PUBLISH_SINGLE_WINDOW.initialRules, widened).met
+    ).toBe(true)
+  })
+
+  it('step 2: single-window burn-rate rules are slow to reset or late on the outage', () => {
+    const singleFast = simulateScenario(
+      PUBLISH_SINGLE_WINDOW,
+      PUBLISH_SINGLE_WINDOW.initialRules,
+      1301
+    )
+    const singleFastGoal = evaluateGoal(
+      PUBLISH_SINGLE_WINDOW,
+      PUBLISH_SINGLE_WINDOW.initialRules,
+      singleFast
+    )
+    expect(singleFast.scorecard.noisePages).toBe(0)
+    expect(singleFast.scorecard.incidentResults[0]).toMatchObject({
+      status: 'caught',
+      incidentId: 'origin-healthcheck-outage',
+      delayMinutes: 5,
+    })
+    expect(singleFast.scorecard.maxResetLagMinutes).toBeGreaterThanOrEqual(55)
+    expect(singleFastGoal.met).toBe(false)
+    expect(singleFastGoal.criteria.find((c) => c.id === 'max-reset-lag')?.passed).toBe(false)
+
+    // Swapping to a single-window 6-hour rule catches the slow burn, but is late on the outage and takes hours to reset.
+    const singleSlow = simulateScenario(PUBLISH_SINGLE_WINDOW, [SINGLE_WINDOW_SLOW], 1301)
+    const singleSlowGoal = evaluateGoal(PUBLISH_SINGLE_WINDOW, [SINGLE_WINDOW_SLOW], singleSlow)
+    expect(singleSlow.scorecard.incidentResults[0]).toMatchObject({
+      status: 'caught',
+      incidentId: 'origin-healthcheck-outage',
+      withinDelayTarget: false,
+    })
+    expect(singleSlow.scorecard.maxResetLagMinutes).toBeGreaterThanOrEqual(300)
+    expect(singleSlowGoal.met).toBe(false)
+
+    // Adding a 5-minute short confirmation window fixes the reset lag and meets step 2.
+    const multiFast = simulateScenario(
+      PUBLISH_SINGLE_WINDOW,
+      PUBLISH_MULTI_WINDOW.initialRules,
+      1301
+    )
+    expect(multiFast.scorecard.maxResetLagMinutes).toBeLessThanOrEqual(10)
+    expect(
+      evaluateGoal(PUBLISH_SINGLE_WINDOW, PUBLISH_MULTI_WINDOW.initialRules, multiFast).met
+    ).toBe(true)
+  })
+
+  it('step 3: multi-window pair catches both real incidents on time with 0 noise and prompt reset', () => {
+    const fastOnly = simulateScenario(PUBLISH_MULTI_WINDOW, PUBLISH_MULTI_WINDOW.initialRules, 1301)
+    const fastOnlyGoal = evaluateGoal(
+      PUBLISH_MULTI_WINDOW,
+      PUBLISH_MULTI_WINDOW.initialRules,
+      fastOnly
+    )
+    expect(fastOnly.scorecard.missedIncidentCount).toBe(1)
+    expect(fastOnlyGoal.met).toBe(false)
+    expect(fastOnlyGoal.criteria.find((c) => c.id === 'max-reset-lag')?.passed).toBe(false)
+
+    // Pairing fast multi-window with a single-window slow rule fails the reset lag target.
+    const mixedReset = simulateScenario(PUBLISH_MULTI_WINDOW, [FAST_RULE, SINGLE_WINDOW_SLOW], 1301)
+    const mixedGoal = evaluateGoal(
+      PUBLISH_MULTI_WINDOW,
+      [FAST_RULE, SINGLE_WINDOW_SLOW],
+      mixedReset
+    )
+    expect(mixedReset.scorecard.caughtIncidentCount).toBe(2)
+    expect(mixedReset.scorecard.maxResetLagMinutes).toBeGreaterThan(35)
+    expect(mixedGoal.met).toBe(false)
+
+    // Pairing 1h/5m @ 14.4× with 6h/30m @ 6× reaches the goal across seeds.
+    for (const seed of [1301, 1302, 1303, 1304, 1305]) {
+      const solved = simulateScenario(PUBLISH_MULTI_WINDOW, [FAST_RULE, SLOW_RULE], seed)
+      const solvedGoal = evaluateGoal(PUBLISH_MULTI_WINDOW, [FAST_RULE, SLOW_RULE], solved)
+      expect(solved.scorecard.caughtIncidentCount, `seed ${seed}`).toBe(2)
+      expect(solved.scorecard.missedIncidentCount, `seed ${seed}`).toBe(0)
+      expect(solved.scorecard.lateIncidentCount, `seed ${seed}`).toBe(0)
+      expect(solved.scorecard.noisePages, `seed ${seed}`).toBe(0)
+      expect(solved.scorecard.totalPages, `seed ${seed}`).toBe(2)
+      expect(solved.scorecard.maxResetLagMinutes, `seed ${seed}`).toBeLessThanOrEqual(35)
+      expect(solvedGoal.met, `seed ${seed}`).toBe(true)
+    }
+  })
+
+  it('reduces progression state deterministically without mutating', () => {
+    let state = startProgression(PUBLISH_ALERT_TUNING)
+    expect(state).toEqual({
+      setId: 'publish-alert-tuning',
+      currentIndex: 0,
+      completedStepIds: [],
+    })
+
+    expect(reduceProgression(PUBLISH_ALERT_TUNING, state, { type: 'selectStep', index: 0 })).toBe(
+      state
+    )
+    expect(
+      reduceProgression(PUBLISH_ALERT_TUNING, state, { type: 'markStepComplete', stepId: 'nope' })
+    ).toBe(state)
+
+    state = reduceProgression(PUBLISH_ALERT_TUNING, state, {
+      type: 'markStepComplete',
+      stepId: 'publish-single-threshold',
+    })
+    expect(state.completedStepIds).toEqual(['publish-single-threshold'])
+    expect(
+      reduceProgression(PUBLISH_ALERT_TUNING, state, {
+        type: 'markStepComplete',
+        stepId: 'publish-single-threshold',
+      })
+    ).toBe(state)
+
+    state = reduceProgression(PUBLISH_ALERT_TUNING, state, { type: 'selectStep', index: 99 })
+    expect(state.currentIndex).toBe(2)
+    state = reduceProgression(PUBLISH_ALERT_TUNING, state, { type: 'selectStep', index: -3 })
+    expect(state.currentIndex).toBe(0)
   })
 })
