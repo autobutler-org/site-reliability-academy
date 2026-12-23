@@ -13,9 +13,15 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiProvider, createMemoryApiClient, type ApiClient, type MemoryExercise } from '../api'
+import type { ExerciseRuntimeProfile, ExternalBrowserK8sProvider } from '../runtime'
 import { AppStateProvider, type AppState } from '../state'
 import { axeViolations } from '../test/axe'
 import { ExercisePage, type ExercisePageProps } from './ExercisePage'
+
+vi.hoisted(() => {
+  // jsdom swaps in its own Uint8Array, which fails just-bash's instanceof checks; restore Node's
+  globalThis.Uint8Array = new TextEncoder().encode('').constructor as Uint8ArrayConstructor
+})
 
 function must<T>(result: Result<T, unknown>): T {
   if (!isOk(result)) throw new Error('Expected ok test fixture')
@@ -124,6 +130,9 @@ type RenderOptions = {
   readonly outline?: ExercisePageProps['outline']
   readonly now?: () => number
   readonly initialState?: AppState
+  readonly runtimeCapabilities?: ExercisePageProps['runtimeCapabilities']
+  readonly runtimeProfileFor?: ExercisePageProps['runtimeProfileFor']
+  readonly externalK8sProvider?: ExercisePageProps['externalK8sProvider']
 }
 
 function renderExercise({
@@ -132,6 +141,9 @@ function renderExercise({
   outline = ok(TEST_COURSE),
   now,
   initialState,
+  runtimeCapabilities,
+  runtimeProfileFor,
+  externalK8sProvider,
 }: RenderOptions) {
   return render(
     <ApiProvider client={api}>
@@ -140,7 +152,15 @@ function renderExercise({
           <Routes>
             <Route
               path="/exercise/:exerciseId"
-              element={<ExercisePage outline={outline} now={now} />}
+              element={
+                <ExercisePage
+                  outline={outline}
+                  now={now}
+                  runtimeCapabilities={runtimeCapabilities}
+                  runtimeProfileFor={runtimeProfileFor}
+                  externalK8sProvider={externalK8sProvider}
+                />
+              }
             />
             <Route path="/acts" element={<h1>Course map destination</h1>} />
           </Routes>
@@ -424,6 +444,222 @@ describe('ExercisePage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'packages/content/outline/act-1.json: modules.0.outage: invalid'
     )
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('mounts the browser simulation adapter, allows remediation, and resets cleanly on Restart without losing notes', async () => {
+    const user = userEvent.setup()
+    let clock = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+    })
+
+    renderExercise({ exerciseId: BROWSER_OUTAGE_ID, api, now: () => clock })
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Lab environment' })).toBeInTheDocument()
+    expect(readDefinition('Runtime')).toBe('Feauxbernetes browser simulator')
+    expect(screen.getByText(/Start the exercise to launch the lab environment/)).toBeInTheDocument()
+
+    const notes = screen.getByRole('textbox', { name: 'Investigation notes' })
+    await user.type(notes, 'Bad rollout broke web deployment')
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 3, name: 'Simulated cluster' })).toBeVisible()
+    })
+    expect(screen.getByText(/1 simulated cluster symptom is still active/i)).toBeVisible()
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Roll back web' }))
+    await waitFor(() => {
+      expect(screen.getByText(/All simulated cluster symptoms have cleared/i)).toBeVisible()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/1 simulated cluster symptom is still active/i)).toBeVisible()
+    })
+    expect(notes).toHaveValue('Bad rollout broke web deployment')
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('mounts the Linux shell terminal mission with v86 fallback, runs commands, and resets cleanly on Restart', async () => {
+    const user = userEvent.setup()
+    let clock = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+    })
+    const terminalProfile: ExerciseRuntimeProfile = {
+      spec: {
+        requiredCapabilities: [],
+        memoryBudgetMb: 256,
+        telemetry: 'none',
+        fallbackOrder: ['v86-linux', 'linux-shell'],
+      },
+      baseline: {
+        id: 'baseline-config-hunt',
+        description: 'Inkwell service host with billing configs',
+      },
+      fault: {
+        kind: 'missing-handoff-config',
+        target: '/home/user/handoff/billing.conf',
+        parameters: {},
+      },
+      terminalMissionId: 'config-hunt',
+    }
+
+    renderExercise({
+      exerciseId: PRACTICE_ID,
+      api,
+      now: () => clock,
+      runtimeProfileFor: () => terminalProfile,
+    })
+
+    expect(readDefinition('Runtime')).toBe('Linux shell (just-bash)')
+    expect(
+      screen.getByText(/Using Linux shell \(just-bash\) instead: Linux VM \(v86\) is not available/)
+    ).toBeInTheDocument()
+
+    const notes = screen.getByRole('textbox', { name: 'Investigation notes' })
+    await user.type(notes, 'Found billing service file in /etc/inkwell/services/billing')
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 3, name: 'Terminal mission: Find the real config' })
+      ).toBeVisible()
+    })
+
+    const commandInput = screen.getByRole('textbox', { name: /Shell command/i })
+    await user.type(commandInput, 'cat /etc/inkwell/services/billing')
+    await user.click(screen.getByRole('button', { name: 'Run command' }))
+
+    await waitFor(() => {
+      expect(screen.getByText(/service = billing/)).toBeVisible()
+    })
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByText(/service = billing/)).not.toBeInTheDocument()
+    })
+    expect(notes).toHaveValue('Found billing service file in /etc/inkwell/services/billing')
+  })
+
+  it('mounts the cluster runner handoff with short-lived token commands, no credential prompts, and fresh tokens on Restart', async () => {
+    const user = userEvent.setup()
+    let clock = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+    })
+
+    renderExercise({ exerciseId: CLUSTER_OUTAGE_ID, api, now: () => clock })
+
+    expect(readDefinition('Runtime')).toBe('Cluster lab runner')
+    expect(readDefinition('Execution mode')).toBe('Cluster')
+    expect(readDefinition('Telemetry')).toBe('Live')
+
+    const notes = screen.getByRole('textbox', { name: 'Investigation notes' })
+    await user.type(notes, 'Waiting on cluster runner verify output')
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 3, name: 'Cluster runner handoff' })
+      ).toBeVisible()
+    })
+
+    expect(
+      screen.getByText(/never asks for your kubeconfig or cloud credentials/i)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/lab start --exercise outage-cluster-1/)).toBeVisible()
+    expect(screen.getByText(/lab verify --attempt/)).toBeVisible()
+    expect(screen.getByText(/lab reset --attempt/)).toBeVisible()
+    expect(screen.getAllByText(/runner-token-1/)).toHaveLength(3)
+
+    await user.click(screen.getByRole('button', { name: 'Copy start lab' }))
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/runner-token-2/)).toHaveLength(3)
+    })
+    expect(notes).toHaveValue('Waiting on cluster runner verify output')
+  })
+
+  it('shows clean fallback messaging for unsupported browser-k8s and mounts a supported external provider when injected', async () => {
+    const user = userEvent.setup()
+    const unsupportedRender = renderExercise({ exerciseId: BOTH_OUTAGE_ID })
+    expect(readDefinition('Runtime')).toBe('Feauxbernetes browser simulator')
+    expect(
+      screen.getByText(/Using Feauxbernetes browser simulator instead: Browser Kubernetes/)
+    ).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+    unsupportedRender.unmount()
+
+    const noRuntimeRender = renderExercise({
+      exerciseId: BROWSER_OUTAGE_ID,
+      runtimeCapabilities: [],
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /No supported runtime is available for this exercise/
+    )
+    expect(await axeViolations()).toEqual([])
+    noRuntimeRender.unmount()
+
+    const externalProvider: ExternalBrowserK8sProvider = {
+      id: 'k8s.now',
+      displayName: 'k8s.now',
+      isSupported: () => true,
+      unsupportedReason: () => '',
+      createSession: async () =>
+        ok({
+          applyBaseline: async () => ok(['k8s.now baseline ready']),
+          injectFault: async () => ok(['k8s.now fault injected']),
+          checkSymptom: async () => ok([{ id: 'dns-resolution', state: 'present' }]),
+          reset: async () => ok(['k8s.now reset']),
+          dispose: async () => ok(undefined),
+        }),
+    }
+
+    renderExercise({
+      exerciseId: BOTH_OUTAGE_ID,
+      externalK8sProvider: externalProvider,
+    })
+
+    expect(readDefinition('Runtime')).toBe('Browser Kubernetes')
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 3, name: 'External browser cluster: k8s.now' })
+      ).toBeVisible()
+    })
+    expect(screen.getByText('dns-resolution')).toBeVisible()
     expect(await axeViolations()).toEqual([])
   })
 })

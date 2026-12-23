@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useParams } from 'react-router'
 
 import { loadOutline } from '@sra/content/outline'
@@ -7,6 +7,18 @@ import type { Course } from '@sra/domain/course'
 import { parseExerciseId } from '@sra/domain/ids'
 import { pipe } from '@sra/domain/fn'
 import { match, type Result } from '@sra/domain/result'
+import type { RuntimeCapability } from '@sra/domain/runtime'
+
+import { useApi } from '../api'
+import {
+  detectBrowserCapabilities,
+  LabWorkspace,
+  resolveExerciseRuntimeProfile,
+  useLabRuntime,
+  type ExerciseRuntimeProfile,
+  type ExternalBrowserK8sProvider,
+  type LabRuntimeController,
+} from '../runtime'
 
 import {
   canPauseExercise,
@@ -47,6 +59,7 @@ export type ExerciseViewProps = {
   readonly entry: ExerciseEntry
   readonly exercise: ExerciseState
   readonly now: number
+  readonly runtime?: LabRuntimeController
   readonly onStart: () => void
   readonly onRestart: () => void
   readonly onSubmit: () => void
@@ -60,6 +73,9 @@ export type ExerciseViewProps = {
 export type ExercisePageProps = {
   readonly outline?: Result<Course, readonly ContentFileError[]>
   readonly now?: () => number
+  readonly runtimeCapabilities?: readonly RuntimeCapability[]
+  readonly runtimeProfileFor?: (entry: ExerciseEntry) => ExerciseRuntimeProfile
+  readonly externalK8sProvider?: ExternalBrowserK8sProvider
 }
 
 function canStartExercise(exercise: ExerciseState): boolean {
@@ -93,6 +109,7 @@ export function ExerciseView({
   entry,
   exercise,
   now,
+  runtime,
   onStart,
   onRestart,
   onSubmit,
@@ -359,6 +376,12 @@ export function ExerciseView({
         </div>
       </Card>
 
+      {runtime && (
+        <div className={styles.workspaceSlot}>
+          <LabWorkspace controller={runtime} paused={isPaused} />
+        </div>
+      )}
+
       {activeAttempt &&
         (activeAttempt.state.status === 'submitted' || activeAttempt.state.status === 'graded') && (
           <Card as="section" role="status" aria-labelledby="outcome-section-title">
@@ -501,15 +524,40 @@ function ExerciseNotFound() {
 function ConnectedExercise({
   entry,
   now,
+  runtimeCapabilities,
+  runtimeProfileFor,
+  externalK8sProvider,
 }: {
   readonly entry: ExerciseEntry
   readonly now?: () => number
+  readonly runtimeCapabilities?: readonly RuntimeCapability[]
+  readonly runtimeProfileFor?: (entry: ExerciseEntry) => ExerciseRuntimeProfile
+  readonly externalK8sProvider?: ExternalBrowserK8sProvider
 }) {
+  const api = useApi()
   const state = useAppState()
   const dispatch = useAppDispatch()
   const exerciseId = entry.exercise.id
   const exercise = getExerciseState(state, exerciseId)
   const activeAttempt = selectActiveAttempt(state, exerciseId)
+
+  const profile = useMemo(
+    () => (runtimeProfileFor ? runtimeProfileFor(entry) : resolveExerciseRuntimeProfile(entry)),
+    [entry, runtimeProfileFor]
+  )
+  const availableCapabilities = useMemo(
+    () => runtimeCapabilities ?? detectBrowserCapabilities({ externalK8sProvider }),
+    [runtimeCapabilities, externalK8sProvider]
+  )
+  const runtime = useLabRuntime({
+    exerciseId,
+    profile,
+    activeAttempt,
+    api,
+    availableCapabilities,
+    externalK8sProvider,
+    now,
+  })
 
   const timerActive =
     entry.exercise.pressure !== 'practice' &&
@@ -525,6 +573,7 @@ function ConnectedExercise({
       entry={entry}
       exercise={exercise}
       now={now ? now() : clockNow}
+      runtime={runtime}
       onStart={() => dispatch({ type: 'attempt_start_requested', exerciseId })}
       onRestart={() => dispatch({ type: 'attempt_restart_requested', exerciseId })}
       onSubmit={() => dispatch({ type: 'attempt_submit_requested', exerciseId })}
@@ -539,7 +588,13 @@ function ConnectedExercise({
   )
 }
 
-export function ExercisePage({ outline = DEFAULT_OUTLINE, now }: ExercisePageProps = {}) {
+export function ExercisePage({
+  outline = DEFAULT_OUTLINE,
+  now,
+  runtimeCapabilities,
+  runtimeProfileFor,
+  externalK8sProvider,
+}: ExercisePageProps = {}) {
   const { exerciseId: rawId } = useParams<{ exerciseId: string }>()
 
   return pipe(
@@ -566,7 +621,15 @@ export function ExercisePage({ outline = DEFAULT_OUTLINE, now }: ExercisePagePro
         if (parsed.kind === 'err') return <ExerciseNotFound />
         const entry = findExerciseInCourse(course, parsed.value)
         if (!entry) return <ExerciseNotFound />
-        return <ConnectedExercise entry={entry} now={now} />
+        return (
+          <ConnectedExercise
+            entry={entry}
+            now={now}
+            runtimeCapabilities={runtimeCapabilities}
+            runtimeProfileFor={runtimeProfileFor}
+            externalK8sProvider={externalK8sProvider}
+          />
+        )
       },
     })
   )
