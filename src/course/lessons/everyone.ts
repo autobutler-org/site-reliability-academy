@@ -1,4 +1,5 @@
 import type { SimulationLesson } from '../types'
+import AI_IN_THE_INCIDENT_ROOM_BRIEF from './briefs/ai-in-the-incident-room.md?raw'
 import BLAMELESS_POSTMORTEMS_BRIEF from './briefs/blameless-postmortems.md?raw'
 import CUSTOMER_JOURNEYS_BRIEF from './briefs/customer-journeys-to-slis.md?raw'
 import HOW_RELIABLE_BRIEF from './briefs/how-reliable-is-enough.md?raw'
@@ -365,6 +366,75 @@ export const WORKING_WITH_SRE: SimulationLesson = {
   ],
 }
 
+export const AI_IN_THE_INCIDENT_ROOM: SimulationLesson = {
+  id: 'ai-in-the-incident-room',
+  title: 'AI in the incident room: verifying summaries and setting agent boundaries',
+  summary:
+    'Read three AI-written Inkwell incident summaries side by side against the primary timelines, logs, and Flack messages to catch confident mistakes (and confirm accurate ones), then set an authority policy for an incident agent and replay two outages against it.',
+  brief: AI_IN_THE_INCIDENT_ROOM_BRIEF,
+  do: {
+    kind: 'simulation',
+    tool: 'aisummary',
+    scenario: 'inkwell-ai-incident-room',
+    summary:
+      'Compare three AI-written incident summaries against the real Inkwell records—marking the sentence that contradicts the record (or confirming none does) and picking what the record supports—then place eight agent actions as allowed alone, allowed with human approval, or never and replay two incidents against your policy.',
+  },
+  check: [
+    {
+      id: 'spot-confident-mistakes',
+      text: 'Compare an AI-written incident summary against a timeline, logs, and chat messages to catch an unsupported cause or a proposed action reported as done',
+      from: 'inkwell-ai-incident-room/unsupported-cause',
+    },
+    {
+      id: 'verify-not-tone',
+      text: 'Explain why fluent, calm prose is not proof of accuracy—and why checking the primary record also shows when a summary really is right',
+      from: 'inkwell-ai-incident-room/all-correct',
+    },
+    {
+      id: 'questions-before-trusting',
+      text: 'Name three concrete checks to run before trusting an AI incident summary in a status update or postmortem (evidence for the cause, actions executed vs. proposed, and exact numbers and timestamps)',
+      from: 'inkwell-ai-incident-room/proposed-as-done',
+    },
+    {
+      id: 'why-read-only-default',
+      text: 'Explain why read-only help like summarizing a channel or drafting an update can run unapproved while rollbacks, scaling, and customer status updates require human judgment',
+      from: 'inkwell-ai-incident-room/summarize-channel',
+    },
+    {
+      id: 'why-never-destructive-or-all-blocked',
+      text: 'Explain why destructive actions like deleting production data must stay forbidden even behind human approval, and why forbidding every safe action also slows down incident response',
+      from: 'inkwell-ai-incident-room/delete-data',
+    },
+  ],
+  reading: [
+    {
+      title: 'Site Reliability Engineering, chapter 14: Managing Incidents',
+      href: 'https://sre.google/sre-book/managing-incidents/',
+      note: 'how clear incident roles, explicit ownership, and verified communication keep outages under control',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 9: Incident Response',
+      href: 'https://sre.google/workbook/incident-response/',
+      note: 'practical patterns for running incidents, communicating accurately, and keeping human judgment in charge',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 12: Effective Troubleshooting',
+      href: 'https://sre.google/sre-book/effective-troubleshooting/',
+      note: 'why hypotheses must be tested against primary telemetry and logs rather than plausible guesses',
+    },
+    {
+      title: 'NIST AI Risk Management Framework (AI RMF)',
+      href: 'https://www.nist.gov/itl/ai-risk-management-framework',
+      note: 'vendor-neutral framework for human oversight, accountability, and risk boundaries when deploying AI systems',
+    },
+    {
+      title: 'Moffatt v. Air Canada, 2024 BCCRT 149 (CanLII)',
+      href: 'https://canlii.ca/t/k2spq',
+      note: 'the public tribunal ruling confirming that organizations stay accountable for what their automated assistants tell customers',
+    },
+  ],
+}
+
 export const EVERYONE_LESSONS = [
   HOW_RELIABLE_IS_ENOUGH,
   CUSTOMER_JOURNEYS_TO_SLIS,
@@ -372,4 +442,5 @@ export const EVERYONE_LESSONS = [
   LAUNCH_OR_FIX_LESSON,
   BLAMELESS_POSTMORTEMS,
   WORKING_WITH_SRE,
+  AI_IN_THE_INCIDENT_ROOM,
 ]

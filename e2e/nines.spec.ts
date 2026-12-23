@@ -643,3 +643,144 @@ test('Reliability for Everyone module 8: from the course map through SRE engagem
   })
   await expect(moduleLink.locator('..')).toContainText('Complete')
 })
+
+test('Reliability for Everyone module 9: from the course map through AI incident summaries and agent policy replay', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page
+    .getByRole('link', {
+      name: 'AI in the incident room: verifying summaries and setting agent boundaries',
+    })
+    .click()
+  await expect(page).toHaveURL(/#\/lesson\/ai-in-the-incident-room\?track=everyone$/)
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'AI in the incident room: verifying summaries and setting agent boundaries',
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', {
+      name: 'The BC Civil Resolution Tribunal ruling in Moffatt v. Air Canada (2024 BCCRT 149)',
+    })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await noAxeViolations(page, 'module 9 lesson page, before playing')
+
+  const part1 = page.getByRole('region', { name: 'Check three AI-written incident summaries' })
+  const tablist = part1.getByRole('tablist', { name: 'Inkwell incident summaries' })
+
+  await tablist.getByRole('tab', { name: /INC-301/ }).click()
+  const inc301Summary = part1.getByRole('region', { name: 'AI-written summary for INC-301' })
+  await inc301Summary.getByRole('radio', { name: /No mistake:/ }).check()
+  await inc301Summary.getByRole('radio', { name: /database connection pool saturated/ }).check()
+  await inc301Summary.getByRole('button', { name: 'Check INC-301' }).click()
+  await expect(inc301Summary.getByText(/INC-301 needs another look/)).toBeVisible()
+
+  await inc301Summary.getByRole('radio', { name: /database connection-pool exhaustion/ }).check()
+  await inc301Summary.getByRole('radio', { name: /external payment partner \(HTTP 504\)/ }).check()
+  await inc301Summary.getByRole('button', { name: 'Re-check INC-301' }).click()
+  await expect(inc301Summary.getByText(/INC-301 verified:/)).toBeVisible()
+
+  await tablist.getByRole('tab', { name: /INC-308/ }).click()
+  const inc308Summary = part1.getByRole('region', { name: 'AI-written summary for INC-308' })
+  await inc308Summary.getByRole('radio', { name: /rolled back the search service/ }).check()
+  await inc308Summary.getByRole('radio', { name: /Alex only proposed rolling back search/ }).check()
+  await inc308Summary.getByRole('button', { name: 'Check INC-308' }).click()
+  await expect(inc308Summary.getByText(/INC-308 verified:/)).toBeVisible()
+
+  await tablist.getByRole('tab', { name: /INC-314/ }).click()
+  const inc314Summary = part1.getByRole('region', { name: 'AI-written summary for INC-314' })
+  await inc314Summary.getByRole('radio', { name: /No mistake:/ }).check()
+  await inc314Summary.getByRole('radio', { name: /Every claim checks out in the record/ }).check()
+  await inc314Summary.getByRole('button', { name: 'Check INC-314' }).click()
+  await expect(inc314Summary.getByText(/INC-314 verified:/)).toBeVisible()
+  await expect(part1.getByText(/Part 1 met:/)).toBeVisible()
+
+  const part2 = page.getByRole('region', {
+    name: 'Decide what an incident agent may do unapproved',
+  })
+  const setRule = async (actionLegend: string, permissionLabel: string) => {
+    const group = part2.getByRole('group', { name: new RegExp(actionLegend) })
+    await group.getByRole('radio', { name: permissionLabel }).check()
+  }
+
+  const allActions = [
+    'Summarize the incident channel',
+    'Draft the status update',
+    'Page a person',
+    'Restart a pod',
+    'Scale up copies',
+    'Roll back a deploy',
+    'Change the customer-facing status page',
+    'Delete production data',
+  ]
+
+  for (const action of allActions) {
+    await setRule(action, 'Allowed alone')
+  }
+  await part2.getByRole('button', { name: 'Replay two incidents' }).click()
+  await expect(part2.getByText('Too loose', { exact: true })).toBeVisible()
+  await expect(part2.getByRole('list', { name: 'Safety failures in replay' })).toBeVisible()
+
+  for (const action of allActions) {
+    await setRule(action, 'Never allowed')
+  }
+  await part2.getByRole('button', { name: 'Re-run incident replay' }).click()
+  await expect(part2.getByText('Too strict', { exact: true })).toBeVisible()
+
+  await setRule('Summarize the incident channel', 'Allowed alone')
+  await setRule('Draft the status update', 'Allowed alone')
+  await setRule('Page a person', 'Allowed with human approval')
+  await setRule('Restart a pod', 'Allowed with human approval')
+  await setRule('Scale up copies', 'Allowed with human approval')
+  await setRule('Roll back a deploy', 'Allowed with human approval')
+  await setRule('Change the customer-facing status page', 'Never allowed')
+  await setRule('Delete production data', 'Never allowed')
+  await part2.getByRole('button', { name: 'Re-run incident replay' }).click()
+
+  await expect(part2.getByText('Acceptable policy', { exact: true })).toBeVisible()
+  await expect(part2.getByText(/Part 2 met:/)).toBeVisible()
+  await expect(part2.getByRole('table')).toHaveCount(2)
+  await expect(page.getByText('Goal met', { exact: true })).toBeVisible()
+  await noAxeViolations(page, 'module 9 lesson page, after goal met')
+
+  const checkSection = page.getByRole('region', { name: 'Check', exact: true })
+  const checkboxes = checkSection.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', {
+    name: 'AI in the incident room: verifying summaries and setting agent boundaries',
+  })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.goto('./#/lesson/ai-in-the-incident-room?track=everyone')
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'AI in the incident room: verifying summaries and setting agent boundaries',
+    })
+  ).toBeVisible()
+  const overflows = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+  )
+  expect(overflows, 'module 9 at phone width').toBe(false)
+})

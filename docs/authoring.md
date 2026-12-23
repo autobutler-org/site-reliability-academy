@@ -89,7 +89,13 @@ Every lesson page has the same four parts:
   `@sra/engine/engagement/scenarios` (`docs/design/everyone-module-8.md`), whose `from` names a
   team (`inkwell-sre-engagement/billing-checkout`), a model (`inkwell-sre-engagement/embedded`),
   a harmful trap (`inkwell-sre-engagement/hire-hero`), a response option
-  (`inkwell-sre-engagement/ask-prune-alerts`), `capacity`, `toil`, `health-report`, or `goal`.
+  (`inkwell-sre-engagement/ask-prune-alerts`), `capacity`, `toil`, `health-report`, or `goal`;
+  `'aisummary'` runs an AI incident-summary verification and agent-policy scenario from
+  `@sra/engine/aisummary/scenarios` (`docs/design/everyone-module-9.md`), whose `from` names an
+  incident (`inkwell-ai-incident-room/inc-301-checkout-timeouts`), a mistake kind
+  (`inkwell-ai-incident-room/unsupported-cause`), `all-correct`, an agent action
+  (`inkwell-ai-incident-room/delete-data`), a replay incident
+  (`inkwell-ai-incident-room/replay-db-saturation`), `summaries`, `policy`, or `goal`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on

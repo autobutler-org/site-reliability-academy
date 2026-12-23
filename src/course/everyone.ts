@@ -1,4 +1,5 @@
 import {
+  AI_IN_THE_INCIDENT_ROOM,
   BLAMELESS_POSTMORTEMS,
   CUSTOMER_JOURNEYS_TO_SLIS,
   HOW_RELIABLE_IS_ENOUGH,
@@ -110,7 +111,8 @@ export const EVERYONE: Track = {
           9,
           'AI in the incident room',
           'Read three AI-written incident summaries and find the confident mistake',
-          'What to expect from AI in incident response, and what to ask before trusting it'
+          'What to expect from AI in incident response, and what to ask before trusting it',
+          [AI_IN_THE_INCIDENT_ROOM]
         ),
         {
           id: 'everyone-capstone',

@@ -173,7 +173,12 @@ describe('the course map', () => {
         name: 'Working with SRE: engagement models, on-call health, and toil',
       })
     ).toHaveAttribute('href', '#/lesson/working-with-sre?track=everyone')
-    expect(screen.getAllByText('Coming soon').length).toBe(3)
+    expect(
+      screen.getByRole('link', {
+        name: 'AI in the incident room: verifying summaries and setting agent boundaries',
+      })
+    ).toHaveAttribute('href', '#/lesson/ai-in-the-incident-room?track=everyone')
+    expect(screen.getAllByText('Coming soon').length).toBe(2)
   })
 
   it('redirects an unknown track to the Practitioner map', () => {
@@ -365,7 +370,7 @@ describe('the progress page', () => {
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
     expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '1 of 11 lessons'
+      '1 of 12 lessons'
     )
   })
 })
@@ -448,5 +453,30 @@ describe('Reliability for Everyone module 8 (#6)', () => {
     await user.click(within(betaGroup).getByRole('radio', { name: /Self-managed \(0 units\)/ }))
     await user.click(screen.getByRole('button', { name: 'Play next two quarters' }))
     expect(screen.getByText(/Part 1 met:/)).toBeVisible()
+  })
+})
+
+describe('Reliability for Everyone module 9 (#6)', () => {
+  it('plays the AI incident summary and agent authority exercise on the lesson page', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/ai-in-the-incident-room?track=everyone')
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'AI in the incident room: verifying summaries and setting agent boundaries',
+      })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Inkwell incident summaries' })).toBeVisible()
+
+    const tablist = screen.getByRole('tablist', { name: 'Inkwell incident summaries' })
+    await user.click(within(tablist).getByRole('tab', { name: /INC-314/ }))
+    const inc314Summary = screen.getByRole('region', { name: 'AI-written summary for INC-314' })
+    await user.click(within(inc314Summary).getByRole('radio', { name: /No mistake/ }))
+    await user.click(
+      within(inc314Summary).getByRole('radio', { name: /Every claim checks out in the record/ })
+    )
+    await user.click(within(inc314Summary).getByRole('button', { name: 'Check INC-314' }))
+    expect(within(inc314Summary).getByText(/INC-314 verified:/)).toBeVisible()
   })
 })
