@@ -125,7 +125,7 @@ running raw commands. `make help` lists everything; these are the ones that matt
 | Target                   | What it does                                                                                      |
 | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | `make setup`             | `npm ci`, Playwright's Chromium, and the git hooks                                                |
-| `make check`             | the gate: `check/format`, `check/lint`, `check/types`, `check/spelling`, `test/unit`              |
+| `make check`             | the gate: format, lint, types, content, spelling, audit, licenses, workflows, `test/coverage`     |
 | `make check/fast`        | staged files only: prettier and cspell; what the pre-commit hook runs                             |
 | `make fix`               | ESLint autofix, then Prettier                                                                     |
 | `make test/unit`         | the Vitest projects (engine, domain, content, course, progress, lint in Node; UI in jsdom)        |
@@ -134,6 +134,11 @@ running raw commands. `make help` lists everything; these are the ones that matt
 | `make build`             | type-check and build both pages into `dist/`                                                      |
 | `make build/linux-image` | build the week 5 mission box and its `v86` snapshots (needs Docker; see `images/linux/README.md`) |
 | `make test/missions`     | the week 5 `linux` missions in the real box, under `v86` in Node; needs the snapshots             |
+
+Every target that needs `node_modules` runs `npm ci` first when it is missing or older than the
+lockfile, so `make check` works as the first command in a fresh git worktree. The folders an
+orchestrator keeps under `.saddle/` are ignored by git, ESLint, Prettier and cspell, so a check run
+from the main checkout never walks into them; never commit that folder.
 
 GNU make is required. On macOS the system `make` is BSD make and cannot read this Makefile — use
 `gmake`, which is what `git/hooks/pre-commit` does.
@@ -162,6 +167,9 @@ link.**
   non-`readonly` field or array, or non-exhaustive `switch` in `packages/domain` and
   `packages/content`; no parameter mutation there or in the engine; and no `fetch`, storage, DOM,
   `Date.now()`, `Math.random()` or argument-less `new Date()` in the pure code.
+  `packages/domain/contract` imports only its own files and `zod`, since `graupel-api` copies it
+  byte for byte. Nothing under `apps/web/src/state` imports zustand, and only
+  `apps/web/src/state/storage.ts` there touches `localStorage` or `sessionStorage` (ADR 0004).
   `eslint.config.test.ts` lints a bad sample for each rule, and a new rule gets a case there.
   **Warnings fail too** (`--max-warnings 0`): fix the
   warning, or disable it on that line with a comment saying why.
