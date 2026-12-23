@@ -124,6 +124,7 @@ export default tseslint.config(
       'apps/web/src/ui/**/*.{ts,tsx}',
       'apps/web/src/api/**/*.{ts,tsx}',
       'apps/web/src/state/**/*.{ts,tsx}',
+      'apps/web/src/runtime/**/*.{ts,tsx}',
     ],
     extends: [reactHooks.configs.flat['recommended-latest'], reactRefresh.configs.vite],
   },

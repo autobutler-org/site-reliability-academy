@@ -92,7 +92,7 @@ export default defineConfig({
           environment: 'jsdom',
           setupFiles: ['./apps/web/src/test/setup.ts'],
           include: [
-            'apps/web/src/{features,store,academy,play,ui}/**/*.test.{ts,tsx}',
+            'apps/web/src/{features,store,academy,play,ui,runtime}/**/*.test.{ts,tsx}',
             'apps/web/src/api/**/*.test.tsx',
             'apps/web/src/state/**/*.test.tsx',
           ],
