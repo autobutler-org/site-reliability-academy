@@ -1,8 +1,10 @@
 import type { RubricItem, SimulationLesson } from '../types'
 import ALERTING_ON_SLOS_BRIEF from './briefs/alerting-on-slos.md?raw'
+import ERROR_BUDGET_POLICY_BRIEF from './briefs/error-budget-policy.md?raw'
 import SLI_TO_SLO_TARGET_BRIEF from './briefs/sli-to-slo-target.md?raw'
 import SLIS_FROM_USER_JOURNEYS_BRIEF from './briefs/slis-from-user-journeys.md?raw'
 import ALERTING_ON_SLOS_NOTES from './notes/alerting-on-slos.md?raw'
+import ERROR_BUDGET_POLICY_NOTES from './notes/error-budget-policy.md?raw'
 import SLI_TO_SLO_TARGET_NOTES from './notes/sli-to-slo-target.md?raw'
 import SLIS_FROM_USER_JOURNEYS_NOTES from './notes/slis-from-user-journeys.md?raw'
 
@@ -181,6 +183,132 @@ export const SLI_TO_SLO_TARGET: SimulationLesson = {
   ],
 }
 
+export const SLO_DOCUMENT_RUBRIC: readonly RubricItem[] = [
+  {
+    id: 'service-and-owners',
+    check:
+      'Does the SLO document name the service, who uses it, who agreed to it and when it is reviewed?',
+    yesWhen:
+      'It names Inkwell Notebooks and its users, the product and SRE roles that agreed it, the date, and a date to review it by.',
+  },
+  {
+    id: 'sli-stated',
+    check:
+      'Is the SLI written as a proportion of good events over valid events, with where it is measured?',
+    yesWhen:
+      'It reads "the proportion of valid … that …", says which events are valid and what makes one good, and names one measuring point.',
+  },
+  {
+    id: 'target-window-budget',
+    check: 'Does the SLO give a target, a window and the error budget they leave?',
+    yesWhen:
+      'It states 99.9% over a rolling 30 days and works the budget out as 43.2 minutes, so a reader does not have to do the arithmetic.',
+  },
+  {
+    id: 'why-this-target',
+    check: 'Does the document say why this target and not a tighter or looser one?',
+    yesWhen:
+      'It gives a reason from what the service has done or what a tighter target would cost, and names the 99.8% customer SLA that sits below the SLO.',
+  },
+  {
+    id: 'consequence-and-exit',
+    check: 'Does the policy say what changes when the budget is spent, and what ends that state?',
+    yesWhen:
+      'It names a consequence for feature launches that takes effect without a new decision, and the condition that lifts it, such as the rolling budget being back above zero.',
+  },
+  {
+    id: 'override-with-a-price',
+    check: 'Does the policy say who can override it, how, and what follows an override?',
+    yesWhen:
+      'It names a role above both sides, a written request that states the risk, and what is scheduled afterwards. "Nobody" and "whoever wants to" are both a no.',
+  },
+  {
+    id: 'what-counts',
+    check:
+      'Does the policy say what counts against the budget, including planned maintenance and a dependency’s outage?',
+    yesWhen:
+      'It counts every minute users could not use the service, says so for planned maintenance and for a dependency’s outage, and says what the cause changes instead: the response, not the count.',
+  },
+  {
+    id: 'both-sides-sign',
+    check:
+      'Does the policy say what the product side gets while budget is left, and is it signed by both sides?',
+    yesWhen:
+      'It gives product something concrete while budget is left, such as launching without a reliability sign-off, and carries the roles of both product and SRE as signers.',
+  },
+]
+
+export const ERROR_BUDGET_POLICY: SimulationLesson = {
+  id: 'error-budget-policy',
+  title: 'The error budget policy',
+  summary:
+    'Take the SRE’s seat at Inkwell Notebooks and negotiate an error budget policy with the product owner before the quarter starts, then watch six sprints run on what you signed. Leave with an SLO document and an error budget policy of your own. The recording rules that implement the SLOs come with the local lab.',
+  brief: ERROR_BUDGET_POLICY_BRIEF,
+  notes: ERROR_BUDGET_POLICY_NOTES,
+  do: {
+    kind: 'simulation',
+    tool: 'decision',
+    scenario: 'policy-negotiation',
+    summary:
+      'Four clauses, agreed one at a time with Devon, the product owner: choose a position, hear the reply, and hold or give way when Devon pushes back. Then sign, and play the quarter a sprint at a time against the policy you agreed. Negotiate again to compare agreements over the same quarter. To pair up, have someone play Reliability for Everyone module 5, “Launch or fix?”, which is this same quarter from the product owner’s seat, and compare sprints 3 and 4.',
+  },
+  check: [
+    {
+      id: 'why-agreed-before',
+      text: 'Explain why an error budget policy is agreed before the budget is spent, and not in the sprint it runs out',
+      from: 'policy-negotiation/when-spent',
+    },
+    {
+      id: 'consequence-or-report',
+      text: 'Say what a policy with no consequence changed over the quarter, and why it could be followed to the letter and still protect nothing',
+      from: 'policy-negotiation/quarter',
+    },
+    {
+      id: 'override-with-a-price',
+      text: 'Explain why a policy with no exceptions broke at its first one, and what makes an override path costly enough to be used rarely',
+      from: 'policy-negotiation/override',
+    },
+    {
+      id: 'count-what-users-felt',
+      text: 'Explain why planned maintenance and a dependency’s outage still count against the budget, and what the cause changes instead',
+      from: 'policy-negotiation/what-counts',
+    },
+    {
+      id: 'what-product-gets',
+      text: 'Say what the product side gets from an error budget policy while budget is left, and why a policy that gives product nothing is harder to keep',
+      from: 'policy-negotiation/product-gets',
+    },
+  ],
+  keep: {
+    title: 'An SLO document and an error budget policy',
+    description:
+      'Away from this page, on paper or in a text file, write two short documents for Inkwell Notebooks, using the form in the notes above: an SLO document for its 99.9% availability SLO, and the error budget policy you would sign with Devon. Write them from memory and your notes, in your own words. Then score them against the eight checks below: the first four are for the SLO document and the last four for the policy. There is no pass mark: each "no" names what to add. The recording rules that implement the SLO come with the local lab and are not part of this Keep.',
+    rubric: SLO_DOCUMENT_RUBRIC,
+  },
+  reading: [
+    {
+      title: 'The Site Reliability Workbook, chapter 2: Implementing SLOs',
+      href: 'https://sre.google/workbook/implementing-slos/',
+      note: 'getting stakeholders to agree to an SLO, and why an error budget needs a written policy to change any decision',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 4: Monitoring',
+      href: 'https://sre.google/workbook/monitoring/',
+      note: 'what a monitoring system has to provide before an SLI can be computed, which is the ground the local lab’s recording rules stand on',
+    },
+    {
+      title: 'The Site Reliability Workbook, Appendix A: Example SLO Document',
+      href: 'https://sre.google/workbook/slo-document/',
+      note: 'a worked SLO document to read for shape before you write your own',
+    },
+    {
+      title: 'The Site Reliability Workbook, Appendix B: Example Error Budget Policy',
+      href: 'https://sre.google/workbook/error-budget-policy/',
+      note: 'a worked policy: compare its consequence, its escalation path and what it does about outages the team did not cause with what you agreed',
+    },
+  ],
+}
+
 /** The seven checks of docs/rubrics/alert-rules.md, in its order. */
 export const ALERT_RULES_RUBRIC: readonly RubricItem[] = [
   {
@@ -295,4 +423,9 @@ export const ALERTING_ON_SLOS: SimulationLesson = {
   ],
 }
 
-export const PHASE_3_LESSONS = [SLIS_FROM_USER_JOURNEYS, SLI_TO_SLO_TARGET, ALERTING_ON_SLOS]
+export const PHASE_3_LESSONS = [
+  SLIS_FROM_USER_JOURNEYS,
+  SLI_TO_SLO_TARGET,
+  ERROR_BUDGET_POLICY,
+  ALERTING_ON_SLOS,
+]

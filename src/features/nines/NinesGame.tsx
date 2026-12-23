@@ -170,7 +170,7 @@ export function NinesGame({ scenario, storage, onKeep }: NinesGameProps) {
   )
 }
 
-function Message({ line }: { line: Line | undefined }) {
+export function Message({ line }: { line: Line | undefined }) {
   if (!line) return null
   const who = characters[line.speaker]
   const name = who?.name ?? line.speaker
@@ -911,7 +911,7 @@ function Review({
   )
 }
 
-function Total({ label, value }: { label: string; value: string }) {
+export function Total({ label, value }: { label: string; value: string }) {
   return (
     <tr>
       <th scope="row">{label}</th>

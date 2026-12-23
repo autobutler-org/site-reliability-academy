@@ -13,7 +13,13 @@ import {
   type DecisionType,
   type Sourced,
 } from '.'
-import { LAUNCH_OR_FIX, NINES_HALF_YEAR as SCENARIO, NINES_YEAR, SCENARIOS } from './scenarios'
+import {
+  LAUNCH_OR_FIX,
+  NINES_HALF_YEAR as SCENARIO,
+  NINES_YEAR,
+  POLICY_NEGOTIATION,
+  SCENARIOS,
+} from './scenarios'
 
 const d = (...types: DecisionType[]): Decision[] => types.map((type) => ({ type }))
 
@@ -45,6 +51,7 @@ const SCENARIO_STRATEGIES: Record<string, Record<string, Decision[]>> = {
   [SCENARIO.id]: STRATEGIES,
   [NINES_YEAR.id]: YEAR_STRATEGIES,
   [LAUNCH_OR_FIX.id]: LAUNCH_OR_FIX_STRATEGIES,
+  [POLICY_NEGOTIATION.id]: LAUNCH_OR_FIX_STRATEGIES,
 }
 
 const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1)

@@ -348,7 +348,13 @@ describe('lesson checklists (#19, #24)', () => {
         }
         case 'decision': {
           const scenario = findScenario(scenarioId)!
-          const moments = [...DECISION_TYPES, ...(scenario.keep ? ['keep'] : [])]
+          const moments = [
+            ...DECISION_TYPES,
+            ...(scenario.keep ? ['keep'] : []),
+            ...(scenario.negotiation
+              ? [...scenario.negotiation.nodes.map((node) => node.id), 'quarter']
+              : []),
+          ]
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
         }
         case 'slo': {
@@ -660,6 +666,80 @@ describe('week 11 (#9)', () => {
       'what-it-misses',
     ])
     expect(target.keep).toBeUndefined()
+  })
+})
+
+describe('week 12 (#9)', () => {
+  const policy = findLesson(COURSE, 'error-budget-policy')!
+
+  it('lives in week 12 of Practitioner and plays the policy negotiation', () => {
+    expect(findUnit(COURSE, 'week-12')?.lessons.map((lesson) => lesson.id)).toEqual([
+      'error-budget-policy',
+    ])
+    expect(placementsOf(COURSE, 'error-budget-policy').map((p) => p.track.id)).toEqual([
+      'practitioner',
+    ])
+    expect(findUnit(COURSE, 'week-12')?.tiers).toEqual(['browser', 'local'])
+    expect(policy.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'decision',
+      scenario: 'policy-negotiation',
+    })
+  })
+
+  it('shares its quarter with Reliability for Everyone module 5, and says how to pair', () => {
+    const mine = findScenario('policy-negotiation')!
+    const theirs = findScenario('launch-or-fix')!
+    expect(findLesson(COURSE, 'launch-or-fix')?.do).toMatchObject({ scenario: theirs.id })
+    expect(mine.events).toBe(theirs.events)
+    expect(mine.policy).toBe(theirs.policy)
+    expect(mine.negotiation).toBeDefined()
+    expect(theirs.negotiation).toBeUndefined()
+    for (const text of [policy.do.kind === 'simulation' ? policy.do.summary : '', policy.notes]) {
+      expect(text).toContain('Reliability for Everyone module 5')
+    }
+  })
+
+  it('carries a written brief with a linked public story and no tool walkthrough', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(policy.brief).toContain(heading)
+    }
+    expect(policy.brief).toContain(
+      'https://www.fca.org.uk/news/press-releases/tsb-fined-48m-operational-resilience-failings'
+    )
+    expect(policy.brief).not.toMatch(/Negotiate again|Sign it and start/)
+  })
+
+  it('says plainly that the recording rules come with the local lab', () => {
+    expect(policy.summary).toContain('recording rules')
+    expect(policy.summary).toContain('local lab')
+    expect(policy.notes).toContain('the recording rules come with the local lab')
+    expect(policy.keep?.description).toContain('local lab')
+  })
+
+  it('links Workbook ch. 2 and 4 and appendices A and B as reading, each with a reason', () => {
+    const links = policy.reading ?? []
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(links.map((item) => item.href)).toEqual([
+      'https://sre.google/workbook/implementing-slos/',
+      'https://sre.google/workbook/monitoring/',
+      'https://sre.google/workbook/slo-document/',
+      'https://sre.google/workbook/error-budget-policy/',
+    ])
+  })
+
+  it('keeps an SLO document and an error budget policy, scored against the rubric’s eight checks', () => {
+    expect(policy.keep?.title).toBe('An SLO document and an error budget policy')
+    expect(policy.keep?.rubric?.map((item) => item.id)).toEqual([
+      'service-and-owners',
+      'sli-stated',
+      'target-window-budget',
+      'why-this-target',
+      'consequence-and-exit',
+      'override-with-a-price',
+      'what-counts',
+      'both-sides-sign',
+    ])
   })
 })
 
