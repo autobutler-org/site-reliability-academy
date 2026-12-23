@@ -17,27 +17,49 @@ import {
   type StatusPageUpdate as DomainStatusPageUpdate,
 } from './attempt'
 import {
+  ActReviewSummarySchema,
   AlertListResponseSchema,
   ApiErrorSchema,
   AttemptSchema,
   AttemptStateSchema,
+  BillingPortalResponseSchema,
+  CheckoutSessionResponseSchema,
+  EntitlementListResponseSchema,
+  FavorListResponseSchema,
+  GradeRecordListResponseSchema,
   IngestAlertmanagerRequestSchema,
   MeResponseSchema,
+  PostmortemCheckResultSchema,
+  PostmortemSubmissionSchema,
   PostRoomMessageRequestSchema,
+  PreventionStatusSchema,
+  RematchRecordSchema,
   RunnerReportRequestSchema,
   RunnerTokenResponseSchema,
+  SessionSchema,
+  SignedPlaybackResponseSchema,
   SilenceAlertRequestSchema,
   StartAttemptRequestSchema,
   SubmitAttemptRequestSchema,
+  VideoManifestResponseSchema,
   WireErrorSchema,
+  type ActId as ContractActId,
   type Alert as ContractAlert,
   type AlertId as ContractAlertId,
   type ApiError,
   type AttemptId as ContractAttemptId,
   type AttemptState as ContractAttemptState,
   type ExerciseId as ContractExerciseId,
+  type Capability as ContractCapability,
+  type Entitlement as ContractEntitlement,
+  type FavorId as ContractFavorId,
+  type FavorOutcome as ContractFavorOutcome,
+  type FavorRecord as ContractFavorRecord,
   type Grade as ContractGrade,
+  type GradeRecord,
   type LearnerId as ContractLearnerId,
+  type LectureId as ContractLectureId,
+  type Outcome,
   type Message as ContractMessage,
   type MessageId as ContractMessageId,
   type Pressure as ContractPressure,
@@ -49,11 +71,15 @@ import {
   type WireError,
 } from './contract'
 import type { Grade as DomainGrade, Pressure as DomainPressure } from './course'
+import { canAccess, type Capability, type Entitlement } from './entitlements'
+import type { FavorId, FavorOutcome, FavorRecord } from './favors'
 import type {
+  ActId as DomainActId,
   AlertId as DomainAlertId,
   AttemptId as DomainAttemptId,
   ExerciseId as DomainExerciseId,
   LearnerId as DomainLearnerId,
+  LectureId as DomainLectureId,
   MessageId as DomainMessageId,
   Seed as DomainSeed,
   StakeholderId as DomainStakeholderId,
@@ -83,6 +109,281 @@ describe('wire contract compatibility with domain types', () => {
     expectTypeOf<ContractMessage>().toEqualTypeOf<DomainMessage>()
     expectTypeOf<ContractAttemptState>().toExtend<DomainAttemptState>()
     expectTypeOf<DomainAttemptState>().toExtend<ContractAttemptState>()
+  })
+})
+
+describe('wire contract compatibility with the platform domain types', () => {
+  it('matches the domain act and lecture ids, entitlements and favors', () => {
+    expectTypeOf<ContractActId>().toEqualTypeOf<DomainActId>()
+    expectTypeOf<ContractLectureId>().toEqualTypeOf<DomainLectureId>()
+    expectTypeOf<ContractCapability>().toEqualTypeOf<Capability>()
+    expectTypeOf<ContractEntitlement>().toEqualTypeOf<Entitlement>()
+    expectTypeOf<ContractFavorId>().toEqualTypeOf<FavorId>()
+    expectTypeOf<ContractFavorOutcome>().toEqualTypeOf<FavorOutcome>()
+    expectTypeOf<ContractFavorRecord>().toEqualTypeOf<FavorRecord>()
+  })
+
+  it('keeps a grade record readable as a grade, and a favor readable as neither', () => {
+    expectTypeOf<Extract<GradeRecord, { readonly exerciseId: unknown }>>().toExtend<DomainGrade>()
+    expectTypeOf<GradeRecord['outcome']>().toEqualTypeOf<Outcome>()
+    expectTypeOf<ContractFavorRecord>().not.toExtend<DomainGrade>()
+    expectTypeOf<ContractFavorRecord>().not.toExtend<GradeRecord>()
+    expectTypeOf<Extract<ContractFavorOutcome, Outcome>>().toEqualTypeOf<never>()
+    expectTypeOf<GradeRecord['component']>().toEqualTypeOf<
+      'lecture_quiz' | 'exercise' | 'outage' | 'postmortem' | 'prevention'
+    >()
+  })
+})
+
+describe('platform wire contract laws, over many inputs', () => {
+  const jsonRoundTrip = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
+
+  const pick = <T>(first: T, rest: readonly T[], n: number): T =>
+    [first, ...rest][Math.abs(n) % (rest.length + 1)] ?? first
+
+  const texts = strings(51)
+  const numbers = uint32s(52)
+  const sha = (n: number): string => n.toString(16).padStart(8, '0').repeat(5)
+
+  it('round-trips generated sessions, grade records and act reviews through JSON', () => {
+    texts.forEach((text, index) => {
+      const n = numbers[index] ?? 0
+      const name = `n${text.trim()}`
+
+      const session = {
+        learner: { id: name, displayName: name, seed: n },
+        github: { id: n + 1, login: name, avatarUrl: `https://avatars.example.test/u/${n}` },
+        fork:
+          index % 2 === 0
+            ? { status: 'not_connected' as const }
+            : { status: 'connected' as const, repo: `learner-${index}/sra-labs`, lastSyncedAt: n },
+        csrf: { token: name, headerName: 'X-CSRF-Token', expiresAt: n },
+        expiresAt: n,
+      }
+      expect(SessionSchema.safeParse(jsonRoundTrip(session))).toEqual({
+        success: true,
+        data: session,
+      })
+
+      const graded = {
+        outcome: pick('passed' as const, ['failed'], n),
+        gradedBy: pick('api' as const, ['human'], n >> 1),
+        gradedAt: n,
+        ...(index % 3 === 0 ? {} : { commitSha: sha(n) }),
+        ...(index % 4 === 0
+          ? {}
+          : {
+              errorBudget: {
+                sloTarget: 0.999,
+                timeToDetectMs: n % 600_000,
+                timeToMitigateMs: n % 3_600_000,
+                budgetSpentPercent: (n % 30_000) / 100,
+                budgetRemainingMs: n % 2_419_200,
+              },
+            }),
+      }
+      const grades = [
+        { ...graded, component: 'lecture_quiz' as const, lectureId: `lecture-${index}` },
+        {
+          ...graded,
+          component: pick('exercise' as const, ['outage', 'postmortem', 'prevention'], n),
+          exerciseId: `ex-${index}`,
+        },
+      ]
+      expect(GradeRecordListResponseSchema.safeParse(jsonRoundTrip({ grades }))).toEqual({
+        success: true,
+        data: { grades },
+      })
+
+      const review = {
+        actId: `act-${index}`,
+        outagesReviewed: index % 14,
+        meanTimeToDetectMs: n % 600_000,
+        meanTimeToMitigateMs: n % 3_600_000,
+        pagesTaken: n % 200,
+        budgetSpentPercent: (n % 100_000) / 100,
+        toilHours: (n % 400) / 4,
+      }
+      expect(ActReviewSummarySchema.safeParse(jsonRoundTrip(review))).toEqual({
+        success: true,
+        data: review,
+      })
+    })
+  })
+
+  it('round-trips generated postmortems, rematches and prevention statuses through JSON', () => {
+    texts.forEach((text, index) => {
+      const n = numbers[index] ?? 0
+
+      const postmortem = {
+        summary: text,
+        impact: index % 5 === 0 ? '' : text,
+        timeline: Array.from({ length: index % 4 }, (_, offset) => ({
+          at: n + offset,
+          description: `${text} ${offset}`,
+        })),
+        contributingFactors: Array.from({ length: index % 3 }, () => text),
+        actionItems: Array.from({ length: index % 3 }, () => ({ description: text })),
+        ...(index % 2 === 0 ? {} : { commitSha: sha(n) }),
+      }
+      expect(PostmortemSubmissionSchema.safeParse(jsonRoundTrip(postmortem))).toEqual({
+        success: true,
+        data: postmortem,
+      })
+
+      const checked = {
+        attemptId: `attempt-${index}`,
+        checkedAt: n,
+        outcome: pick('passed' as const, ['failed'], n),
+        checks: Array.from({ length: index % 6 }, (_, offset) => ({
+          id: `check-${offset}`,
+          passed: (n + offset) % 2 === 0,
+          message: `m${text}`,
+        })),
+      }
+      expect(PostmortemCheckResultSchema.safeParse(jsonRoundTrip(checked))).toEqual({
+        success: true,
+        data: checked,
+      })
+
+      const rematch = {
+        attemptId: `attempt-${index}`,
+        submittedAt: n,
+        comparison: { whereAiWasFaster: text, whereAiWasWrong: text },
+      }
+      expect(RematchRecordSchema.safeParse(jsonRoundTrip(rematch))).toEqual({
+        success: true,
+        data: rematch,
+      })
+
+      const replayed = { exerciseId: `ex-${index}`, commitSha: sha(n), submittedAt: n }
+      const prevention = pick<unknown>(
+        { exerciseId: `ex-${index}`, status: 'not_submitted' },
+        [
+          { ...replayed, status: 'pending' },
+          { ...replayed, status: 'caught', verifiedAt: n + 1 },
+          { ...replayed, status: 'missed', verifiedAt: n + 1 },
+        ],
+        index
+      )
+      expect(PreventionStatusSchema.safeParse(jsonRoundTrip(prevention))).toEqual({
+        success: true,
+        data: prevention,
+      })
+    })
+  })
+
+  it('round-trips generated favors, video manifests and entitlements, and agrees with canAccess', () => {
+    texts.forEach((text, index) => {
+      const n = numbers[index] ?? 0
+      const name = `n${text.trim()}`
+
+      const favors = Array.from({ length: index % 4 }, (_, offset) => ({
+        id: `favor-${index}-${offset}`,
+        attemptId: `attempt-${index}`,
+        coworkerId: name,
+        ask: name,
+        outcome: pick('ignored' as const, ['declined_well', 'helped', 'taught'], n + offset),
+        recordedAt: n,
+      }))
+      expect(FavorListResponseSchema.safeParse(jsonRoundTrip({ favors }))).toEqual({
+        success: true,
+        data: { favors },
+      })
+
+      const entries = [
+        { kind: 'brief' as const, lectureId: `lecture-${index}-a` },
+        {
+          kind: 'video' as const,
+          lectureId: `lecture-${index}-b`,
+          durationMs: 1 + (n % 3_600_000),
+          chapters: Array.from({ length: index % 5 }, (_, offset) => ({
+            title: name,
+            startMs: offset * 60_000,
+          })),
+          captionsUrl: `https://video.example.test/${index}/captions.vtt`,
+          transcriptUrl: `https://video.example.test/${index}/transcript.md`,
+        },
+      ]
+      expect(VideoManifestResponseSchema.safeParse(jsonRoundTrip({ entries }))).toEqual({
+        success: true,
+        data: { entries },
+      })
+
+      const signed = {
+        lectureId: `lecture-${index}-b`,
+        url: `https://video.example.test/${index}/playlist.m3u8?expires=${n}`,
+        expiresAt: n,
+      }
+      expect(SignedPlaybackResponseSchema.safeParse(jsonRoundTrip(signed))).toEqual({
+        success: true,
+        data: signed,
+      })
+
+      const entitlements = [
+        index % 2 === 0
+          ? { capability: name, grantedAt: n }
+          : { capability: name, grantedAt: n, expiresAt: n + 1_000 },
+      ]
+      const parsed = EntitlementListResponseSchema.safeParse(jsonRoundTrip({ entitlements }))
+      expect(parsed).toEqual({ success: true, data: { entitlements } })
+      if (parsed.success) {
+        expect(canAccess(parsed.data.entitlements, name, n)).toBe(true)
+        expect(canAccess(parsed.data.entitlements, name, n - 1)).toBe(false)
+        expect(canAccess(parsed.data.entitlements, name, n + 1_000)).toBe(index % 2 === 0)
+      }
+
+      const redirect = { url: `https://billing.example.test/${index}` }
+      expect(CheckoutSessionResponseSchema.safeParse(jsonRoundTrip(redirect))).toEqual({
+        success: true,
+        data: redirect,
+      })
+      expect(
+        BillingPortalResponseSchema.safeParse(jsonRoundTrip({ ...redirect, [name]: text })).success
+      ).toBe(false)
+    })
+  })
+
+  it('rejects malformed generated platform payloads without throwing', () => {
+    integers(53).forEach((n, index) => {
+      const negative = -Math.abs(n) - 1
+      expect(
+        GradeRecordListResponseSchema.safeParse({
+          grades: [
+            {
+              component: `bogus-${index}`,
+              exerciseId: `ex-${index}`,
+              outcome: 'passed',
+              gradedBy: 'api',
+              gradedAt: 0,
+            },
+          ],
+        }).success
+      ).toBe(false)
+      expect(
+        ActReviewSummarySchema.safeParse({
+          actId: `act-${index}`,
+          outagesReviewed: negative,
+          meanTimeToDetectMs: 0,
+          meanTimeToMitigateMs: 0,
+          pagesTaken: 0,
+          budgetSpentPercent: 0,
+          toilHours: 0,
+        }).success
+      ).toBe(false)
+      expect(
+        FavorListResponseSchema.safeParse({ favors: [{ id: `favor-${index}`, outcome: 'passed' }] })
+          .success
+      ).toBe(false)
+      expect(
+        SignedPlaybackResponseSchema.safeParse({
+          lectureId: `lecture-${index}`,
+          url: `ftp://video.example.test/${index}`,
+          expiresAt: 0,
+        }).success
+      ).toBe(false)
+      expect(PreventionStatusSchema.safeParse({ status: `bogus-${index}` }).success).toBe(false)
+    })
   })
 })
 

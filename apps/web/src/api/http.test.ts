@@ -1,5 +1,11 @@
 import type { AlertId, AttemptId, ExerciseId, WireError } from '@sra/domain/contract'
-import { parseAlertId, parseAttemptId, parseExerciseId } from '@sra/domain/ids'
+import {
+  parseActId,
+  parseAlertId,
+  parseAttemptId,
+  parseExerciseId,
+  parseLectureId,
+} from '@sra/domain/ids'
 import { isErr, isOk } from '@sra/domain/result'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -80,6 +86,94 @@ describe('createHttpApiClient', () => {
       'Bearer runner-token-1',
     ])
     expect(new Headers(calls[5]?.init?.headers).get('X-Trace')).toBe('abc')
+  })
+
+  it('sends each account, grading, video and billing request to its path with its body', async () => {
+    const calls: { url: string; init?: RequestInit }[] = []
+    const client = createHttpApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch: async (url, init) => {
+        calls.push({ url, init })
+        return new Response('{}', { status: 200 })
+      },
+    })
+    const attempt = attemptId('attempt/1')
+    const act = parseActId('act 1')
+    const lecture = parseLectureId('lecture/1')
+    if (act.kind === 'err' || lecture.kind === 'err') throw new Error('Bad act or lecture id')
+    const comparison = { whereAiWasFaster: 'a', whereAiWasWrong: 'b' }
+    const postmortem = {
+      summary: 's',
+      impact: 'i',
+      timeline: [],
+      contributingFactors: [],
+      actionItems: [],
+    }
+
+    await client.getSession()
+    await client.logout()
+    await client.logoutAll()
+    await client.deleteAccount({ confirmLogin: 'ada' })
+    await client.listGradeRecords()
+    await client.submitPostmortem(attempt, postmortem)
+    await client.submitRematch(attempt, comparison)
+    await client.getPreventionStatus(exerciseId('ex/1'))
+    await client.getActReview(act.value)
+    await client.listFavors()
+    await client.getVideoManifest()
+    await client.signPlayback(lecture.value)
+    await client.listEntitlements()
+    await client.createCheckoutSession({ capability: 'office_hours' })
+    await client.createBillingPortalSession()
+
+    expect(calls.map(({ url, init }) => `${init?.method} ${url}`)).toEqual([
+      'GET https://api.example.com/session',
+      'POST https://api.example.com/auth/logout',
+      'POST https://api.example.com/auth/logout-all',
+      'DELETE https://api.example.com/me',
+      'GET https://api.example.com/me/grades',
+      'POST https://api.example.com/attempts/attempt%2F1/postmortem',
+      'POST https://api.example.com/attempts/attempt%2F1/rematch',
+      'GET https://api.example.com/exercises/ex%2F1/prevention',
+      'GET https://api.example.com/acts/act%201/review',
+      'GET https://api.example.com/me/favors',
+      'GET https://api.example.com/videos',
+      'POST https://api.example.com/lectures/lecture%2F1/playback',
+      'GET https://api.example.com/me/entitlements',
+      'POST https://api.example.com/billing/checkout',
+      'POST https://api.example.com/billing/portal',
+    ])
+    expect(calls.map(({ init }) => init?.body)).toEqual([
+      undefined,
+      '{}',
+      '{}',
+      '{"confirmLogin":"ada"}',
+      undefined,
+      JSON.stringify(postmortem),
+      JSON.stringify(comparison),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '{"capability":"office_hours"}',
+      undefined,
+    ])
+  })
+
+  it('rejects a billing redirect that carries anything beside the url', async () => {
+    const client = createHttpApiClient({
+      baseUrl: 'https://api.example.com',
+      fetch: respond(JSON.stringify({ url: 'https://billing.example.test/x', last4: '0000' })),
+    })
+
+    const checkout = await client.createCheckoutSession({ capability: 'office_hours' })
+    expect(isErr(checkout)).toBe(true)
+    if (checkout.kind === 'err') expect(checkout.error.code).toBe('invalid_response')
+    const portal = await client.createBillingPortalSession()
+    expect(isErr(portal)).toBe(true)
+    if (portal.kind === 'err') expect(portal.error.code).toBe('invalid_response')
   })
 
   it('normalizes trailing slashes, encodes path segments, and forwards custom headers', async () => {

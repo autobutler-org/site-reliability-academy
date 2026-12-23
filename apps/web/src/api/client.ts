@@ -1,22 +1,42 @@
 import type {
+  ActId,
+  ActReviewSummary,
   Alert,
   AlertId,
   AlertListResponse,
   ApiError,
   Attempt,
   AttemptId,
+  BillingPortalResponse,
+  CheckoutSessionRequest,
+  CheckoutSessionResponse,
+  DeleteAccountRequest,
+  DeleteAccountResponse,
+  EntitlementListResponse,
   ExerciseId,
+  FavorListResponse,
+  GradeRecordListResponse,
   IngestAlertmanagerRequest,
   IngestAlertmanagerResponse,
+  LectureId,
+  LogoutResponse,
   MeResponse,
   Message,
+  PostmortemCheckResult,
+  PostmortemSubmission,
   PostRoomMessageRequest,
+  PreventionStatus,
+  RematchRecord,
+  RematchSubmission,
   RunnerReportRequest,
   RunnerReportResponse,
   RunnerTokenResponse,
+  Session,
+  SignedPlaybackResponse,
   SilenceAlertRequest,
   StartAttemptRequest,
   SubmitAttemptRequest,
+  VideoManifestResponse,
 } from '@sra/domain/contract'
 import type { Result } from '@sra/domain/result'
 
@@ -56,4 +76,31 @@ export type ApiClient = {
     token: string,
     request: IngestAlertmanagerRequest
   ) => Promise<Result<IngestAlertmanagerResponse, ApiError>>
+  readonly getSession: () => Promise<Result<Session, ApiError>>
+  readonly logout: () => Promise<Result<LogoutResponse, ApiError>>
+  readonly logoutAll: () => Promise<Result<LogoutResponse, ApiError>>
+  readonly deleteAccount: (
+    request: DeleteAccountRequest
+  ) => Promise<Result<DeleteAccountResponse, ApiError>>
+  readonly listGradeRecords: () => Promise<Result<GradeRecordListResponse, ApiError>>
+  readonly submitPostmortem: (
+    attemptId: AttemptId,
+    request: PostmortemSubmission
+  ) => Promise<Result<PostmortemCheckResult, ApiError>>
+  readonly submitRematch: (
+    attemptId: AttemptId,
+    request: RematchSubmission
+  ) => Promise<Result<RematchRecord, ApiError>>
+  readonly getPreventionStatus: (
+    exerciseId: ExerciseId
+  ) => Promise<Result<PreventionStatus, ApiError>>
+  readonly getActReview: (actId: ActId) => Promise<Result<ActReviewSummary, ApiError>>
+  readonly listFavors: () => Promise<Result<FavorListResponse, ApiError>>
+  readonly getVideoManifest: () => Promise<Result<VideoManifestResponse, ApiError>>
+  readonly signPlayback: (lectureId: LectureId) => Promise<Result<SignedPlaybackResponse, ApiError>>
+  readonly listEntitlements: () => Promise<Result<EntitlementListResponse, ApiError>>
+  readonly createCheckoutSession: (
+    request: CheckoutSessionRequest
+  ) => Promise<Result<CheckoutSessionResponse, ApiError>>
+  readonly createBillingPortalSession: () => Promise<Result<BillingPortalResponse, ApiError>>
 }

@@ -9,19 +9,39 @@ import {
   type NotStarted,
 } from '@sra/domain/attempt'
 import {
+  ActReviewSummarySchema,
   AlertListResponseSchema,
   AlertSchema,
   AlertSeveritySchema,
   AttemptSchema,
+  BillingPortalResponseSchema,
+  CheckoutSessionRequestSchema,
+  CheckoutSessionResponseSchema,
+  DeleteAccountRequestSchema,
+  DeleteAccountResponseSchema,
+  EntitlementListResponseSchema,
+  FavorListResponseSchema,
+  GradeRecordListResponseSchema,
   IngestAlertmanagerRequestSchema,
   IngestAlertmanagerResponseSchema,
+  LogoutResponseSchema,
   MeResponseSchema,
   MessageSchema,
+  PostmortemCheckResultSchema,
+  PostmortemSubmissionSchema,
   PostRoomMessageRequestSchema,
+  PreventionStatusSchema,
+  RematchRecordSchema,
+  RematchSubmissionSchema,
   RunnerReportRequestSchema,
   RunnerReportResponseSchema,
   RunnerTokenResponseSchema,
+  SessionSchema,
+  SignedPlaybackResponseSchema,
   SilenceAlertRequestSchema,
+  VideoManifestResponseSchema,
+  type ActId,
+  type ActReviewSummary,
   type Alert,
   type AlertId,
   type AlertListResponse,
@@ -30,26 +50,53 @@ import {
   type Attempt,
   type AttemptId,
   type AttemptState,
+  type BillingPortalResponse,
+  type CheckoutSessionRequest,
+  type CheckoutSessionResponse,
+  type DeleteAccountRequest,
+  type DeleteAccountResponse,
+  type Entitlement,
+  type EntitlementListResponse,
+  type ErrorBudgetScore,
   type ExerciseId,
+  type FavorListResponse,
+  type FavorRecord,
+  type ForkConnection,
+  type GitHubIdentity,
   type Grade,
+  type GradeRecord,
+  type GradeRecordListResponse,
   type IngestAlertmanagerRequest,
   type IngestAlertmanagerResponse,
   type Learner,
+  type LectureId,
+  type LogoutResponse,
   type MeResponse,
   type Message,
   type MessageId,
   type Outcome,
+  type PostmortemCheck,
+  type PostmortemCheckResult,
+  type PostmortemSubmission,
   type PostRoomMessageRequest,
+  type PreventionStatus,
+  type RematchRecord,
+  type RematchSubmission,
   type RestartPolicy,
   type RunnerReportRequest,
   type RunnerReportResponse,
   type RunnerTokenResponse,
   type Seed,
+  type Session,
+  type SignedPlaybackResponse,
   type SilenceAlertRequest,
   type StartAttemptRequest,
   type SubmitAttemptRequest,
+  type VideoManifestEntry,
+  type VideoManifestResponse,
 } from '@sra/domain/contract'
 import { standing } from '@sra/domain/course'
+import { canAccess } from '@sra/domain/entitlements'
 import { assertNever } from '@sra/domain/exhaustive'
 import { parseAttemptId, parseLearnerId, parseMessageId } from '@sra/domain/ids'
 import { parseWith, type ParseIssue } from '@sra/domain/parse'
@@ -65,12 +112,20 @@ export type MemoryExercise = {
   readonly policy: RestartPolicy
   readonly variants: NonEmpty<string>
   readonly scriptedAlerts?: readonly MemoryScriptedAlert[]
+  readonly actId?: ActId
 }
 
 export type MemoryApiClientOptions = {
   readonly learner?: Learner
   readonly grades?: readonly Grade[]
   readonly exercises?: readonly MemoryExercise[]
+  readonly github?: GitHubIdentity
+  readonly fork?: ForkConnection
+  readonly gradeRecords?: readonly GradeRecord[]
+  readonly prevention?: readonly PreventionStatus[]
+  readonly favors?: readonly FavorRecord[]
+  readonly videos?: readonly VideoManifestEntry[]
+  readonly entitlements?: readonly Entitlement[]
   readonly now?: () => number
   readonly gradeAttempt?: (
     attempt: Attempt,
@@ -84,7 +139,18 @@ type RunnerGrant = {
   readonly expiresAt: number
 }
 
+type OutageRun = {
+  readonly exerciseId: ExerciseId
+  readonly score: ErrorBudgetScore
+  readonly pages: number
+}
+
 type MemoryState = {
+  readonly signedIn: boolean
+  readonly gradeRecords: readonly GradeRecord[]
+  readonly outageRuns: readonly OutageRun[]
+  readonly favors: readonly FavorRecord[]
+  readonly entitlements: readonly Entitlement[]
   readonly nextAttemptNumber: number
   readonly nextMessageNumber: number
   readonly nextTokenNumber: number
@@ -101,6 +167,16 @@ const DEFAULT_ACT_FINAL_RESTART_LIMIT = 2
 const DEFAULT_START_TIME = 1_700_000_000_000
 const DEFAULT_TIME_STEP = 1_000
 const RUNNER_TOKEN_TTL_MS = 15 * 60 * 1_000
+const SESSION_TTL_MS = 12 * 60 * 60 * 1_000
+const PLAYBACK_URL_TTL_MS = 5 * 60 * 1_000
+const SLO_TARGET = 0.999
+const ERROR_BUDGET_MS = 28 * 24 * 60 * 60 * 1_000 * (1 - SLO_TARGET)
+const DEFAULT_GITHUB: GitHubIdentity = {
+  id: 1,
+  login: 'local-learner',
+  avatarUrl: 'https://avatars.example.test/local-learner.png',
+}
+const SIGNED_OUT: ApiError = { code: 'unauthorized', message: 'Sign in required' }
 const DEFAULT_START_REQUEST: StartAttemptRequest = { mode: 'start' }
 const DEFAULT_SUBMIT_REQUEST: SubmitAttemptRequest = { note: '' }
 
@@ -115,31 +191,47 @@ const defaultLearner = (): Learner => ({
   seed: seedFromKey('learner-local'),
 })
 
-const defaultExercises = (): readonly MemoryExercise[] => {
+const outlineActs = () => {
   const outline = loadOutline()
   if (outline.kind === 'err') {
     throw new Error(`Course outline failed to load: ${JSON.stringify(outline.error)}`)
   }
-  return outline.value.acts.flatMap((act): readonly MemoryExercise[] => [
+  return outline.value.acts
+}
+
+const defaultExercises = (): readonly MemoryExercise[] =>
+  outlineActs().flatMap((act): readonly MemoryExercise[] => [
     ...act.modules.flatMap((module): readonly MemoryExercise[] => [
       ...module.lectures.map((lecture): MemoryExercise => ({
         id: lecture.exercise.id,
         policy: { pressure: 'practice' },
         variants: DEFAULT_VARIANTS,
+        actId: act.id,
       })),
       {
         id: module.outage.id,
         policy: { pressure: 'module_final' },
         variants: DEFAULT_VARIANTS,
+        actId: act.id,
       },
     ]),
     {
       id: act.final.id,
       policy: { pressure: 'act_final', restartLimit: DEFAULT_ACT_FINAL_RESTART_LIMIT },
       variants: DEFAULT_VARIANTS,
+      actId: act.id,
     },
   ])
-}
+
+const defaultVideos = (): readonly VideoManifestEntry[] =>
+  outlineActs().flatMap((act) =>
+    act.modules.flatMap((module) =>
+      module.lectures.map((lecture): VideoManifestEntry => ({
+        kind: 'brief',
+        lectureId: lecture.id,
+      }))
+    )
+  )
 
 const createDeterministicClock = (): (() => number) => {
   let current = DEFAULT_START_TIME
@@ -256,6 +348,64 @@ const alertmanagerEvents = (alert: AlertmanagerAlert): readonly AttemptEvent[] =
     : [fired, { type: 'alert_resolved', at: Date.parse(alert.endsAt), alertId: alert.fingerprint }]
 }
 
+const errorBudgetOf = (state: AttemptState, submittedAt: number): ErrorBudgetScore | undefined => {
+  if (state.status === 'not_started' || state.policy.pressure === 'practice') return undefined
+  const acknowledgedAt = state.alerts.flatMap((alert) =>
+    alert.status === 'firing' || alert.acknowledgedAt === undefined ? [] : [alert.acknowledgedAt]
+  )
+  const timeToMitigateMs = Math.max(0, submittedAt - state.startedAt)
+  return {
+    sloTarget: SLO_TARGET,
+    timeToDetectMs: Math.max(0, Math.min(submittedAt, ...acknowledgedAt) - state.startedAt),
+    timeToMitigateMs,
+    budgetSpentPercent: (timeToMitigateMs / ERROR_BUDGET_MS) * 100,
+    budgetRemainingMs: Math.max(0, ERROR_BUDGET_MS - timeToMitigateMs),
+  }
+}
+
+const filled = (text: string): boolean => text.trim().length > 0
+
+const postmortemChecks = (postmortem: PostmortemSubmission): readonly PostmortemCheck[] => [
+  {
+    id: 'summary',
+    passed: filled(postmortem.summary),
+    message: 'Says what happened in a sentence or two',
+  },
+  {
+    id: 'impact',
+    passed: filled(postmortem.impact),
+    message: 'Says who was affected and how much error budget was spent',
+  },
+  {
+    id: 'timeline',
+    passed:
+      postmortem.timeline.length > 0 &&
+      postmortem.timeline.every(
+        (entry, index) =>
+          filled(entry.description) && entry.at >= (postmortem.timeline[index - 1]?.at ?? entry.at)
+      ),
+    message: 'Has a timeline of described events in time order',
+  },
+  {
+    id: 'contributing-factors',
+    passed:
+      postmortem.contributingFactors.length > 0 && postmortem.contributingFactors.every(filled),
+    message: 'Names at least one contributing factor',
+  },
+  {
+    id: 'action-items',
+    passed:
+      postmortem.actionItems.length > 0 &&
+      postmortem.actionItems.every((item) => filled(item.description)),
+    message: 'Lists at least one concrete action item',
+  },
+]
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
+
+const mean = (values: readonly number[]): number =>
+  values.length === 0 ? 0 : Math.round(sum(values) / values.length)
+
 const nextAttemptId = (attemptNumber: number): AttemptId =>
   requireValid(parseAttemptId(`attempt-${attemptNumber}`), 'attempt id')
 
@@ -279,17 +429,41 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     (options.exercises ?? defaultExercises()).map((exercise) => [exercise.id, exercise] as const)
   )
 
-  let state: MemoryState = {
+  const github = options.github ?? DEFAULT_GITHUB
+  const fork: ForkConnection = options.fork ?? { status: 'not_connected' }
+  const prevention = options.prevention ?? []
+  const videos = options.videos ?? defaultVideos()
+
+  const emptyState: MemoryState = {
+    signedIn: false,
     nextAttemptNumber: 1,
     nextMessageNumber: 1,
     nextTokenNumber: 1,
-    grades: [...(options.grades ?? [])],
+    grades: [],
+    gradeRecords: [],
+    outageRuns: [],
+    favors: [],
+    entitlements: [],
     attempts: new Map(),
     activeByExercise: new Map(),
     lastVariantByExercise: new Map(),
     runnerGrants: new Map(),
     reports: new Map(),
   }
+
+  let state: MemoryState = {
+    ...emptyState,
+    signedIn: true,
+    grades: options.grades ?? [],
+    gradeRecords: options.gradeRecords ?? [],
+    favors: options.favors ?? [],
+    entitlements: options.entitlements ?? [],
+  }
+
+  const whenSignedIn =
+    <A extends readonly unknown[], T>(run: (...args: A) => Promise<Result<T, ApiError>>) =>
+    async (...args: A): Promise<Result<T, ApiError>> =>
+      state.signedIn ? run(...args) : err(SIGNED_OUT)
 
   const getMe = async (): Promise<Result<MeResponse, ApiError>> =>
     validateContract(parseWith(MeResponseSchema)({ learner, grades: state.grades }))
@@ -487,13 +661,29 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     if (submitted.kind === 'err') return submitted
 
     const outcome = gradeAttempt(submitted.value, request, state.reports.get(attemptId))
-    const graded = applyEvents(attemptId, [{ type: 'graded', at: clock(), outcome }])
+    const gradedAt = clock()
+    const graded = applyEvents(attemptId, [{ type: 'graded', at: gradedAt, outcome }])
     if (graded.kind === 'err') return graded
 
     const { exerciseId } = graded.value.state
+    const score = errorBudgetOf(graded.value.state, at)
+    const record: GradeRecord = {
+      component: score === undefined ? 'exercise' : 'outage',
+      exerciseId,
+      outcome,
+      ...(request.commitSha === undefined ? {} : { commitSha: request.commitSha }),
+      ...(score === undefined ? {} : { errorBudget: score }),
+      gradedBy: 'api',
+      gradedAt,
+    }
     state = {
       ...state,
       grades: [...state.grades, { exerciseId, outcome }],
+      gradeRecords: [...state.gradeRecords, record],
+      outageRuns:
+        score === undefined
+          ? state.outageRuns
+          : [...state.outageRuns, { exerciseId, score, pages: alertsOf(graded.value).length }],
       activeByExercise: withoutMapEntry(state.activeByExercise, exerciseId),
     }
     return graded
@@ -648,17 +838,217 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
         )
   }
 
+  const getSession = async (): Promise<Result<Session, ApiError>> => {
+    const expiresAt = clock() + SESSION_TTL_MS
+    return validateContract(
+      parseWith(SessionSchema)({
+        learner,
+        github,
+        fork,
+        csrf: { token: 'csrf-token-local', headerName: 'X-CSRF-Token', expiresAt },
+        expiresAt,
+      })
+    )
+  }
+
+  const logout = async (): Promise<Result<LogoutResponse, ApiError>> => {
+    state = { ...state, signedIn: false }
+    return validateContract(parseWith(LogoutResponseSchema)({ sessionsEnded: 1 }))
+  }
+
+  const deleteAccount = async (
+    request: DeleteAccountRequest
+  ): Promise<Result<DeleteAccountResponse, ApiError>> => {
+    const confirmed = validateRequest(
+      parseWith(DeleteAccountRequestSchema)(request),
+      'account deletion'
+    )
+    if (confirmed.kind === 'err') return confirmed
+    if (confirmed.value.confirmLogin !== github.login) {
+      return err({
+        code: 'bad_request',
+        message: 'confirmLogin does not match the signed-in login',
+      })
+    }
+
+    state = emptyState
+    return validateContract(parseWith(DeleteAccountResponseSchema)({ deletedAt: clock() }))
+  }
+
+  const listGradeRecords = async (): Promise<Result<GradeRecordListResponse, ApiError>> =>
+    validateContract(parseWith(GradeRecordListResponseSchema)({ grades: state.gradeRecords }))
+
+  const findGraded = (attemptId: AttemptId, action: string): Result<Attempt, ApiError> => {
+    const attempt = findAttempt(attemptId)
+    return attempt.kind === 'err' || attempt.value.state.status === 'graded'
+      ? attempt
+      : err({
+          code: 'conflict',
+          message: `Cannot ${action} while attempt is ${attempt.value.state.status}`,
+        })
+  }
+
+  const submitPostmortem = async (
+    attemptId: AttemptId,
+    request: PostmortemSubmission
+  ): Promise<Result<PostmortemCheckResult, ApiError>> => {
+    const postmortem = validateRequest(parseWith(PostmortemSubmissionSchema)(request), 'postmortem')
+    if (postmortem.kind === 'err') return postmortem
+
+    const attempt = findGraded(attemptId, 'submit a postmortem')
+    if (attempt.kind === 'err') return attempt
+
+    const checks = postmortemChecks(postmortem.value)
+    const outcome: Outcome = checks.every((check) => check.passed) ? 'passed' : 'failed'
+    const checkedAt = clock()
+    const { commitSha } = postmortem.value
+    state = {
+      ...state,
+      gradeRecords: [
+        ...state.gradeRecords,
+        {
+          component: 'postmortem',
+          exerciseId: attempt.value.state.exerciseId,
+          outcome,
+          ...(commitSha === undefined ? {} : { commitSha }),
+          gradedBy: 'api',
+          gradedAt: checkedAt,
+        },
+      ],
+    }
+    return validateContract(
+      parseWith(PostmortemCheckResultSchema)({ attemptId, checkedAt, outcome, checks })
+    )
+  }
+
+  const submitRematch = async (
+    attemptId: AttemptId,
+    request: RematchSubmission
+  ): Promise<Result<RematchRecord, ApiError>> => {
+    const comparison = validateRequest(parseWith(RematchSubmissionSchema)(request), 'rematch')
+    if (comparison.kind === 'err') return comparison
+
+    const attempt = findGraded(attemptId, 'submit a rematch')
+    return attempt.kind === 'err'
+      ? attempt
+      : validateContract(
+          parseWith(RematchRecordSchema)({
+            attemptId,
+            submittedAt: clock(),
+            comparison: comparison.value,
+          })
+        )
+  }
+
+  const getPreventionStatus = async (
+    exerciseId: ExerciseId
+  ): Promise<Result<PreventionStatus, ApiError>> =>
+    exercises.has(exerciseId)
+      ? validateContract(
+          parseWith(PreventionStatusSchema)(
+            prevention.find((status) => status.exerciseId === exerciseId) ?? {
+              exerciseId,
+              status: 'not_submitted',
+            }
+          )
+        )
+      : err({ code: 'not_found', message: `Exercise ${exerciseId} not found` })
+
+  const getActReview = async (actId: ActId): Promise<Result<ActReviewSummary, ApiError>> => {
+    const inAct = new Set(
+      [...exercises.values()].filter((exercise) => exercise.actId === actId).map(({ id }) => id)
+    )
+    if (inAct.size === 0) return err({ code: 'not_found', message: `Act ${actId} not found` })
+
+    const runs = state.outageRuns.filter((run) => inAct.has(run.exerciseId))
+    return validateContract(
+      parseWith(ActReviewSummarySchema)({
+        actId,
+        outagesReviewed: runs.length,
+        meanTimeToDetectMs: mean(runs.map((run) => run.score.timeToDetectMs)),
+        meanTimeToMitigateMs: mean(runs.map((run) => run.score.timeToMitigateMs)),
+        pagesTaken: sum(runs.map((run) => run.pages)),
+        budgetSpentPercent: sum(runs.map((run) => run.score.budgetSpentPercent)),
+        toilHours: 0,
+      })
+    )
+  }
+
+  const listFavors = async (): Promise<Result<FavorListResponse, ApiError>> =>
+    validateContract(parseWith(FavorListResponseSchema)({ favors: state.favors }))
+
+  const getVideoManifest = async (): Promise<Result<VideoManifestResponse, ApiError>> =>
+    validateContract(parseWith(VideoManifestResponseSchema)({ entries: videos }))
+
+  const signPlayback = async (
+    lectureId: LectureId
+  ): Promise<Result<SignedPlaybackResponse, ApiError>> => {
+    if (!videos.some((entry) => entry.lectureId === lectureId && entry.kind === 'video')) {
+      return err({ code: 'not_found', message: `No video for lecture ${lectureId}` })
+    }
+    const expiresAt = clock() + PLAYBACK_URL_TTL_MS
+    return validateContract(
+      parseWith(SignedPlaybackResponseSchema)({
+        lectureId,
+        url: `https://video.example.test/${encodeURIComponent(lectureId)}/playlist.m3u8?expires=${expiresAt}&signature=memory`,
+        expiresAt,
+      })
+    )
+  }
+
+  const listEntitlements = async (): Promise<Result<EntitlementListResponse, ApiError>> =>
+    validateContract(parseWith(EntitlementListResponseSchema)({ entitlements: state.entitlements }))
+
+  const createCheckoutSession = async (
+    request: CheckoutSessionRequest
+  ): Promise<Result<CheckoutSessionResponse, ApiError>> => {
+    const checkout = validateRequest(
+      parseWith(CheckoutSessionRequestSchema)(request),
+      'checkout request'
+    )
+    if (checkout.kind === 'err') return checkout
+
+    const { capability } = checkout.value
+    return canAccess(state.entitlements, capability, clock())
+      ? err({ code: 'conflict', message: `Already entitled to ${capability}` })
+      : validateContract(
+          parseWith(CheckoutSessionResponseSchema)({
+            url: `https://billing.example.test/checkout?capability=${encodeURIComponent(capability)}`,
+          })
+        )
+  }
+
+  const createBillingPortalSession = async (): Promise<Result<BillingPortalResponse, ApiError>> =>
+    validateContract(
+      parseWith(BillingPortalResponseSchema)({ url: 'https://billing.example.test/portal' })
+    )
+
   return {
-    getMe,
-    startAttempt,
-    getAttempt,
-    submitAttempt,
-    listAlerts,
-    acknowledgeAlert,
-    silenceAlert,
-    postRoomMessage,
-    issueRunnerToken,
+    getMe: whenSignedIn(getMe),
+    startAttempt: whenSignedIn(startAttempt),
+    getAttempt: whenSignedIn(getAttempt),
+    submitAttempt: whenSignedIn(submitAttempt),
+    listAlerts: whenSignedIn(listAlerts),
+    acknowledgeAlert: whenSignedIn(acknowledgeAlert),
+    silenceAlert: whenSignedIn(silenceAlert),
+    postRoomMessage: whenSignedIn(postRoomMessage),
+    issueRunnerToken: whenSignedIn(issueRunnerToken),
     reportRunner,
     ingestAlertmanager,
+    getSession: whenSignedIn(getSession),
+    logout: whenSignedIn(logout),
+    logoutAll: whenSignedIn(logout),
+    deleteAccount: whenSignedIn(deleteAccount),
+    listGradeRecords: whenSignedIn(listGradeRecords),
+    submitPostmortem: whenSignedIn(submitPostmortem),
+    submitRematch: whenSignedIn(submitRematch),
+    getPreventionStatus: whenSignedIn(getPreventionStatus),
+    getActReview: whenSignedIn(getActReview),
+    listFavors: whenSignedIn(listFavors),
+    getVideoManifest,
+    signPlayback: whenSignedIn(signPlayback),
+    listEntitlements: whenSignedIn(listEntitlements),
+    createCheckoutSession: whenSignedIn(createCheckoutSession),
+    createBillingPortalSession: whenSignedIn(createBillingPortalSession),
   }
 }
