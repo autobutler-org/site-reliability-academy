@@ -1,5 +1,5 @@
 import { transition } from '@sra/domain/attempt'
-import type { Attempt, ExerciseId, Grade } from '@sra/domain/contract'
+import type { Alert, AlertId, Attempt, ExerciseId, Grade } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 
 import { toPersistedState } from './persistence'
@@ -7,14 +7,22 @@ import type {
   AppEffect,
   AppEvent,
   AppState,
+  ExerciseAlertsState,
   ExerciseState,
   PauseState,
+  PendingAlertAction,
   UpdateResult,
 } from './types'
 
 const runningPause = (totalPausedMs = 0): PauseState => ({
   status: 'running',
   totalPausedMs,
+})
+
+export const emptyAlertsState = (): ExerciseAlertsState => ({
+  sync: { status: 'idle' },
+  pendingActions: [],
+  error: null,
 })
 
 export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
@@ -24,6 +32,7 @@ export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
   draftNote: '',
   clockPreference: 'timed',
   lastError: null,
+  alerts: emptyAlertsState(),
 })
 
 export const initialAppState = (): AppState => ({
@@ -76,6 +85,42 @@ const appendGradeFromAttempt = (grades: readonly Grade[], attempt: Attempt): rea
   attempt.state.status === 'graded'
     ? [...grades, { exerciseId: attempt.state.exerciseId, outcome: attempt.state.outcome }]
     : grades
+
+const mergeAlerts = (existing: readonly Alert[], incoming: readonly Alert[]): readonly Alert[] => {
+  const byId = new Map(incoming.map((alert) => [alert.id, alert] as const))
+  const updated = existing.map((alert) => byId.get(alert.id) ?? alert)
+  const knownIds = new Set(existing.map((alert) => alert.id))
+  const added = incoming.filter((alert) => !knownIds.has(alert.id))
+  return [...updated, ...added]
+}
+
+const replaceAttemptAlerts = (attempt: Attempt, alerts: readonly Alert[]): Attempt => {
+  switch (attempt.state.status) {
+    case 'not_started':
+      return attempt
+    case 'running':
+    case 'submitted':
+    case 'graded':
+    case 'abandoned':
+      return {
+        ...attempt,
+        state: {
+          ...attempt.state,
+          alerts,
+        },
+      }
+    default:
+      return assertNever(attempt.state)
+  }
+}
+
+const withoutPendingAlert = (
+  pending: readonly PendingAlertAction[],
+  alertId: AlertId
+): readonly PendingAlertAction[] => pending.filter((entry) => entry.alertId !== alertId)
+
+const isAlertPending = (pending: readonly PendingAlertAction[], alertId: AlertId): boolean =>
+  pending.some((entry) => entry.alertId === alertId)
 
 const previousAttemptForStart = (exercise: ExerciseState): Attempt | null => {
   switch (exercise.phase.status) {
@@ -213,6 +258,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
         history: appendHistory(exercise.history, previous, event.attempt.id),
         lastError: null,
+        alerts: emptyAlertsState(),
       }
       return withSave(withExercise(state, nextExercise))
     }
@@ -246,6 +292,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         ...exercise,
         phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
         lastError: null,
+        alerts: emptyAlertsState(),
       }
       return withSave(withExercise(state, nextExercise))
     }
@@ -283,6 +330,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         ...exercise,
         phase: { status: 'active', attempt: event.attempt, pause: runningPause() },
         lastError: null,
+        alerts: emptyAlertsState(),
       }
       const nextState: AppState = {
         ...withExercise(state, nextExercise),
@@ -388,6 +436,223 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
       const exercise = findOrCreateExercise(state, event.exerciseId)
       if (exercise.lastError === null) return noEffects(state)
       return noEffects(withExercise(state, { ...exercise, lastError: null }))
+    }
+
+    case 'alerts_load_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.state.status === 'not_started' ||
+        exercise.alerts.sync.status === 'loading'
+      ) {
+        return noEffects(state)
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        alerts: {
+          ...exercise.alerts,
+          sync: { status: 'loading' },
+          error: null,
+        },
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_list_alerts',
+            exerciseId: event.exerciseId,
+            attemptId: exercise.phase.attempt.id,
+          },
+        ],
+      }
+    }
+
+    case 'alerts_loaded': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.id !== event.attemptId ||
+        exercise.phase.attempt.state.status === 'not_started'
+      ) {
+        return noEffects(state)
+      }
+      const merged = mergeAlerts(exercise.phase.attempt.state.alerts, event.alerts)
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: {
+          ...exercise.phase,
+          attempt: replaceAttemptAlerts(exercise.phase.attempt, merged),
+        },
+        alerts: {
+          ...exercise.alerts,
+          sync: { status: 'idle' },
+          error: null,
+        },
+      }
+      return withSave(withExercise(state, nextExercise))
+    }
+
+    case 'alerts_load_failed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.attempt.id !== event.attemptId) {
+        return noEffects(state)
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        alerts: {
+          ...exercise.alerts,
+          sync: { status: 'idle' },
+          error: event.error,
+        },
+      }
+      return noEffects(withExercise(state, nextExercise))
+    }
+
+    case 'alert_ack_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.attempt.state.status !== 'running') {
+        return noEffects(state)
+      }
+      const target = exercise.phase.attempt.state.alerts.find((alert) => alert.id === event.alertId)
+      if (
+        target === undefined ||
+        target.status !== 'firing' ||
+        isAlertPending(exercise.alerts.pendingActions, event.alertId)
+      ) {
+        return noEffects(state)
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        alerts: {
+          ...exercise.alerts,
+          pendingActions: [
+            ...exercise.alerts.pendingActions,
+            { alertId: event.alertId, kind: 'ack' },
+          ],
+          error: null,
+        },
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_acknowledge_alert',
+            exerciseId: event.exerciseId,
+            attemptId: exercise.phase.attempt.id,
+            alertId: event.alertId,
+          },
+        ],
+      }
+    }
+
+    case 'alert_silence_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.attempt.state.status !== 'running') {
+        return noEffects(state)
+      }
+      const target = exercise.phase.attempt.state.alerts.find((alert) => alert.id === event.alertId)
+      if (
+        target === undefined ||
+        target.status === 'resolved' ||
+        isAlertPending(exercise.alerts.pendingActions, event.alertId)
+      ) {
+        return noEffects(state)
+      }
+      const trimmedReason = event.reason.trim()
+      if (
+        !Number.isInteger(event.durationMs) ||
+        event.durationMs <= 0 ||
+        trimmedReason.length === 0
+      ) {
+        return noEffects(
+          withExercise(state, {
+            ...exercise,
+            alerts: {
+              ...exercise.alerts,
+              error: {
+                code: 'bad_request',
+                message: 'Silence requires a positive duration and a reason.',
+              },
+            },
+          })
+        )
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        alerts: {
+          ...exercise.alerts,
+          pendingActions: [
+            ...exercise.alerts.pendingActions,
+            { alertId: event.alertId, kind: 'silence' },
+          ],
+          error: null,
+        },
+      }
+      return {
+        state: withExercise(state, nextExercise),
+        effects: [
+          {
+            type: 'api_silence_alert',
+            exerciseId: event.exerciseId,
+            attemptId: exercise.phase.attempt.id,
+            alertId: event.alertId,
+            request: { durationMs: event.durationMs, reason: trimmedReason },
+          },
+        ],
+      }
+    }
+
+    case 'alert_acknowledged':
+    case 'alert_silenced': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status !== 'active' ||
+        exercise.phase.attempt.id !== event.attemptId ||
+        exercise.phase.attempt.state.status === 'not_started'
+      ) {
+        return noEffects(state)
+      }
+      const merged = mergeAlerts(exercise.phase.attempt.state.alerts, [event.alert])
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        phase: {
+          ...exercise.phase,
+          attempt: replaceAttemptAlerts(exercise.phase.attempt, merged),
+        },
+        alerts: {
+          ...exercise.alerts,
+          pendingActions: withoutPendingAlert(exercise.alerts.pendingActions, event.alert.id),
+          error: null,
+        },
+      }
+      return withSave(withExercise(state, nextExercise))
+    }
+
+    case 'alert_action_failed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active' || exercise.phase.attempt.id !== event.attemptId) {
+        return noEffects(state)
+      }
+      const nextExercise: ExerciseState = {
+        ...exercise,
+        alerts: {
+          ...exercise.alerts,
+          pendingActions: withoutPendingAlert(exercise.alerts.pendingActions, event.alertId),
+          error: event.error,
+        },
+      }
+      return noEffects(withExercise(state, nextExercise))
+    }
+
+    case 'alerts_error_dismissed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.alerts.error === null) return noEffects(state)
+      return noEffects(
+        withExercise(state, {
+          ...exercise,
+          alerts: { ...exercise.alerts, error: null },
+        })
+      )
     }
 
     case 'storage_save_failed':

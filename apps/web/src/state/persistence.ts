@@ -226,6 +226,7 @@ export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
     draftNote: entry.draftNote,
     clockPreference: entry.clockPreference,
     lastError: null,
+    alerts: { sync: { status: 'idle' }, pendingActions: [], error: null },
   })),
   storage: { status: 'ok' },
 })

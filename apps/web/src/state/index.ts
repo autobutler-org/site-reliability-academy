@@ -24,13 +24,27 @@ export {
   toPersistedState,
   type MigrationStep,
 } from './persistence'
-export { emptyExerciseState, initialAppState, replayAppEvents, update } from './reducer'
 export {
+  emptyAlertsState,
+  emptyExerciseState,
+  initialAppState,
+  replayAppEvents,
+  update,
+} from './reducer'
+export {
+  canAcknowledgeAlert,
   canPauseExercise,
   canRestartExercise,
+  canSilenceAlert,
   getExerciseState,
   selectActiveAttempt,
+  selectAlertCounts,
+  selectAlertFiringDurationMs,
+  selectAttemptAlerts,
   selectEffectiveElapsedMs,
+  selectFilteredAlerts,
+  selectPendingAlertAction,
+  selectSilenceRemainingMs,
 } from './selectors'
 export {
   browserStorage,
@@ -42,14 +56,19 @@ export {
   type StorageLike,
 } from './storage'
 export type {
+  AlertActionKind,
+  AlertFilter,
+  AlertSyncStatus,
   AppEffect,
   AppEvent,
   AppState,
   ClockPreference,
+  ExerciseAlertsState,
   ExerciseError,
   ExercisePhase,
   ExerciseState,
   PauseState,
+  PendingAlertAction,
   PersistedAppState,
   PersistedExercise,
   PersistenceError,
