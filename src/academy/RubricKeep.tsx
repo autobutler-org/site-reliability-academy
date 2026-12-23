@@ -22,7 +22,7 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
     <div className="rubric-keep">
       <p>{description}</p>
       <fieldset className="rubric">
-        <legend>Score your diagram: tick each check that is a yes</legend>
+        <legend>Score your work: tick each check that is a yes</legend>
         <ul className="checklist">
           {rubric.map((item) => (
             <li key={item.id}>
@@ -50,7 +50,7 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
         </ul>
       </fieldset>
       <p>
-        <label htmlFor={`${id}-where`}>Where your diagram is (optional: a link or a note)</label>
+        <label htmlFor={`${id}-where`}>Where your work is (optional: a link or a note)</label>
         <br />
         <input
           id={`${id}-where`}
@@ -63,7 +63,7 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
       <div role="status">
         {missing.length === 0 ? (
           <p className="kept">
-            All {rubric.length} are yes: your diagram is finished{where && ` (${where})`}.
+            All {rubric.length} are yes: your work is finished{where && ` (${where})`}.
           </p>
         ) : (
           <>
@@ -84,8 +84,8 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
         )}
       </div>
       <p className="hint">
-        This score is kept while the page is open and is not saved. Keep the diagram itself, and
-        note your score on it.
+        This score is kept while the page is open and is not saved. Keep the work itself, and note
+        your score on it.
       </p>
     </div>
   )

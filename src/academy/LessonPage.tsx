@@ -4,7 +4,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
 import { findScenario } from '@sra/engine/decision/scenarios'
 import { findEngagementScenario } from '@sra/engine/engagement/scenarios'
-import { findJourneyScenario } from '@sra/engine/journeys/scenarios'
+import { findJourneyScenario, findSliSpecScenario } from '@sra/engine/journeys/scenarios'
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
 import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
@@ -25,7 +25,7 @@ import {
 } from '../course'
 import { AiSummaryPlayer } from '../features/aisummary'
 import { EngagementPlayer } from '../features/engagement'
-import { JourneysPlayer } from '../features/journeys'
+import { JourneysPlayer, SliSpecPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
 import { NinesGame } from '../features/nines'
 import { target } from '../features/nines/format'
@@ -278,10 +278,12 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
       }
       case 'journeys': {
         const journeyScenario = findJourneyScenario(scenarioId)
+        const sliSpecScenario = findSliSpecScenario(scenarioId)
         return (
           <>
             <p>{summary}</p>
             {journeyScenario && <JourneysPlayer scenario={journeyScenario} newSeed={randomSeed} />}
+            {sliSpecScenario && <SliSpecPlayer scenario={sliSpecScenario} newSeed={randomSeed} />}
           </>
         )
       }

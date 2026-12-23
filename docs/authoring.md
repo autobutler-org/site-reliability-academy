@@ -106,7 +106,10 @@ Every lesson page has the same four parts:
   `target`, or `goal`; `'journeys'` runs a user-journeys-to-SLIs scenario from
   `@sra/engine/journeys/scenarios` (`docs/design/everyone-module-3.md`), whose `from` names a
   journey (`notebooks-journeys/write-and-save`), a measurement flaw
-  (`notebooks-journeys/server-side`), `ranking`, or `goal`; `'postmortem'` runs a postmortem and
+  (`notebooks-journeys/server-side`), `ranking`, or `goal`; the same tool runs an SLI specification
+  scenario from that registry file (`docs/design/week-11-slis.md`), whose `from` names a journey
+  (`publish-sli-specs/read-a-page`), one of its failures (`publish-sli-specs/heavy-bundle`), an SLI
+  type, `request-based` or `window-based`, a measuring point, or `goal`; `'postmortem'` runs a postmortem and
   roadmap-ranking scenario from `@sra/engine/postmortem/scenarios`
   (`docs/design/everyone-module-7.md`), whose `from` names a sentence
   (`notebooks-export-postmortem/sum-2`), a rewrite flaw

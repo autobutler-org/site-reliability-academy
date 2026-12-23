@@ -83,7 +83,7 @@ test('week 6: every scenario in order, then the request-path diagram', async ({ 
   const keep = page.getByRole('region', { name: 'Keep' })
   await expect(keep.getByRole('status')).toContainText('0 of 9 are yes.')
   for (const check of await keep.getByRole('checkbox').all()) await check.check()
-  await expect(keep.getByRole('status')).toContainText('All 9 are yes: your diagram is finished.')
+  await expect(keep.getByRole('status')).toContainText('All 9 are yes: your work is finished.')
   await noAxeViolations(page, 'the Keep, scored')
 })
 

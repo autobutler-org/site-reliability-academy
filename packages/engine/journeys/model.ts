@@ -35,7 +35,11 @@ export const FLAW_CATALOG: Readonly<Record<CandidateFlaw, FlawDefinition>> = {
   },
 }
 
-function seededShuffle<T>(items: readonly T[], keyPrefix: string, seed: number): readonly T[] {
+export function seededShuffle<T>(
+  items: readonly T[],
+  keyPrefix: string,
+  seed: number
+): readonly T[] {
   const keyed = items.map((item, index) => ({
     item,
     sortKey: hash01(`${keyPrefix}:${seed}:${index}`),

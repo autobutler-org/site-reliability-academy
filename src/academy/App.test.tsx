@@ -99,8 +99,16 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(22)
+    expect(screen.getAllByText('Coming soon').length).toBe(21)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
+  })
+
+  it('lists week 11’s two lessons where it used to say coming soon', () => {
+    renderAt('#/course/practitioner')
+    const week11 = screen.getByText('Week 11').closest('li')!
+    expect(within(week11).queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(within(week11).getByRole('link', { name: 'SLIs from user journeys' })).toBeVisible()
+    expect(within(week11).getByRole('link', { name: 'From an SLI to a target' })).toBeVisible()
   })
 
   it('shows Phase 2 reading links on weeks 5–8', () => {
@@ -353,9 +361,9 @@ describe('the week 6 path lesson (#29)', () => {
     expect(keep.getByRole('status')).toHaveTextContent('0 of 9 are yes.')
 
     for (const check of checks) await user.click(check)
-    await user.type(keep.getByLabelText(/Where your diagram is/), 'my notebook, page 12')
+    await user.type(keep.getByLabelText(/Where your work is/), 'my notebook, page 12')
     expect(keep.getByRole('status')).toHaveTextContent(
-      'All 9 are yes: your diagram is finished (my notebook, page 12).'
+      'All 9 are yes: your work is finished (my notebook, page 12).'
     )
     expect(store.get().lessons['follow-the-packet']?.keep).toBeUndefined()
     expect(Object.keys(JSON.parse(storage.getItem(PROGRESS_KEY) ?? '{}').lessons ?? {})).toEqual([
@@ -365,16 +373,55 @@ describe('the week 6 path lesson (#29)', () => {
   })
 })
 
+describe('week 11 (#9)', () => {
+  it('plays the SLI specification exercise on the page and scores the Keep against its rubric', async () => {
+    const user = userEvent.setup()
+    const { store } = renderAt('#/lesson/slis-from-user-journeys?track=practitioner')
+    expect(screen.getByRole('heading', { level: 1, name: 'SLIs from user journeys' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'More details about the October 4 outage' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'The SLI specification form' })
+    ).toBeVisible()
+    expect(screen.getByRole('region', { name: 'A reader opens a published page' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Check my specifications' })).toBeDisabled()
+
+    const keep = within(screen.getByRole('heading', { level: 2, name: 'Keep' }).parentElement!)
+    expect(keep.getByRole('heading', { level: 3, name: 'SLI specifications' })).toBeVisible()
+    const checks = keep.getAllByRole('checkbox')
+    expect(checks).toHaveLength(7)
+    for (const check of checks) await user.click(check)
+    expect(keep.getByRole('status')).toHaveTextContent('All 7 are yes: your work is finished.')
+    expect(store.get().lessons['slis-from-user-journeys']?.keep).toBeUndefined()
+  })
+
+  it('carries the page-availability SLI into the SLO workbench in the second lesson', () => {
+    renderAt('#/lesson/sli-to-slo-target?track=practitioner')
+    expect(screen.getByRole('heading', { level: 1, name: 'From an SLI to a target' })).toBeVisible()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'What target does last month support?' })
+    ).toBeVisible()
+    expect(screen.getByRole('link', { name: /Roblox Return to Service/ })).toBeVisible()
+    expect(screen.getByRole('link', { name: /SLIs from user journeys/ })).toHaveAttribute(
+      'rel',
+      'prev'
+    )
+    expect(screen.queryByRole('heading', { level: 2, name: 'Keep' })).not.toBeInTheDocument()
+  })
+})
+
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 7 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 9 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 9 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 13 lessons'
     )

@@ -6,6 +6,7 @@ import {
   INKWELL_NINES,
 } from './lessons/phase1'
 import { FOLLOW_THE_PACKET, LINUX_FILES_AND_LOGS } from './lessons/phase2'
+import { SLI_TO_SLO_TARGET, SLIS_FROM_USER_JOURNEYS } from './lessons/phase3'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -205,7 +206,8 @@ export const PRACTITIONER: Track = {
           'SLIs from user journeys',
           'The Art of SLOs workshop, adapted: journeys → SLIs → SLOs',
           ['browser'],
-          'SLI specifications'
+          'SLI specifications',
+          [SLIS_FROM_USER_JOURNEYS, SLI_TO_SLO_TARGET]
         ),
         week(
           12,

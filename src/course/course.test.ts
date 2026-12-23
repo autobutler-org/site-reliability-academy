@@ -6,8 +6,13 @@ import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
 import { ENGAGEMENT_MODELS, HARMFUL_TRAPS } from '@sra/engine/engagement'
 import { ENGAGEMENT_SCENARIOS, findEngagementScenario } from '@sra/engine/engagement/scenarios'
-import { CANDIDATE_FLAWS } from '@sra/engine/journeys'
-import { findJourneyScenario, JOURNEY_SCENARIOS } from '@sra/engine/journeys/scenarios'
+import { CANDIDATE_FLAWS, MEASURING_POINTS, SLI_BASES, SLI_TYPES } from '@sra/engine/journeys'
+import {
+  findJourneyScenario,
+  findSliSpecScenario,
+  JOURNEY_SCENARIOS,
+  SLI_SPEC_SCENARIOS,
+} from '@sra/engine/journeys/scenarios'
 import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
 import { REWRITE_FLAWS } from '@sra/engine/postmortem'
 import { findPostmortemScenario, POSTMORTEM_SCENARIOS } from '@sra/engine/postmortem/scenarios'
@@ -18,6 +23,7 @@ import { CHAPTERS } from '../content/chapters'
 import { EVERYONE_LESSONS } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import { PHASE_2_LESSONS } from './lessons/phase2'
+import { PHASE_3_LESSONS } from './lessons/phase3'
 import {
   COURSE,
   findLesson,
@@ -45,7 +51,7 @@ const SCENARIO_IDS = {
   decision: SCENARIOS.map((scenario) => scenario.id),
   path: PATH_SETS.map((set) => set.id),
   slo: SLO_SCENARIOS.map((scenario) => scenario.id),
-  journeys: JOURNEY_SCENARIOS.map((scenario) => scenario.id),
+  journeys: [...JOURNEY_SCENARIOS, ...SLI_SPEC_SCENARIOS].map((scenario) => scenario.id),
   postmortem: POSTMORTEM_SCENARIOS.map((scenario) => scenario.id),
   engagement: ENGAGEMENT_SCENARIOS.map((scenario) => scenario.id),
   aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
@@ -340,6 +346,20 @@ describe('lesson checklists (#19, #24)', () => {
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
         }
         case 'journeys': {
+          const specs = findSliSpecScenario(scenarioId)
+          if (specs) {
+            const moments = [
+              ...specs.journeys.flatMap((journey) => [
+                journey.id,
+                ...journey.failures.map((failure) => failure.id),
+              ]),
+              ...SLI_TYPES,
+              ...SLI_BASES,
+              ...MEASURING_POINTS,
+              'goal',
+            ]
+            return new Set(moments.map((moment) => `${specs.id}/${moment}`))
+          }
           const scenario = findJourneyScenario(scenarioId)!
           const moments = [
             ...scenario.journeys.map((journey) => journey.id),
@@ -413,7 +433,12 @@ describe('lesson checklists (#19, #24)', () => {
     return new Set()
   }
 
-  for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS, ...EVERYONE_LESSONS]) {
+  for (const lesson of [
+    ...PHASE_1_LESSONS,
+    ...PHASE_2_LESSONS,
+    ...PHASE_3_LESSONS,
+    ...EVERYONE_LESSONS,
+  ]) {
     it(`${lesson.id} has four to six items, each traced to something it plays`, () => {
       expect(lesson.check.length).toBeGreaterThanOrEqual(4)
       expect(lesson.check.length).toBeLessThanOrEqual(6)
@@ -426,7 +451,12 @@ describe('lesson checklists (#19, #24)', () => {
   }
 
   it('asks why at least once a week, and never "Understand X"', () => {
-    for (const lesson of [...PHASE_1_LESSONS, ...PHASE_2_LESSONS, ...EVERYONE_LESSONS]) {
+    for (const lesson of [
+      ...PHASE_1_LESSONS,
+      ...PHASE_2_LESSONS,
+      ...PHASE_3_LESSONS,
+      ...EVERYONE_LESSONS,
+    ]) {
       expect(
         lesson.check.some((item) => /\bwhy\b/i.test(item.text)),
         lesson.id
@@ -513,6 +543,84 @@ describe('week 6 (#29)', () => {
       'how-to-look',
       'one-request-traced',
     ])
+  })
+})
+
+describe('week 11 (#9)', () => {
+  const specs = findLesson(COURSE, 'slis-from-user-journeys')!
+  const target = findLesson(COURSE, 'sli-to-slo-target')!
+
+  it('is two Practitioner lessons in order: SLI specifications, then a target for one of them', () => {
+    expect(findUnit(COURSE, 'week-11')?.lessons.map((lesson) => lesson.id)).toEqual([
+      'slis-from-user-journeys',
+      'sli-to-slo-target',
+    ])
+    for (const id of ['slis-from-user-journeys', 'sli-to-slo-target']) {
+      expect(placementsOf(COURSE, id).map((p) => p.track.id)).toEqual(['practitioner'])
+    }
+    expect(findUnit(COURSE, 'week-11')?.tiers).toEqual(['browser'])
+    expect(specs.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'journeys',
+      scenario: 'publish-sli-specs',
+    })
+    expect(target.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'slo',
+      scenario: 'publish-pages-target',
+    })
+  })
+
+  it('is not module 3’s puzzle, and carries one of its own SLIs into the workbench', () => {
+    expect(findJourneyScenario('publish-sli-specs')).toBeUndefined()
+    const scenario = findSliSpecScenario('publish-sli-specs')!
+    const month = findSloScenario('publish-pages-target')!
+    expect(month.product).toBe(scenario.product)
+    expect(month.goal).toMatchObject({ kind: 'tightestTarget', sli: 'availability' })
+    const page = scenario.journeys.find((journey) => journey.id === 'read-a-page')!
+    expect(page.answer).toMatchObject({ sliType: 'availability', point: 'load-balancer' })
+    expect(month.incidents.map((incident) => incident.id)).toEqual(
+      page.failures.map((failure) => failure.id)
+    )
+  })
+
+  it('carries written briefs with a linked public story, and tool notes in the lesson text', () => {
+    for (const lesson of [specs, target]) {
+      for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+        expect(lesson.brief, lesson.id).toContain(heading)
+      }
+      expect(lesson.notes, lesson.id).toBeTruthy()
+    }
+    expect(specs.brief).toContain('https://engineering.fb.com/2021/10/05/')
+    expect(target.brief).toContain('https://about.roblox.com/newsroom/2022/01/')
+    expect(specs.notes).toContain('SLI specification:')
+  })
+
+  it('links the Workbook chapters and the Art of SLOs as reading, each with a reason', () => {
+    const links = [specs, target].flatMap((lesson) => lesson.reading ?? [])
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(new Set(links.map((item) => item.href))).toEqual(
+      new Set([
+        'https://sre.google/resources/practices-and-processes/art-of-slos/',
+        'https://sre.google/workbook/implementing-slos/',
+        'https://sre.google/workbook/slo-engineering-case-studies/',
+        'https://docs.cloud.google.com/stackdriver/docs/solutions/slo-monitoring',
+      ])
+    )
+  })
+
+  it('keeps SLI specifications, scored against the rubric’s seven checks', () => {
+    expect(specs.keep?.title).toBe('SLI specifications')
+    expect(specs.keep?.rubric?.map((item) => item.id)).toEqual([
+      'journey-named',
+      'good-over-valid',
+      'type-fits',
+      'threshold-stated',
+      'request-or-window',
+      'where-measured',
+      'what-it-misses',
+    ])
+    expect(target.keep).toBeUndefined()
   })
 })
 
