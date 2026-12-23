@@ -33,7 +33,8 @@ export interface CheckItem {
    * for an aisummary simulation, `<scenario id>/<role, node id, choice id, event id, or "goal">`
    * for a wheel simulation, `<scenario or set id>/<step id, incident id, noise reason, "goal", or "keep">`
    * for a burn-rate simulation, `<set id>/<scenario id, outcome class, or "goal">` for a replicas
-   * simulation, `<mission id>/goal` for terminal missions. Tests check that it
+   * simulation, `<workshop or exercise id>/<step id, quantity id, mistake kind, "goal", or "keep">`
+   * for a capacity simulation, `<mission id>/goal` for terminal missions. Tests check that it
    * exists.
    */
   from?: string
@@ -50,6 +51,7 @@ export type SimulationTool =
   | 'wheel'
   | 'burnrate'
   | 'replicas'
+  | 'capacity'
 
 /** One yes-or-no check a learner scores their own Keep against. Its `id` is permanent. */
 export interface RubricItem {
@@ -79,9 +81,11 @@ export type LessonDo =
    * (docs/design/wheel-of-misfortune.md, docs/design/everyone-module-6.md,
    * docs/design/week-16-incident-management.md), a burn-rate alert
    * scenario or progression set from `@sra/engine/burnrate/scenarios`
-   * (docs/design/burn-rate-simulator.md, docs/design/week-13-alerting.md), or a failure-models
+   * (docs/design/burn-rate-simulator.md, docs/design/week-13-alerting.md), a failure-models
    * scenario set from `@sra/engine/replicas/scenarios`
-   * (docs/design/failure-models.md, docs/design/week-24-distributed-systems.md).
+   * (docs/design/failure-models.md, docs/design/week-24-distributed-systems.md), or a capacity
+   * calculator exercise or NALSD workshop from `@sra/engine/capacity/scenarios`
+   * (docs/design/capacity-calculators.md, docs/design/week-25-system-design.md).
    */
   | { kind: 'simulation'; tool: SimulationTool; scenario: string; summary: string }
   | { kind: 'terminal'; missions: string[]; summary: string }

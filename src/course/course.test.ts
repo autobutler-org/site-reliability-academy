@@ -9,6 +9,13 @@ import {
   findBurnRateScenario,
   findBurnRateScenarioSet,
 } from '@sra/engine/burnrate/scenarios'
+import { MISTAKE_KINDS as CAPACITY_MISTAKE_KINDS, QUANTITY_IDS } from '@sra/engine/capacity'
+import {
+  CAPACITY_EXERCISES,
+  CAPACITY_WORKSHOPS,
+  findCapacityExercise,
+  findCapacityWorkshop,
+} from '@sra/engine/capacity/scenarios'
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
 import { ENGAGEMENT_MODELS, HARMFUL_TRAPS } from '@sra/engine/engagement'
@@ -69,6 +76,7 @@ const SCENARIO_IDS = {
   wheel: WHEEL_SCENARIOS.map((scenario) => scenario.id),
   burnrate: [...BURN_RATE_SCENARIOS, ...BURN_RATE_SCENARIO_SETS].map((item) => item.id),
   replicas: FAILURE_SCENARIO_SETS.map((set) => set.id),
+  capacity: [...CAPACITY_WORKSHOPS, ...CAPACITY_EXERCISES].map((item) => item.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 const PATH_SCENARIO_IDS = Object.fromEntries(
@@ -259,6 +267,14 @@ describe('validateCourse', () => {
     expect(
       validateCourse(wrongReplicas, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
     ).toContain('lesson "wrong-replicas" refers to unknown replicas scenario "nines-half-year"')
+    const wrongCapacity = withLesson(
+      lesson('wrong-capacity', {
+        do: { kind: 'simulation', tool: 'capacity', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(
+      validateCourse(wrongCapacity, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-capacity" refers to unknown capacity scenario "nines-half-year"')
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -491,6 +507,22 @@ describe('lesson checklists (#19, #24)', () => {
             'goal',
           ]
           return new Set(moments.map((moment) => `${set.id}/${moment}`))
+        }
+        case 'capacity': {
+          const workshop = findCapacityWorkshop(scenarioId)
+          if (workshop) {
+            const moments = [
+              ...workshop.steps.map((step) => step.id),
+              ...QUANTITY_IDS,
+              ...CAPACITY_MISTAKE_KINDS,
+              'goal',
+              'keep',
+            ]
+            return new Set(moments.map((moment) => `${workshop.id}/${moment}`))
+          }
+          const exercise = findCapacityExercise(scenarioId)!
+          const moments = [...QUANTITY_IDS, ...CAPACITY_MISTAKE_KINDS, 'goal', 'keep']
+          return new Set(moments.map((moment) => `${exercise.id}/${moment}`))
         }
         default:
           return tool satisfies never
@@ -963,6 +995,74 @@ describe('week 24 (#13)', () => {
         'https://dataintensive.net/',
       ])
     )
+  })
+})
+
+describe('week 25 (#13)', () => {
+  const nalsd = findLesson(COURSE, 'non-abstract-system-design')!
+
+  it('lives in week 25 of Practitioner and plays the 7-step Image Server NALSD workshop', () => {
+    expect(findUnit(COURSE, 'week-25')?.lessons.map((lesson) => lesson.id)).toEqual([
+      'non-abstract-system-design',
+    ])
+    expect(placementsOf(COURSE, 'non-abstract-system-design').map((p) => p.track.id)).toEqual([
+      'practitioner',
+    ])
+    expect(findUnit(COURSE, 'week-25')?.tiers).toEqual(['browser'])
+    expect(nalsd.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'capacity',
+      scenario: 'inkwell-media-nalsd',
+    })
+    const workshop = findCapacityWorkshop('inkwell-media-nalsd')
+    expect(workshop?.steps.map((step) => step.id)).toEqual([
+      'requirements-and-slos',
+      'single-machine-design',
+      'size-peak-rps',
+      'size-annual-storage',
+      'size-peak-bandwidth',
+      'size-fleet-headroom',
+      'bottleneck-and-cost',
+    ])
+  })
+
+  it('carries a written brief with a linked public scaling story, no tool walkthrough, and credited tool notes', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(nalsd.brief).toContain(heading)
+    }
+    expect(nalsd.brief).toContain(
+      'https://cloud.google.com/blog/products/containers-kubernetes/bringing-pokemon-go-to-life-on-google-cloud'
+    )
+    expect(nalsd.brief).not.toMatch(/Check estimate|New numbers|Worked reference calculation/)
+    expect(nalsd.notes).toContain('https://sre.google/classroom/imageserver/')
+    expect(nalsd.notes).toContain('CC BY 4.0')
+    expect(nalsd.notes).toContain('Design document:')
+  })
+
+  it('links Workbook ch. 12, SRE Classroom ImageServer, the hook write-up, and Designing Data-Intensive Applications ch. 1 as reading, each with a reason', () => {
+    const links = nalsd.reading ?? []
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(new Set(links.map((item) => item.href))).toEqual(
+      new Set([
+        'https://sre.google/workbook/non-abstract-design/',
+        'https://sre.google/classroom/imageserver/',
+        'https://cloud.google.com/blog/products/containers-kubernetes/bringing-pokemon-go-to-life-on-google-cloud',
+        'https://dataintensive.net/',
+      ])
+    )
+  })
+
+  it('keeps a design document, scored against the rubric’s seven checks', () => {
+    expect(nalsd.keep?.title).toBe('A design document')
+    expect(nalsd.keep?.rubric?.map((item) => item.id)).toEqual([
+      'requirements-as-numbers',
+      'single-machine-baseline',
+      'components-sized-with-sums',
+      'peak-and-units-right',
+      'failure-domains-named',
+      'bottleneck-identified',
+      'cost-and-tradeoffs-stated',
+    ])
   })
 })
 

@@ -202,7 +202,7 @@ describe('placed out, wherever status is shown', () => {
     store.update((p) => placeOut(p, ['linux-files-and-logs'], NOW))
     await waitFor(() =>
       expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent(
-        '0 of 13 lessons complete, 1 placed out by a placement check so far.'
+        '0 of 14 lessons complete, 1 placed out by a placement check so far.'
       )
     )
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(

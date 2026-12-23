@@ -2,6 +2,7 @@ import { useId, useMemo, useReducer, type FormEvent } from 'react'
 
 import {
   computeReferenceSolution,
+  formatHeadroomPolicy,
   formatQuantity,
   reduceCalculator,
   startCalculator,
@@ -69,7 +70,7 @@ export function CapacityCalculator({
 
   const idPrefix = useId()
   const tolerancePercent = Math.round(exercise.tolerance * 100)
-  const headroomText = `N+${exercise.headroom.extra}`
+  const headroomText = formatHeadroomPolicy(exercise.headroom, exercise.failureDomain)
 
   const givenRows = solution.givens.items.map((item) => ({
     id: item.id,

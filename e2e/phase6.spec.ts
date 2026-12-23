@@ -52,7 +52,7 @@ const WEEK_24_CORRECT: readonly (readonly [string, string])[] = [
   ],
 ]
 
-test('Phase 6, week 24: from the course map through distributed-systems failure models to completion', async ({
+test('Phase 6, weeks 24–25: from the course map through failure models and NALSD to completion', async ({
   page,
 }) => {
   await page.goto('./#/course/practitioner')
@@ -60,6 +60,8 @@ test('Phase 6, week 24: from the course map through distributed-systems failure 
 
   const week24Card = page.getByText('Week 24', { exact: true }).locator('..')
   await expect(week24Card).not.toContainText('Coming soon')
+  const week25Card = page.getByText('Week 25', { exact: true }).locator('..')
+  await expect(week25Card).not.toContainText('Coming soon')
 
   await page.getByRole('link', { name: 'Replication, quorums, and failure domains' }).click()
   await expect(page).toHaveURL(/#\/lesson\/distributed-systems-failure-models\?track=practitioner$/)
@@ -131,5 +133,107 @@ test('Phase 6, week 24: from the course map through distributed-systems failure 
   await expect(page).toHaveURL(/#\/course\/practitioner$/)
   await expect(
     page.getByRole('link', { name: 'Replication, quorums, and failure domains' }).locator('..')
+  ).toContainText('Complete')
+
+  // Week 25: open from the course map and play the 7-step Image Server NALSD workshop.
+  await page.getByRole('link', { name: 'Non-abstract large system design' }).click()
+  await expect(page).toHaveURL(/#\/lesson\/non-abstract-system-design\?track=practitioner$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Non-abstract large system design' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', {
+      name: 'Bringing Pokémon GO to life on Google Cloud',
+      exact: true,
+    })
+  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Keep' })).toBeVisible()
+  await noAxeViolations(page, 'the week 25 lesson, before playing')
+
+  // Step 1: Requirements and SLOs.
+  await page.getByRole('radio', { name: /99\.9% availability/ }).check()
+  await page.getByRole('button', { name: 'Check answer' }).click()
+  await expect(page.getByText('Sound design')).toBeVisible()
+  await page.getByRole('button', { name: 'Next step: A design that works on one machine' }).click()
+
+  // Step 2: Single-machine baseline.
+  await expect(page.getByLabel('Single-machine architecture diagram')).toBeVisible()
+  await page.getByRole('radio', { name: /four concrete walls/ }).check()
+  await page.getByRole('button', { name: 'Check answer' }).click()
+  await page.getByRole('button', { name: 'Next step: Scale peak requests per second' }).click()
+
+  // Step 3: Peak RPS — enter the 24-hour average first (wrong sum), see the named mistake, then fix it.
+  const rpsInput = page.getByLabel('Peak read requests per second', { exact: true })
+  await rpsInput.fill('868')
+  await page.getByRole('button', { name: 'Check estimate' }).click()
+  await expect(page.getByText(/Likely mistake: Average used instead of peak/)).toBeVisible()
+  await noAxeViolations(page, 'the week 25 lesson, after one wrong sum')
+
+  await rpsInput.fill('2604')
+  await page.getByRole('button', { name: 'Check estimate' }).click()
+  await expect(page.getByText('Within tolerance')).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Next step: Scale annual storage with replication' })
+    .click()
+
+  // Step 4: Annual replicated storage.
+  await page.getByLabel('Replicated storage per year', { exact: true }).fill('1.31')
+  await page.getByRole('button', { name: 'Check estimate' }).click()
+  await expect(page.getByText('Within tolerance')).toBeVisible()
+  await page.getByRole('button', { name: 'Next step: Scale peak egress bandwidth' }).click()
+
+  // Step 5: Peak egress bandwidth.
+  await page.getByLabel('Peak egress bandwidth', { exact: true }).fill('4.17')
+  await page.getByRole('button', { name: 'Check estimate' }).click()
+  await expect(page.getByText('Within tolerance')).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Next step: Size machines for a lost failure domain' })
+    .click()
+
+  // Step 6: Three-zone serving fleet with failure-domain headroom.
+  await page
+    .getByLabel('Serving machines across 3 zones (survive 1 lost zone)', { exact: true })
+    .fill('6')
+  await page.getByRole('button', { name: 'Check estimate' }).click()
+  await expect(page.getByText('Within tolerance')).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Next step: What breaks first and what it costs to fix' })
+    .click()
+
+  // Step 7: What breaks first and what it costs to fix.
+  const summaryTable = page.getByRole('table', { name: /Sized architecture summary/ })
+  await expect(summaryTable).toContainText('2,604 req/s')
+  await expect(summaryTable).toContainText('1.31 PB')
+  await expect(summaryTable).toContainText('4.17 Gbps')
+  await expect(summaryTable).toContainText('6 instances')
+  await page.getByRole('radio', { name: /adding a CDN cuts origin egress/ }).check()
+  await page.getByRole('button', { name: 'Check answer' }).click()
+
+  await expect(page.getByText('Goal met: all 7 steps complete.')).toBeVisible()
+  await noAxeViolations(page, 'the week 25 lesson, goal met')
+
+  await page.setViewportSize({ width: 390, height: 800 })
+  await noSideways(page, 'the week 25 lesson at phone width')
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Score the Keep rubric and complete the checklist.
+  const keepRegion = page.getByRole('region', { name: 'Keep', exact: true })
+  const rubricBoxes = keepRegion.getByRole('checkbox')
+  await expect(rubricBoxes).toHaveCount(7)
+  for (const box of await rubricBoxes.all()) await box.check()
+  await expect(keepRegion.getByRole('status')).toContainText('All 7 are yes')
+
+  await completeLesson(page, 5)
+
+  // Completion survives reload and shows Complete on the Practitioner course map.
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Practitioner' })
+    .click()
+  await expect(page).toHaveURL(/#\/course\/practitioner$/)
+  await expect(
+    page.getByRole('link', { name: 'Non-abstract large system design' }).locator('..')
   ).toContainText('Complete')
 })

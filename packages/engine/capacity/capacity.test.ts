@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   checkAnswers,
+  checkQuantity,
   computeReferenceSolution,
   DEFAULT_TOLERANCE,
+  formatHeadroomPolicy,
   formatPayloadSize,
   formatQuantity,
   formatRetention,
@@ -16,17 +18,23 @@ import {
   parseNumericInput,
   pickPreferredUnit,
   reduceCalculator,
+  reduceWorkshop,
   SECONDS_PER_DAY,
   startCalculator,
+  startWorkshop,
   toCanonicalValue,
   UNITS_BY_DIMENSION,
 } from './index'
 import {
   CAPACITY_EXERCISES,
+  CAPACITY_WORKSHOPS,
   findCapacityExercise,
+  findCapacityWorkshop,
   IMAGE_SERVER_EXERCISE,
+  IMAGE_SERVER_WORKSHOP,
   PUBSUB_BROKER_EXERCISE,
   TELEMETRY_INGEST_EXERCISE,
+  WEEK_25_IMAGE_SERVER_EXERCISE,
 } from './scenarios'
 import type { CapacityExercise, PartialLearnerAnswers, QuantityId } from './types'
 
@@ -653,6 +661,285 @@ describe('capacity engine — validation, unit helpers, and calculator reducer',
     const reseeded = reduceCalculator(IMAGE_SERVER_EXERCISE, state, { type: 'reseed', seed: 999 })
     expect(reseeded.seed).toBe(999)
     expect(reseeded.attempts).toBe(0)
+    expect(reseeded.goalMet).toBe(false)
+  })
+})
+
+describe('capacity engine — week 25 NALSD workshop and zone-loss headroom', () => {
+  it('pins the reference solution for week 25 Image Server on default seed 425', () => {
+    const solution = computeReferenceSolution(WEEK_25_IMAGE_SERVER_EXERCISE, 425)
+    expect(solution.seed).toBe(425)
+    expect(solution.tolerance).toBe(DEFAULT_TOLERANCE)
+    expect(formatHeadroomPolicy(solution.givens.headroom, solution.givens.failureDomain)).toBe(
+      '3-zone (lose 1)'
+    )
+    expect(solution.quantities.instances.steps).toHaveLength(3)
+
+    const { givens } = solution
+    const expectedAvgRps = (givens.dailyUsers * givens.requestsPerUserPerDay) / SECONDS_PER_DAY
+    const expectedPeakRps = expectedAvgRps * givens.peakToAverage
+    const expectedBandwidth = expectedPeakRps * givens.payloadBytes * 8
+    const expectedStorage =
+      givens.dailyUsers *
+      (givens.writesPerUserPerDay ?? 0) *
+      (givens.writePayloadBytes ?? 0) *
+      givens.retentionDays *
+      givens.replicationFactor
+    const rawInstances = Math.ceil(expectedPeakRps / givens.instanceThroughputRps)
+    const expectedInstances = Math.ceil(rawInstances / 2) * 3
+
+    expect(solution.quantities['peak-rps'].canonicalValue).toBeCloseTo(expectedPeakRps, 6)
+    expect(solution.quantities['peak-bandwidth'].canonicalValue).toBeCloseTo(expectedBandwidth, 6)
+    expect(solution.quantities.storage.canonicalValue).toBeCloseTo(expectedStorage, 6)
+    expect(solution.quantities.instances.canonicalValue).toBe(expectedInstances)
+
+    expect({
+      dailyUsers: givens.dailyUsers,
+      requestsPerUserPerDay: givens.requestsPerUserPerDay,
+      payloadBytes: givens.payloadBytes,
+      peakToAverage: givens.peakToAverage,
+      writesPerUserPerDay: givens.writesPerUserPerDay,
+      writePayloadBytes: givens.writePayloadBytes,
+      replicationFactor: givens.replicationFactor,
+      retentionDays: givens.retentionDays,
+      instanceThroughputRps: givens.instanceThroughputRps,
+      rawInstances: solution.intermediate.rawInstances,
+      peakRps: solution.quantities['peak-rps'].formatted,
+      storage: solution.quantities.storage.formatted,
+      peakBandwidth: solution.quantities['peak-bandwidth'].formatted,
+      instances: solution.quantities.instances.formatted,
+    }).toEqual({
+      dailyUsers: 3_000_000,
+      requestsPerUserPerDay: 25,
+      payloadBytes: 200_000,
+      peakToAverage: 3,
+      writesPerUserPerDay: 0.5,
+      writePayloadBytes: 800_000,
+      replicationFactor: 3,
+      retentionDays: 365,
+      instanceThroughputRps: 750,
+      rawInstances: 4,
+      peakRps: '2,604 req/s',
+      storage: '1.31 PB',
+      peakBandwidth: '4.17 Gbps',
+      instances: '6 instances',
+    })
+  })
+
+  it('produces varied givens on different seeds and keeps raw N outside tolerance across 50 seeds', () => {
+    const base = generateVariant(WEEK_25_IMAGE_SERVER_EXERCISE, 425)
+    const retry = generateVariant(WEEK_25_IMAGE_SERVER_EXERCISE, 426)
+    expect(retry).not.toEqual(base)
+
+    for (let seed = 1; seed <= 50; seed++) {
+      const solution = computeReferenceSolution(WEEK_25_IMAGE_SERVER_EXERCISE, seed)
+      expect(
+        isWithinTolerance(
+          solution.intermediate.rawInstances,
+          solution.quantities.instances.canonicalValue,
+          solution.tolerance
+        )
+      ).toBe(false)
+    }
+  })
+
+  it('detects zone-loss headroom forgotten and reads-used-for-storage on single-quantity checks', () => {
+    const solution = computeReferenceSolution(WEEK_25_IMAGE_SERVER_EXERCISE, 425)
+    const rawOnly = checkQuantity(
+      WEEK_25_IMAGE_SERVER_EXERCISE,
+      'instances',
+      { value: solution.intermediate.rawInstances, unit: 'instances' },
+      425
+    )
+    expect(rawOnly).toMatchObject({
+      status: 'off',
+      direction: 'too-low',
+      mistake: { kind: 'headroom-forgotten' },
+    })
+
+    const { givens } = solution
+    const readBasedBytes =
+      givens.dailyUsers *
+      givens.requestsPerUserPerDay *
+      givens.payloadBytes *
+      givens.retentionDays *
+      givens.replicationFactor
+    const readsForStorage = checkQuantity(
+      WEEK_25_IMAGE_SERVER_EXERCISE,
+      'storage',
+      { value: readBasedBytes / 1_000_000_000_000_000, unit: 'PB' },
+      425
+    )
+    expect(readsForStorage).toMatchObject({
+      status: 'off',
+      direction: 'too-high',
+      mistake: { kind: 'reads-used-for-storage' },
+    })
+  })
+
+  it('looks up workshops by id and runs all 7 steps through reduceWorkshop to goalMet', () => {
+    expect(CAPACITY_WORKSHOPS).toContain(IMAGE_SERVER_WORKSHOP)
+    expect(findCapacityWorkshop('inkwell-media-nalsd')).toBe(IMAGE_SERVER_WORKSHOP)
+    expect(findCapacityWorkshop('nope')).toBeUndefined()
+    expect(IMAGE_SERVER_WORKSHOP.steps.map((step) => step.id)).toEqual([
+      'requirements-and-slos',
+      'single-machine-design',
+      'size-peak-rps',
+      'size-annual-storage',
+      'size-peak-bandwidth',
+      'size-fleet-headroom',
+      'bottleneck-and-cost',
+    ])
+
+    let state = startWorkshop(IMAGE_SERVER_WORKSHOP, 425)
+    expect(state.currentIndex).toBe(0)
+    expect(state.goalMet).toBe(false)
+
+    expect(reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, { type: 'selectStep', index: -1 })).toBe(
+      state
+    )
+    expect(reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, { type: 'selectStep', index: 0 })).toBe(
+      state
+    )
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'checkDecision',
+      stepId: 'requirements-and-slos',
+    })
+    expect(state.decisionResults['requirements-and-slos']?.status).toBe('missing')
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'selectOption',
+      stepId: 'requirements-and-slos',
+      optionId: 'vague-fast-100',
+    })
+    expect(
+      reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+        type: 'selectOption',
+        stepId: 'requirements-and-slos',
+        optionId: 'vague-fast-100',
+      })
+    ).toBe(state)
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'checkDecision',
+      stepId: 'requirements-and-slos',
+    })
+    expect(state.decisionResults['requirements-and-slos']?.status).toBe('wrong')
+    expect(state.completedStepIds).toEqual([])
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'selectOption',
+      stepId: 'requirements-and-slos',
+      optionId: 'numeric-slos-and-scale',
+    })
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'checkDecision',
+      stepId: 'requirements-and-slos',
+    })
+    expect(state.decisionResults['requirements-and-slos']?.status).toBe('correct')
+    expect(state.completedStepIds).toEqual(['requirements-and-slos'])
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, { type: 'selectStep', index: 1 })
+    expect(state.currentIndex).toBe(1)
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'selectOption',
+      stepId: 'single-machine-design',
+      optionId: 'concrete-walls-and-single-domain',
+    })
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'checkDecision',
+      stepId: 'single-machine-design',
+    })
+    expect(state.completedStepIds).toContain('single-machine-design')
+
+    const solution = computeReferenceSolution(WEEK_25_IMAGE_SERVER_EXERCISE, 425)
+    expect(
+      reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+        type: 'toggleWorkedStep',
+        quantityId: 'peak-rps',
+      })
+    ).toBe(state)
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'checkQuantity',
+      stepId: 'size-peak-rps',
+      quantityId: 'peak-rps',
+    })
+    expect(state.quantityResults['peak-rps']?.status).toBe('missing')
+    expect(state.quantityAttempts['peak-rps']).toBe(0)
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'setQuantityValue',
+      quantityId: 'peak-rps',
+      rawValue: String(Math.round(solution.intermediate.avgEffectiveRps)),
+    })
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'checkQuantity',
+      stepId: 'size-peak-rps',
+      quantityId: 'peak-rps',
+    })
+    expect(state.quantityAttempts['peak-rps']).toBe(1)
+    expect(state.quantityResults['peak-rps']).toMatchObject({
+      status: 'off',
+      mistake: { kind: 'average-instead-of-peak' },
+    })
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'toggleWorkedStep',
+      quantityId: 'peak-rps',
+    })
+    expect(state.showWorkedSteps['peak-rps']).toBe(true)
+
+    for (const step of IMAGE_SERVER_WORKSHOP.steps) {
+      if (step.kind !== 'quantity') continue
+      const ref = solution.quantities[step.quantityId]
+      state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+        type: 'setQuantityUnit',
+        quantityId: step.quantityId,
+        unit: ref.preferredUnit,
+      })
+      state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+        type: 'setQuantityValue',
+        quantityId: step.quantityId,
+        rawValue: String(ref.displayValue),
+      })
+      state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+        type: 'checkQuantity',
+        stepId: step.id,
+        quantityId: step.quantityId,
+      })
+      expect(state.quantityResults[step.quantityId]?.status).toBe('correct')
+    }
+
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'selectOption',
+      stepId: 'bottleneck-and-cost',
+      optionId: 'egress-and-storage-tradeoffs',
+    })
+    state = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'checkDecision',
+      stepId: 'bottleneck-and-cost',
+    })
+    expect(state.goalMet).toBe(true)
+    expect(state.completedStepIds).toHaveLength(7)
+
+    const afterResetQty = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'resetStep',
+      stepId: 'size-peak-rps',
+    })
+    expect(afterResetQty.quantityDrafts['peak-rps'].rawValue).toBe('')
+    expect(afterResetQty.quantityResults['peak-rps']).toBeUndefined()
+
+    const afterResetDecision = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, {
+      type: 'resetStep',
+      stepId: 'requirements-and-slos',
+    })
+    expect(afterResetDecision.decisionSelections['requirements-and-slos']).toBeUndefined()
+    expect(afterResetDecision.decisionResults['requirements-and-slos']).toBeUndefined()
+
+    const reseeded = reduceWorkshop(IMAGE_SERVER_WORKSHOP, state, { type: 'reseed', seed: 900 })
+    expect(reseeded.seed).toBe(900)
+    expect(reseeded.completedStepIds).toEqual([])
     expect(reseeded.goalMet).toBe(false)
   })
 })

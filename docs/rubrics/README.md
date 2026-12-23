@@ -52,3 +52,4 @@ learner's diagram on paper would carry the same notes in the margin.
 | [SLO document and error budget policy](slo-document.md) | 12, Practitioner | Inkwell Notebooks (made up) |
 | [Alert rules](alert-rules.md)                   | 13, Practitioner | Inkwell Publish (made up)              |
 | [Status updates and a handoff note](status-updates.md) | 16, Practitioner | INC-204 at Inkwell Notebooks (made up) |
+| [Design document](design-document.md) | 25, Practitioner | Inkwell Media: Distributed Image Server (made up) |

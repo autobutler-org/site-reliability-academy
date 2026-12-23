@@ -13,7 +13,7 @@ import {
   SLIS_FROM_USER_JOURNEYS,
 } from './lessons/phase3'
 import { INCIDENT_COMMAND_AND_COMMS } from './lessons/phase4'
-import { DISTRIBUTED_SYSTEMS_FAILURE_MODELS } from './lessons/phase6'
+import { DISTRIBUTED_SYSTEMS_FAILURE_MODELS, NON_ABSTRACT_SYSTEM_DESIGN } from './lessons/phase6'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -342,7 +342,8 @@ export const PRACTITIONER: Track = {
           'Non-abstract large system design',
           'Design it, then size it with calculator-checked sums',
           ['browser'],
-          'A design document'
+          'A design document',
+          [NON_ABSTRACT_SYSTEM_DESIGN]
         ),
         week(
           26,
