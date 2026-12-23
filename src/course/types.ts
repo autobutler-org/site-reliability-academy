@@ -28,14 +28,15 @@ export interface CheckItem {
    * `<scenario id>/<sentence id, rewrite flaw id, backlog item id, "marks", "rewrites", "roadmap", or "goal">`
    * for a postmortem simulation, `<scenario id>/<team id, model id, trap id, response id, "capacity", "toil", "health-report", or "goal">`
    * for an engagement simulation, `<scenario id>/<incident id, mistake kind, "all-correct", action id, replay id, "summaries", "policy", or "goal">`
-   * for an aisummary simulation, `<mission id>/goal` for terminal missions. Tests check that it
+   * for an aisummary simulation, `<scenario id>/<role, node id, choice id, event id, or "goal">`
+   * for a wheel simulation, `<mission id>/goal` for terminal missions. Tests check that it
    * exists.
    */
   from?: string
 }
 
 export type SimulationTool =
-  'decision' | 'path' | 'slo' | 'journeys' | 'postmortem' | 'engagement' | 'aisummary'
+  'decision' | 'path' | 'slo' | 'journeys' | 'postmortem' | 'engagement' | 'aisummary' | 'wheel'
 
 /** One yes-or-no check a learner scores their own Keep against. Its `id` is permanent. */
 export interface RubricItem {
@@ -58,8 +59,10 @@ export type LessonDo =
    * from `@sra/engine/slo/scenarios` (docs/design/slo-workbench.md), a journeys scenario from
    * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md), a postmortem scenario
    * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md), an engagement
-   * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), or an
-   * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md).
+   * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), an
+   * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md),
+   * or a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
+   * (docs/design/wheel-of-misfortune.md, docs/design/everyone-module-6.md).
    */
   | { kind: 'simulation'; tool: SimulationTool; scenario: string; summary: string }
   | { kind: 'terminal'; missions: string[]; summary: string }

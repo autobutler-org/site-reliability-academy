@@ -385,6 +385,102 @@ test('Reliability for Everyone module 5: from the course map through a launch-or
   await expect(moduleLink.locator('..')).toContainText('Complete')
 })
 
+test('Reliability for Everyone module 6: from the course map through the incident room as both roles', async ({
+  page,
+}) => {
+  await page.goto('./#/course/everyone')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reliability for Everyone' })
+  ).toBeVisible()
+
+  await page
+    .getByRole('link', { name: 'In the incident room: severity, roles, and status updates' })
+    .click()
+  await expect(page).toHaveURL(/#\/lesson\/in-the-incident-room\?track=everyone$/)
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'In the incident room: severity, roles, and status updates',
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', {
+      name: "AWS's summary of the February 28, 2017 S3 service disruption",
+    })
+  ).toBeVisible()
+  await expect(page.locator('input[type="text"], textarea')).toHaveCount(0)
+  await noAxeViolations(page, 'module 6 lesson page, before playing')
+
+  await page.getByRole('button', { name: 'Start incident' }).click()
+
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByText(/Incident paused\./)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Take action' })).toBeDisabled()
+  await noAxeViolations(page, 'module 6 lesson page, while paused')
+  await page.getByRole('button', { name: 'Resume' }).click()
+
+  for (const choice of [
+    /Call SEV-2 from customer impact/,
+    /Route the VP’s question and tab-closing hazard/,
+    /Send schools plain-English guidance: stored notebooks/,
+    /Send a blameless summary: shared export capacity/,
+  ]) {
+    await page.getByRole('radio', { name: choice }).check()
+    await page.getByRole('button', { name: 'Take action' }).click()
+  }
+
+  const summary = page.getByRole('region', { name: 'Incident summary' })
+  await expect(summary.getByText('Goal met: mitigated and explained')).toBeVisible()
+  await expect(summary.getByText('1 of 2 roles complete')).toBeVisible()
+
+  await summary.getByRole('button', { name: 'Play as Communications lead' }).click()
+
+  for (const choice of [
+    /Confirm SEV-2 customer scope/,
+    /Brief the VP with verified SEV-2 scope/,
+    /Publish clear Degraded update/,
+    /Publish a blameless Resolved update/,
+  ]) {
+    await page.getByRole('radio', { name: choice }).check()
+    await page.getByRole('button', { name: 'Take action' }).click()
+  }
+
+  await expect(summary.getByText('Goal met: mitigated and explained')).toBeVisible()
+  await expect(summary.getByText('All 2 roles complete')).toBeVisible()
+  await noAxeViolations(page, 'module 6 lesson page, after both roles complete')
+
+  const checkSection = page.getByRole('region', { name: 'Check', exact: true })
+  const checkboxes = checkSection.getByRole('checkbox')
+  const count = await checkboxes.count()
+  expect(count).toBe(5)
+  for (let i = 0; i < count; i++) {
+    await checkboxes.nth(i).check()
+  }
+  await page.getByRole('button', { name: 'Mark lesson complete' }).click()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await breadcrumb.getByRole('link', { name: 'Reliability for Everyone' }).click()
+  await expect(page).toHaveURL(/#\/course\/everyone$/)
+  const moduleLink = page.getByRole('link', {
+    name: 'In the incident room: severity, roles, and status updates',
+  })
+  await expect(moduleLink.locator('..')).toContainText('Complete')
+
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.goto('./#/lesson/in-the-incident-room?track=everyone')
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'In the incident room: severity, roles, and status updates',
+    })
+  ).toBeVisible()
+  await noSideways(page, 'module 6 at phone width')
+})
+
 test('Reliability for Everyone module 7: from the course map through a postmortem and Q3 roadmap', async ({
   page,
 }) => {

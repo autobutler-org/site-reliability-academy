@@ -206,7 +206,7 @@ describe('placed out, wherever status is shown', () => {
       )
     )
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '0 of 12 lessons complete so far.'
+      '0 of 13 lessons complete so far.'
     )
   })
 

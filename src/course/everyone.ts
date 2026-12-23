@@ -3,6 +3,7 @@ import {
   BLAMELESS_POSTMORTEMS,
   CUSTOMER_JOURNEYS_TO_SLIS,
   HOW_RELIABLE_IS_ENOUGH,
+  IN_THE_INCIDENT_ROOM,
   LAUNCH_OR_FIX_LESSON,
   SPENDING_THE_ERROR_BUDGET,
   WORKING_WITH_SRE,
@@ -91,7 +92,8 @@ export const EVERYONE: Track = {
           6,
           'In the incident room',
           'Play customer liaison and communications lead in a real incident',
-          'Severity, roles, and status updates that help'
+          'Severity, roles, and status updates that help',
+          [IN_THE_INCIDENT_ROOM]
         ),
         module(
           7,

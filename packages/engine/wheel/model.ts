@@ -460,10 +460,21 @@ export function validateScenario(scenario: WheelScenario): readonly string[] {
     errors.push(`${scenario.id}: duplicate roles declared`)
   }
 
+  const eventIds = new Set<string>()
+  for (const event of scenario.events ?? []) {
+    if (eventIds.has(event.id)) {
+      errors.push(`${scenario.id}: duplicate event id "${event.id}"`)
+    }
+    eventIds.add(event.id)
+  }
+
   const nodeMap = new Map<string, WheelNode>()
   for (const node of scenario.nodes) {
     if (nodeMap.has(node.id)) {
       errors.push(`${scenario.id}: duplicate node id "${node.id}"`)
+    }
+    if (node.eventId && !eventIds.has(node.eventId)) {
+      errors.push(`${scenario.id}: node "${node.id}" references unknown event id "${node.eventId}"`)
     }
     nodeMap.set(node.id, node)
   }

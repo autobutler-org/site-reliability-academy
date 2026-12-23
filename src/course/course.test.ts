@@ -13,6 +13,7 @@ import { REWRITE_FLAWS } from '@sra/engine/postmortem'
 import { findPostmortemScenario, POSTMORTEM_SCENARIOS } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario, SLO_SCENARIOS } from '@sra/engine/slo/scenarios'
 import { findMission, MISSIONS } from '@sra/engine/terminal/missions'
+import { findWheelScenario, WHEEL_SCENARIOS } from '@sra/engine/wheel/scenarios'
 import { CHAPTERS } from '../content/chapters'
 import { EVERYONE_LESSONS } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
@@ -48,6 +49,7 @@ const SCENARIO_IDS = {
   postmortem: POSTMORTEM_SCENARIOS.map((scenario) => scenario.id),
   engagement: ENGAGEMENT_SCENARIOS.map((scenario) => scenario.id),
   aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
+  wheel: WHEEL_SCENARIOS.map((scenario) => scenario.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
 const PATH_SCENARIO_IDS = Object.fromEntries(
@@ -214,6 +216,14 @@ describe('validateCourse', () => {
     expect(
       validateCourse(wrongAiSummary, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
     ).toContain('lesson "wrong-aisummary" refers to unknown aisummary scenario "nines-half-year"')
+    const wrongWheel = withLesson(
+      lesson('wrong-wheel', {
+        do: { kind: 'simulation', tool: 'wheel', scenario: 'nines-half-year', summary: '' },
+      })
+    ).course
+    expect(
+      validateCourse(wrongWheel, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-wheel" refers to unknown wheel scenario "nines-half-year"')
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
@@ -376,6 +386,21 @@ describe('lesson checklists (#19, #24)', () => {
             ...scenario.replays.map((replay) => replay.id),
             'summaries',
             'policy',
+            'goal',
+          ]
+          return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
+        }
+        case 'wheel': {
+          const scenario = findWheelScenario(scenarioId)!
+          const moments = [
+            ...scenario.roles,
+            ...scenario.nodes.map((node) => node.id),
+            ...scenario.nodes.flatMap((node) =>
+              Object.values(node.byRole).flatMap((content) =>
+                content?.kind === 'decision' ? content.choices.map((choice) => choice.id) : []
+              )
+            ),
+            ...(scenario.events ?? []).map((event) => event.id),
             'goal',
           ]
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
@@ -595,6 +620,42 @@ describe('Reliability for Everyone module 5 (#6)', () => {
     expect(lesson.brief).toContain('### Beats')
     expect(lesson.brief).toContain('### Handoff')
     expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
+  })
+})
+
+describe('Reliability for Everyone module 6 (#6)', () => {
+  const lesson = findLesson(COURSE, 'in-the-incident-room')!
+
+  it('lives in module 6 of Reliability for Everyone and plays the shared INC-204 wheel scenario', () => {
+    expect(placementFor(COURSE, 'in-the-incident-room')?.unit.id).toBe('module-06')
+    expect(placementsOf(COURSE, 'in-the-incident-room').map((p) => p.track.id)).toEqual([
+      'everyone',
+    ])
+    expect(lesson.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'wheel',
+      scenario: 'notebooks-export-outage',
+    })
+    const scenario = findWheelScenario('notebooks-export-outage')
+    expect(scenario?.roles).toEqual(['liaison', 'comms'])
+    expect(scenario?.events?.length).toBeGreaterThanOrEqual(4)
+    expect(lesson.keep).toBeUndefined()
+
+    const everyone = findTrack(COURSE, 'everyone')!
+    const numberedModules = everyone.phases
+      .flatMap((phase) => phase.units)
+      .filter((unit) => unit.kind === 'module')
+    expect(numberedModules).toHaveLength(9)
+    expect(numberedModules.every((unit) => unit.lessons.length > 0)).toBe(true)
+  })
+
+  it('carries a written video brief and checks severity, incident roles, and helpful status updates', () => {
+    expect(lesson.brief).toContain('### The one thing')
+    expect(lesson.brief).toContain('### Hook')
+    expect(lesson.brief).toContain('### Beats')
+    expect(lesson.brief).toContain('### Handoff')
+    expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
+    expect(lesson.reading?.length).toBeGreaterThanOrEqual(3)
   })
 })
 

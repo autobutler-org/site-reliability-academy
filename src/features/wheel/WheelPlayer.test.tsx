@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   BILLING_RENEWAL_FREEZE,
+  NOTEBOOKS_EXPORT_OUTAGE,
   SEARCH_TIMEOUT_STORM,
   WHEEL_SCENARIOS,
 } from '@sra/engine/wheel/scenarios'
@@ -285,5 +286,41 @@ describe('WheelPlayer', () => {
         name: /Cache miss storm confirmed; pick a mitigation/,
       })
     ).toBeVisible()
+  })
+
+  it('offers the second role on a two-role incident after reaching goal in the first role', async () => {
+    const user = userEvent.setup()
+    render(<WheelPlayer scenarios={[NOTEBOOKS_EXPORT_OUTAGE]} tickMs={0} />)
+
+    await user.click(screen.getByRole('button', { name: 'Start incident' }))
+    await user.click(screen.getByRole('radio', { name: /Call SEV-2 from customer impact/ }))
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+    await user.click(
+      screen.getByRole('radio', { name: /Route the VP’s question and tab-closing hazard/ })
+    )
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+    await user.click(
+      screen.getByRole('radio', { name: /Send schools plain-English guidance: stored notebooks/ })
+    )
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+    await user.click(
+      screen.getByRole('radio', { name: /Send a blameless summary: shared export capacity/ })
+    )
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+
+    expect(screen.getByText('1 of 2 roles complete')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Play as Communications lead' }))
+
+    await user.click(screen.getByRole('radio', { name: /Confirm SEV-2 customer scope/ }))
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+    await user.click(screen.getByRole('radio', { name: /Brief the VP with verified SEV-2 scope/ }))
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+    await user.click(screen.getByRole('radio', { name: /Publish clear Degraded update/ }))
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+    await user.click(screen.getByRole('radio', { name: /Publish a blameless Resolved update/ }))
+    await user.click(screen.getByRole('button', { name: 'Take action' }))
+
+    expect(screen.getByText('All 2 roles complete')).toBeVisible()
+    expect(await axeViolations()).toEqual([])
   })
 })
