@@ -1,4 +1,6 @@
+import type { ApiError } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
+import type { Result } from '@sra/domain/result'
 
 import type { ApiClient } from '../api/client'
 import { initialAppState, update } from './reducer'
@@ -12,19 +14,48 @@ export type EffectEnv = {
 
 export type AppDispatch = (event: AppEvent) => void
 
+const sessionFailure = (error: ApiError): AppEvent =>
+  error.code === 'unauthorized' ? { type: 'session_absent' } : { type: 'session_failed', error }
+
+const accountActionOutcome = (result: Result<unknown, ApiError>): AppEvent =>
+  result.kind === 'ok' || result.error.code === 'unauthorized'
+    ? { type: 'session_ended' }
+    : { type: 'account_action_failed', error: result.error }
+
 export const runAppEffect = async (
   effect: AppEffect,
   env: EffectEnv,
   dispatch: AppDispatch
 ): Promise<void> => {
   switch (effect.type) {
-    case 'api_get_me': {
-      const result = await env.api.getMe()
+    case 'api_load_session': {
+      const session = await env.api.getSession()
+      if (session.kind === 'err') {
+        dispatch(sessionFailure(session.error))
+        return
+      }
+      const me = await env.api.getMe()
       dispatch(
-        result.kind === 'ok'
-          ? { type: 'session_loaded', response: result.value }
-          : { type: 'session_failed', error: result.error }
+        me.kind === 'ok'
+          ? {
+              type: 'session_loaded',
+              learner: session.value.learner,
+              github: session.value.github,
+              grades: me.value.grades,
+            }
+          : sessionFailure(me.error)
       )
+      return
+    }
+    case 'api_sign_out': {
+      const result =
+        effect.scope === 'all_devices' ? await env.api.logoutAll() : await env.api.logout()
+      dispatch(accountActionOutcome(result))
+      return
+    }
+    case 'api_delete_account': {
+      const result = await env.api.deleteAccount({ confirmLogin: effect.confirmLogin })
+      dispatch(accountActionOutcome(result))
       return
     }
     case 'api_start_attempt': {

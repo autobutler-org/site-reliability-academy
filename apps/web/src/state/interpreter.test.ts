@@ -63,7 +63,7 @@ describe('application effect interpreter and runtime', () => {
     })
 
     await runtime.dispatch({ type: 'session_requested' })
-    expect(runtime.getState().session.status).toBe('ready')
+    expect(runtime.getState().session.status).toBe('signed_in')
     expect(isModuleUnlocked(outline, runtime.getState().grades, secondModule.id)).toBe(false)
 
     await runtime.dispatch({
@@ -116,7 +116,97 @@ describe('application effect interpreter and runtime', () => {
 
     const reloaded = loadAppState(storage)
     expect(reloaded.status).toBe('loaded')
-    expect(reloaded.state).toEqual(runtime.getState())
+    expect(reloaded.state).toEqual({ ...runtime.getState(), session: { status: 'anonymous' } })
+  })
+
+  it('loads the session without the CSRF token, and reads no session as anonymous', async () => {
+    const api = createMemoryApiClient()
+    const runtime = createAppRuntime({ env: { api, storage: createFakeStorage() } })
+
+    await runtime.dispatch({ type: 'session_requested' })
+    const session = runtime.getState().session
+    expect(session).toMatchObject({
+      status: 'signed_in',
+      github: { login: 'local-learner' },
+      action: { status: 'idle' },
+    })
+    expect(JSON.stringify(runtime.getState())).not.toContain('csrf')
+
+    await api.logout()
+    const signedOut = createAppRuntime({ env: { api, storage: createFakeStorage() } })
+    await signedOut.dispatch({ type: 'session_requested' })
+    expect(signedOut.getState().session).toEqual({ status: 'anonymous' })
+
+    const halfLoaded = createAppRuntime({
+      env: {
+        api: {
+          ...createMemoryApiClient(),
+          getMe: async () => err({ code: 'unauthorized', message: 'Sign in required' }),
+        },
+        storage: undefined,
+      },
+    })
+    await halfLoaded.dispatch({ type: 'session_requested' })
+    expect(halfLoaded.getState().session).toEqual({ status: 'anonymous' })
+  })
+
+  it.each([
+    { name: 'sign-out', event: { type: 'sign_out_requested', scope: 'this_device' } },
+    {
+      name: 'sign-out of all devices',
+      event: { type: 'sign_out_requested', scope: 'all_devices' },
+    },
+    {
+      name: 'account deletion',
+      event: { type: 'account_delete_requested', confirmLogin: 'local-learner' },
+    },
+  ] as const)(
+    'ends the session on $name, clearing sra:app:v1 and leaving sra:progress:v1 alone',
+    async ({ event }) => {
+      const api = createMemoryApiClient()
+      const storage = createFakeStorage({ [PROGRESS_KEY]: '{"version":1,"lessons":{}}' })
+      const runtime = createAppRuntime({ env: { api, storage } })
+
+      await runtime.dispatch({ type: 'session_requested' })
+      expect(storage.data[APP_STATE_KEY]).toBeDefined()
+
+      await runtime.dispatch(event)
+
+      expect(runtime.getState()).toEqual(initialAppState())
+      expect(storage.data[APP_STATE_KEY]).toBeUndefined()
+      expect(storage.data[PROGRESS_KEY]).toBe('{"version":1,"lessons":{}}')
+      expect(await api.getSession()).toEqual({
+        kind: 'err',
+        error: { code: 'unauthorized', message: 'Sign in required' },
+      })
+    }
+  )
+
+  it('keeps the session when an account action fails, and ends it when the API says it is gone', async () => {
+    const offline = { code: 'network', message: 'offline' } as const
+    const failing: ApiClient = {
+      ...createMemoryApiClient(),
+      logout: async () => err(offline),
+      logoutAll: async () => err({ code: 'unauthorized', message: 'Sign in required' }),
+      deleteAccount: async () => err(offline),
+    }
+    const runtime = createAppRuntime({ env: { api: failing, storage: undefined } })
+    await runtime.dispatch({ type: 'session_requested' })
+
+    await runtime.dispatch({ type: 'sign_out_requested', scope: 'this_device' })
+    expect(runtime.getState().session).toMatchObject({
+      status: 'signed_in',
+      action: { status: 'failed', action: 'sign_out', error: offline },
+    })
+
+    await runtime.dispatch({ type: 'account_delete_requested', confirmLogin: 'local-learner' })
+    expect(runtime.getState().session).toMatchObject({
+      status: 'signed_in',
+      action: { status: 'failed', action: 'delete_account', error: offline },
+    })
+
+    await runtime.dispatch({ type: 'sign_out_requested', scope: 'all_devices' })
+    expect(runtime.getState().session).toEqual({ status: 'anonymous' })
   })
 
   it('dispatches API errors cleanly and reports storage write failures', async () => {
@@ -125,7 +215,7 @@ describe('application effect interpreter and runtime', () => {
 
     const failingApi: ApiClient = {
       ...createMemoryApiClient(),
-      getMe: async () => err({ code: 'unauthorized', message: 'Sign in required' }),
+      getSession: async () => err({ code: 'server_error', message: 'Session store down' }),
       startAttempt: async () => err({ code: 'not_found', message: 'Exercise missing' }),
       getAttempt: async () => err({ code: 'not_found', message: 'Attempt missing' }),
       submitAttempt: async () => err({ code: 'conflict', message: 'Already graded' }),
@@ -145,7 +235,7 @@ describe('application effect interpreter and runtime', () => {
     await runtime.dispatch({ type: 'session_requested' })
     expect(runtime.getState().session).toEqual({
       status: 'error',
-      error: { code: 'unauthorized', message: 'Sign in required' },
+      error: { code: 'server_error', message: 'Session store down' },
     })
 
     await runtime.dispatch({ type: 'attempt_start_requested', exerciseId: unknownExercise })

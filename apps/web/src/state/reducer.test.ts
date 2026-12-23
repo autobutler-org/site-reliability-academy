@@ -1,12 +1,5 @@
 import { notStarted, transition, type AlertDetails } from '@sra/domain/attempt'
-import type {
-  Alert,
-  Attempt,
-  AttemptId,
-  ExerciseId,
-  Learner,
-  MeResponse,
-} from '@sra/domain/contract'
+import type { Alert, Attempt, AttemptId, ExerciseId, Learner } from '@sra/domain/contract'
 import { parseAlertId, parseAttemptId, parseExerciseId, parseLearnerId } from '@sra/domain/ids'
 import { seedFromKey } from '@sra/domain/random'
 import { err } from '@sra/domain/result'
@@ -31,7 +24,7 @@ import {
   selectPendingAlertAction,
   selectSilenceRemainingMs,
 } from './selectors'
-import type { AppEvent, AppState } from './types'
+import type { AppEvent, AppState, SessionState } from './types'
 
 const must = <T>(
   result: { readonly kind: 'ok'; readonly value: T } | { readonly kind: 'err' }
@@ -61,9 +54,20 @@ const LEARNER: Learner = {
   seed: seedFromKey('learner-1'),
 }
 
-const ME_RESPONSE: MeResponse = {
+const GITHUB = { id: 7, login: 'ada', avatarUrl: 'https://avatars.example.test/ada.png' }
+
+const SESSION_LOADED: AppEvent = {
+  type: 'session_loaded',
   learner: LEARNER,
+  github: GITHUB,
   grades: [{ exerciseId: PRACTICE_ID, outcome: 'passed' }],
+}
+
+const SIGNED_IN: SessionState = {
+  status: 'signed_in',
+  learner: LEARNER,
+  github: GITHUB,
+  action: { status: 'idle' },
 }
 
 const runningAttempt = (
@@ -100,16 +104,21 @@ const gradedAttempt = (
 }
 
 describe('application state reducer', () => {
-  it('manages session loading, refreshing, failure, and error dismissal', () => {
+  it('manages session loading, absence, failure, and error dismissal', () => {
     const start = initialAppState()
+    expect(start.session).toEqual({ status: 'anonymous' })
 
     const requested = update(start, { type: 'session_requested' })
     expect(requested.state.session).toEqual({ status: 'loading' })
-    expect(requested.effects).toEqual([{ type: 'api_get_me' }])
+    expect(requested.effects).toEqual([{ type: 'api_load_session' }])
 
     const duplicate = update(requested.state, { type: 'session_requested' })
     expect(duplicate.state).toBe(requested.state)
     expect(duplicate.effects).toEqual([])
+
+    const absent = update(requested.state, { type: 'session_absent' })
+    expect(absent.state.session).toEqual({ status: 'anonymous' })
+    expect(absent.effects).toEqual([])
 
     const failed = update(requested.state, {
       type: 'session_failed',
@@ -121,23 +130,120 @@ describe('application state reducer', () => {
     })
 
     const dismissed = update(failed.state, { type: 'session_error_dismissed' })
-    expect(dismissed.state.session).toEqual({ status: 'idle' })
+    expect(dismissed.state.session).toEqual({ status: 'anonymous' })
     expect(update(dismissed.state, { type: 'session_error_dismissed' }).state).toBe(dismissed.state)
 
     const retried = update(failed.state, { type: 'session_requested' })
     expect(retried.state.session).toEqual({ status: 'loading' })
-    expect(retried.effects).toEqual([{ type: 'api_get_me' }])
+    expect(retried.effects).toEqual([{ type: 'api_load_session' }])
 
-    const loaded = update(retried.state, { type: 'session_loaded', response: ME_RESPONSE })
-    expect(loaded.state.session).toEqual({ status: 'ready', learner: LEARNER })
-    expect(loaded.state.grades).toEqual(ME_RESPONSE.grades)
+    const loaded = update(retried.state, SESSION_LOADED)
+    expect(loaded.state.session).toEqual(SIGNED_IN)
+    expect(loaded.state.grades).toEqual(SESSION_LOADED.grades)
     expect(loaded.effects).toHaveLength(1)
     expect(loaded.effects[0]?.type).toBe('storage_save')
 
-    const refreshing = update(loaded.state, { type: 'session_requested' })
-    expect(refreshing.state.session).toEqual({ status: 'refreshing', learner: LEARNER })
-    expect(refreshing.effects).toEqual([{ type: 'api_get_me' }])
-    expect(update(refreshing.state, { type: 'session_requested' }).effects).toEqual([])
+    const again = update(loaded.state, { type: 'session_requested' })
+    expect(again.state).toBe(loaded.state)
+    expect(again.effects).toEqual([])
+  })
+
+  it('signs out of this device or all of them, and reports a failure without ending the session', () => {
+    const signedIn = update(initialAppState(), SESSION_LOADED).state
+
+    const thisDevice = update(signedIn, { type: 'sign_out_requested', scope: 'this_device' })
+    expect(thisDevice.state.session).toEqual({
+      ...SIGNED_IN,
+      action: { status: 'pending', action: 'sign_out' },
+    })
+    expect(thisDevice.effects).toEqual([{ type: 'api_sign_out', scope: 'this_device' }])
+
+    const second = update(thisDevice.state, { type: 'sign_out_requested', scope: 'all_devices' })
+    expect(second.state).toBe(thisDevice.state)
+    expect(second.effects).toEqual([])
+
+    const allDevices = update(signedIn, { type: 'sign_out_requested', scope: 'all_devices' })
+    expect(allDevices.state.session).toEqual({
+      ...SIGNED_IN,
+      action: { status: 'pending', action: 'sign_out_all' },
+    })
+    expect(allDevices.effects).toEqual([{ type: 'api_sign_out', scope: 'all_devices' }])
+
+    const failed = update(allDevices.state, {
+      type: 'account_action_failed',
+      error: { code: 'network', message: 'offline' },
+    })
+    expect(failed.state.session).toEqual({
+      ...SIGNED_IN,
+      action: {
+        status: 'failed',
+        action: 'sign_out_all',
+        error: { code: 'network', message: 'offline' },
+      },
+    })
+
+    const dismissed = update(failed.state, { type: 'account_action_error_dismissed' })
+    expect(dismissed.state.session).toEqual(SIGNED_IN)
+    expect(update(dismissed.state, { type: 'account_action_error_dismissed' }).state).toBe(
+      dismissed.state
+    )
+
+    const retried = update(failed.state, { type: 'sign_out_requested', scope: 'this_device' })
+    expect(retried.effects).toEqual([{ type: 'api_sign_out', scope: 'this_device' }])
+  })
+
+  it('deletes the account only when the typed login is the signed-in one', () => {
+    const signedIn = update(initialAppState(), SESSION_LOADED).state
+
+    const wrong = update(signedIn, { type: 'account_delete_requested', confirmLogin: 'grace' })
+    expect(wrong.state).toBe(signedIn)
+    expect(wrong.effects).toEqual([])
+
+    const confirmed = update(signedIn, { type: 'account_delete_requested', confirmLogin: 'ada' })
+    expect(confirmed.state.session).toEqual({
+      ...SIGNED_IN,
+      action: { status: 'pending', action: 'delete_account' },
+    })
+    expect(confirmed.effects).toEqual([{ type: 'api_delete_account', confirmLogin: 'ada' }])
+  })
+
+  it('ignores account actions and their outcomes when nobody is signed in', () => {
+    const anonymous = initialAppState()
+    const events: readonly AppEvent[] = [
+      { type: 'sign_out_requested', scope: 'this_device' },
+      { type: 'account_delete_requested', confirmLogin: 'ada' },
+      { type: 'account_action_failed', error: { code: 'network', message: 'offline' } },
+      { type: 'account_action_error_dismissed' },
+    ]
+
+    for (const event of events) {
+      expect(update(anonymous, event)).toEqual({ state: anonymous, effects: [] })
+    }
+
+    const signedIn = update(anonymous, SESSION_LOADED).state
+    expect(
+      update(signedIn, {
+        type: 'account_action_failed',
+        error: { code: 'network', message: 'offline' },
+      }).state
+    ).toBe(signedIn)
+  })
+
+  it('ends the session by clearing the account state it cached and nothing else', () => {
+    const attempt = runningAttempt(ATTEMPT_1_ID, PRACTICE_ID, 'practice')
+    const working = replayAppEvents(initialAppState(), [
+      SESSION_LOADED,
+      { type: 'attempt_loaded', exerciseId: PRACTICE_ID, attempt },
+      { type: 'storage_save_failed', message: 'storage full' },
+    ])
+
+    const ended = update(working, { type: 'session_ended' })
+
+    expect(ended.state).toEqual({
+      ...initialAppState(),
+      storage: { status: 'save_failed', message: 'storage full' },
+    })
+    expect(ended.effects).toEqual([{ type: 'storage_clear' }])
   })
 
   it('starts, restarts while preserving draft note, loads, and submits attempts', () => {
@@ -493,7 +599,7 @@ describe('application state reducer', () => {
 
     const recordedEvents: readonly AppEvent[] = [
       { type: 'session_requested' },
-      { type: 'session_loaded', response: ME_RESPONSE },
+      SESSION_LOADED,
       {
         type: 'draft_note_changed',
         exerciseId: PRACTICE_ID,
@@ -518,7 +624,7 @@ describe('application state reducer', () => {
     const secondReplay: AppState = replayAppEvents(initialAppState(), recordedEvents)
 
     expect(firstReplay).toEqual(secondReplay)
-    expect(firstReplay.session).toEqual({ status: 'ready', learner: LEARNER })
+    expect(firstReplay.session).toEqual(SIGNED_IN)
     expect(firstReplay.grades).toEqual([
       { exerciseId: PRACTICE_ID, outcome: 'passed' },
       { exerciseId: PRACTICE_ID, outcome: 'passed' },

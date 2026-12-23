@@ -38,7 +38,7 @@ function ExerciseHarness({ exerciseId }: { readonly exerciseId: ExerciseId }) {
   return (
     <div>
       <output data-testid="session">
-        {state.session.status === 'ready'
+        {state.session.status === 'signed_in'
           ? state.session.learner.displayName
           : state.session.status}
       </output>
@@ -156,7 +156,7 @@ describe('AppStateProvider and React hooks', () => {
       </StrictMode>
     )
 
-    expect(screen.getByTestId('session')).toHaveTextContent('Local Learner')
+    expect(screen.getByTestId('session')).toHaveTextContent('anonymous')
     expect(screen.getByTestId('attempt-status')).toHaveTextContent('graded')
     expect(screen.getByTestId('draft-note')).toHaveTextContent('Learner investigation notes')
     expect(screen.getByTestId('grades-count')).toHaveTextContent('1')

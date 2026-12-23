@@ -6,9 +6,9 @@ import type {
   Attempt,
   AttemptId,
   ExerciseId,
+  GitHubIdentity,
   Grade,
   Learner,
-  MeResponse,
   SilenceAlertRequest,
   StartAttemptRequest,
   SubmitAttemptRequest,
@@ -68,11 +68,24 @@ export type ExerciseState = {
   readonly alerts: ExerciseAlertsState
 }
 
-export type SessionState =
+export type SignOutScope = 'this_device' | 'all_devices'
+
+export type AccountAction = 'sign_out' | 'sign_out_all' | 'delete_account'
+
+export type AccountActionState =
   | { readonly status: 'idle' }
+  | { readonly status: 'pending'; readonly action: AccountAction }
+  | { readonly status: 'failed'; readonly action: AccountAction; readonly error: ApiError }
+
+export type SessionState =
+  | { readonly status: 'anonymous' }
   | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly learner: Learner }
-  | { readonly status: 'refreshing'; readonly learner: Learner }
+  | {
+      readonly status: 'signed_in'
+      readonly learner: Learner
+      readonly github: GitHubIdentity
+      readonly action: AccountActionState
+    }
   | { readonly status: 'error'; readonly error: ApiError }
 
 export type PersistenceError =
@@ -115,9 +128,20 @@ export type PersistedAppState = {
 
 export type AppEvent =
   | { readonly type: 'session_requested' }
-  | { readonly type: 'session_loaded'; readonly response: MeResponse }
+  | {
+      readonly type: 'session_loaded'
+      readonly learner: Learner
+      readonly github: GitHubIdentity
+      readonly grades: readonly Grade[]
+    }
+  | { readonly type: 'session_absent' }
   | { readonly type: 'session_failed'; readonly error: ApiError }
   | { readonly type: 'session_error_dismissed' }
+  | { readonly type: 'sign_out_requested'; readonly scope: SignOutScope }
+  | { readonly type: 'account_delete_requested'; readonly confirmLogin: string }
+  | { readonly type: 'account_action_failed'; readonly error: ApiError }
+  | { readonly type: 'account_action_error_dismissed' }
+  | { readonly type: 'session_ended' }
   | { readonly type: 'attempt_start_requested'; readonly exerciseId: ExerciseId }
   | { readonly type: 'attempt_restart_requested'; readonly exerciseId: ExerciseId }
   | {
@@ -214,7 +238,9 @@ export type AppEvent =
   | { readonly type: 'app_reset' }
 
 export type AppEffect =
-  | { readonly type: 'api_get_me' }
+  | { readonly type: 'api_load_session' }
+  | { readonly type: 'api_sign_out'; readonly scope: SignOutScope }
+  | { readonly type: 'api_delete_account'; readonly confirmLogin: string }
   | {
       readonly type: 'api_start_attempt'
       readonly exerciseId: ExerciseId

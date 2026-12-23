@@ -84,9 +84,10 @@ describe('application state persistence and migration', () => {
     let state = initialAppState()
     state = update(state, {
       type: 'session_loaded',
-      response: { learner: LEARNER, grades: [{ exerciseId: PRACTICE_ID, outcome: 'passed' }] },
+      learner: LEARNER,
+      github: { id: 7, login: 'ada', avatarUrl: 'https://avatars.example.test/ada.png' },
+      grades: [{ exerciseId: PRACTICE_ID, outcome: 'passed' }],
     }).state
-    state = update(state, { type: 'session_requested' }).state
     state = update(state, {
       type: 'draft_note_changed',
       exerciseId: PRACTICE_ID,
@@ -119,8 +120,9 @@ describe('application state persistence and migration', () => {
     expect(parsed.kind).toBe('ok')
     if (parsed.kind !== 'ok') return
 
+    expect(parsed.value.learner).toEqual(LEARNER)
     const hydrated = hydrateAppState(parsed.value)
-    expect(hydrated.session).toEqual({ status: 'ready', learner: LEARNER })
+    expect(hydrated.session).toEqual({ status: 'anonymous' })
     expect(hydrated.grades).toEqual([{ exerciseId: PRACTICE_ID, outcome: 'passed' }])
     expect(getExerciseState(hydrated, PRACTICE_ID)).toMatchObject({
       draftNote: 'Saved work',
@@ -209,7 +211,7 @@ describe('application state persistence and migration', () => {
 
     const loaded = loadAppState(storage, { migrations: [migrateV0ToV1, ...APP_STATE_MIGRATIONS] })
     expect(loaded.status).toBe('loaded')
-    expect(loaded.state.session).toEqual({ status: 'ready', learner: LEARNER })
+    expect(loaded.state.session).toEqual({ status: 'anonymous' })
     expect(loaded.state.grades).toEqual([{ exerciseId: PRACTICE_ID, outcome: 'passed' }])
   })
 

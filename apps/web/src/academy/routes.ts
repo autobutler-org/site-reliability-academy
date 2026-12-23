@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 
+import { AccountPage } from './AccountPage'
 import { ActsCourseMapPage } from './ActsCourseMap'
 import { CourseMap } from './CourseMap'
 import { ExercisePage } from './ExercisePage'
@@ -32,5 +33,6 @@ export const ACADEMY_ROUTES: readonly AcademyRoute[] = [
   { kind: 'page', path: '/placement/:unitId', component: PlacementCheckPage },
   { kind: 'page', path: '/progress', component: ProgressPage },
   { kind: 'page', path: '/portfolio', component: PortfolioPage },
+  { kind: 'page', path: '/account', component: AccountPage },
   { kind: 'page', path: '*', component: NotFound },
 ]

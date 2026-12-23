@@ -105,11 +105,29 @@ const parseBody = (init?: RequestInit): unknown => {
 const bearerToken = (init?: RequestInit): string =>
   (new Headers(init?.headers).get('Authorization') ?? '').replace(/^Bearer /, '')
 
-const createStubServerFetch = (backing: ApiClient): FetchLike => {
+const SESSION_CLOCK = 1_700_000_000_000
+
+const createStubServerFetch = (backing: ApiClient, sessions: ApiClient): FetchLike => {
+  const endSessionAfter = async <T>(
+    result: Promise<Result<T, ApiError>>
+  ): Promise<Result<T, ApiError>> => {
+    const ended = await result
+    if (ended.kind === 'ok') await sessions.logout()
+    return ended
+  }
+
   return async (input, init) => {
     const method = init?.method ?? 'GET'
     const url = new URL(input)
     const path = url.pathname
+    const headers = new Headers(init?.headers)
+    if (
+      method !== 'GET' &&
+      !headers.has('Authorization') &&
+      headers.get('X-CSRF-Token') !== 'csrf-token-local'
+    ) {
+      return jsonResponse({ code: 'forbidden', message: 'CSRF token missing or wrong' }, 403)
+    }
     const reply = <T>(
       result:
         | { readonly kind: 'ok'; readonly value: T }
@@ -121,7 +139,7 @@ const createStubServerFetch = (backing: ApiClient): FetchLike => {
     const badRequest = (message: string): Response =>
       jsonResponse({ code: 'bad_request', message }, 400)
 
-    if (method === 'GET' && path === '/session') return reply(await backing.getSession())
+    if (method === 'GET' && path === '/session') return reply(await sessions.getSession())
     if (method === 'GET' && path === '/me/grades') return reply(await backing.listGradeRecords())
     if (method === 'GET' && path === '/me/favors') return reply(await backing.listFavors())
     if (method === 'GET' && path === '/me/entitlements') {
@@ -140,13 +158,15 @@ const createStubServerFetch = (backing: ApiClient): FetchLike => {
     if (method === 'POST' && (path === '/auth/logout' || path === '/auth/logout-all')) {
       return parseWith(LogoutRequestSchema)(parseBody(init)).kind === 'err'
         ? badRequest('Invalid sign-out request')
-        : reply(await (path === '/auth/logout' ? backing.logout() : backing.logoutAll()))
+        : reply(
+            await endSessionAfter(path === '/auth/logout' ? backing.logout() : backing.logoutAll())
+          )
     }
     if (method === 'DELETE' && path === '/me') {
       const deletion = parseWith(DeleteAccountRequestSchema)(parseBody(init))
       return deletion.kind === 'err'
         ? badRequest('Invalid account deletion')
-        : reply(await backing.deleteAccount(deletion.value))
+        : reply(await endSessionAfter(backing.deleteAccount(deletion.value)))
     }
 
     const debriefMatch = /^\/attempts\/([^/]+)\/(postmortem|rematch)$/.exec(path)
@@ -367,7 +387,11 @@ const implementations: readonly {
     create: (options) =>
       createHttpApiClient({
         baseUrl: 'https://graupel-api.test',
-        fetch: createStubServerFetch(createMemoryApiClient(defaultTestOptions(options))),
+        now: () => 0,
+        fetch: createStubServerFetch(
+          createMemoryApiClient(defaultTestOptions(options)),
+          createMemoryApiClient(defaultTestOptions({ ...options, now: () => SESSION_CLOCK }))
+        ),
       }),
   },
 ]
