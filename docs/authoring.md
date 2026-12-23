@@ -116,7 +116,15 @@ Every lesson page has the same four parts:
   (`docs/design/everyone-module-7.md`), whose `from` names a sentence
   (`notebooks-export-postmortem/sum-2`), a rewrite flaw
   (`notebooks-export-postmortem/blame-shifted`), a backlog item
-  (`notebooks-export-postmortem/ai-isolate-pool`), `marks`, `rewrites`, `roadmap`, or `goal`;
+  (`notebooks-export-postmortem/ai-isolate-pool`), `marks`, `rewrites`, `roadmap`, or `goal`; the
+  same tool runs a postmortem review from that registry file
+  (`docs/design/week-17-postmortems.md`), whose `from` names a sentence
+  (`notebooks-export-review/tl-5`), a rewrite flaw, a factor candidate
+  (`notebooks-export-review/t-root-cause`), a factor trap (`notebooks-export-review/human-error`),
+  an action item (`notebooks-export-review/ai-save-alert`), an action-item flaw
+  (`notebooks-export-review/fixes-the-person`), a proposal, an exposure
+  (`notebooks-export-review/exam-week-exports`), `marks`, `rewrites`, `factors`, `action-items`,
+  `plan`, or `goal`;
   `'engagement'` runs an SRE engagement and on-call health scenario from
   `@sra/engine/engagement/scenarios` (`docs/design/everyone-module-8.md`), whose `from` names a
   team (`inkwell-sre-engagement/billing-checkout`), a model (`inkwell-sre-engagement/embedded`),

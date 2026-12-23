@@ -1,6 +1,8 @@
 import type { RubricItem, SimulationLesson } from '../types'
 import INCIDENT_COMMAND_AND_COMMS_BRIEF from './briefs/incident-command-and-comms.md?raw'
 import INCIDENT_COMMAND_AND_COMMS_NOTES from './notes/incident-command-and-comms.md?raw'
+import POSTMORTEM_CONTRIBUTING_FACTORS_BRIEF from './briefs/postmortem-contributing-factors.md?raw'
+import POSTMORTEM_CONTRIBUTING_FACTORS_NOTES from './notes/postmortem-contributing-factors.md?raw'
 
 /** The nine checks of docs/rubrics/status-updates.md, in its order. */
 export const STATUS_UPDATES_RUBRIC: readonly RubricItem[] = [
@@ -139,4 +141,158 @@ export const INCIDENT_COMMAND_AND_COMMS: SimulationLesson = {
   ],
 }
 
-export const PHASE_4_LESSONS = [INCIDENT_COMMAND_AND_COMMS]
+/** The eight checks of docs/rubrics/postmortem.md, in its order. */
+export const POSTMORTEM_RUBRIC: readonly RubricItem[] = [
+  {
+    id: 'impact-in-customer-terms',
+    check: 'Does it say what customers could not do, how many of them, and for how long?',
+    yesWhen:
+      'The summary or impact section names the action that failed in the customer’s words, a count or share of customers, a start and an end time, and what was and was not lost. No internal part stands in for the impact.',
+  },
+  {
+    id: 'timeline-with-times',
+    check: 'Does every timeline entry have a time, from the first effect on customers to recovery?',
+    yesWhen:
+      'Each entry starts with a clock time and a time zone is stated. The entries include when it started, when and how it was detected, when it was declared, each mitigation tried, and when it ended.',
+  },
+  {
+    id: 'factors-not-one-cause',
+    check:
+      'Does it name a trigger and at least three contributing factors, with no single root cause?',
+    yesWhen:
+      'The trigger is one event, stated with why it made sense at the time. At least three separate conditions are listed that were true before the trigger, and between them they cover what made it possible and what made it last as long as it did.',
+  },
+  {
+    id: 'no-sentence-blames',
+    check: 'Is there no sentence that blames a person, a team or a customer?',
+    yesWhen:
+      'No sentence says or implies "should have", "failed to", "forgot", "careless" or "human error". People are named only with what they did, saw or decided, and a customer using the product is never the cause.',
+  },
+  {
+    id: 'what-went-well',
+    check: 'Does it say what went well, specifically?',
+    yesWhen:
+      'At least two things are listed that shortened the incident or limited the harm, each concrete enough to repeat on purpose. Anything that was luck is labeled as luck.',
+  },
+  {
+    id: 'action-items-owned',
+    check: 'Does every action item have exactly one named owner?',
+    yesWhen:
+      'Each item begins with one person’s name. None is owned by a team, a channel, "we" or "engineering".',
+  },
+  {
+    id: 'action-items-dated',
+    check: 'Does every action item have a date?',
+    yesWhen:
+      'Each item carries a calendar date, and the items that prevent a repeat are dated before the next time the same conditions will be met.',
+  },
+  {
+    id: 'action-items-checkable',
+    check: 'Could someone other than the owner tell that each action item is done?',
+    yesWhen:
+      'Each item says "done when" and names something to look at or run: a test that fails today, a page that fires, a person who was not there following the runbook. Each names the contributing factor it changes, and none changes only a person.',
+  },
+]
+
+const POSTMORTEM_SUBJECT = 'Write the postmortem for one of your week 15 drills.'
+
+/** Week 15's drills run on the local lab (epic #7). Set this to '' once they exist. */
+const POSTMORTEM_SUBJECT_UNTIL_THE_LAB =
+  ' Until the local lab ships, week 15 has no drills to write about: write it for INC-204, the incident you commanded in week 16, from the run you played and the notes you took.'
+
+export const POSTMORTEM_CONTRIBUTING_FACTORS: SimulationLesson = {
+  id: 'postmortem-contributing-factors',
+  title: 'Postmortems: contributing factors and action items that get done',
+  summary:
+    'Read four real public write-ups against three questions, then take the first draft of INC-204’s postmortem through review: rewrite the timeline entries that blame, replace its one-line root cause with contributing factors, and turn "improve monitoring" into action items someone can finish. Leave with a postmortem you wrote yourself.',
+  brief: POSTMORTEM_CONTRIBUTING_FACTORS_BRIEF,
+  notes: POSTMORTEM_CONTRIBUTING_FACTORS_NOTES,
+  do: {
+    kind: 'simulation',
+    tool: 'postmortem',
+    scenario: 'notebooks-export-review',
+    summary:
+      'Do the reading club in the notes above first. Then review the first draft of the INC-204 postmortem in three parts: the blame, the contributing factors, and the action items. Each part can be checked as often as you like.',
+  },
+  check: [
+    {
+      id: 'naming-is-not-blaming',
+      text: 'Tell a sentence that blames a person from one that only names them, and say what a timeline entry keeps about a person and what it leaves out',
+      from: 'notebooks-export-review/tl-5',
+    },
+    {
+      id: 'rewrite-keeps-the-facts',
+      text: 'Rewrite a blaming timeline entry so that every time and number survives, and say what a passive rewrite and a moved blame each get wrong',
+      from: 'notebooks-export-review/passive-hides-fact',
+    },
+    {
+      id: 'why-human-error-starts',
+      text: 'Explain why "human error" is where an investigation starts and not where it ends, using what the author and the reviewer of the 4 → 40 change were shown',
+      from: 'notebooks-export-review/human-error',
+    },
+    {
+      id: 'trigger-and-factors',
+      text: 'Tell the trigger of an incident from its contributing factors, and say what is still true the next morning if only the trigger is fixed',
+      from: 'notebooks-export-review/single-root-cause',
+    },
+    {
+      id: 'owner-date-check',
+      text: 'Turn "improve monitoring" into an action item with one owner, a date and a check someone else can run, and say why an item that retrains a person fails even with all three',
+      from: 'notebooks-export-review/ai-save-alert',
+    },
+    {
+      id: 'why-rank-by-next-exposure',
+      text: 'Explain why the item that prevents the nearest repeat is ranked ahead of one that only shortens it, and ahead of the rewrite that would fix it properly',
+      from: 'notebooks-export-review/exam-week-exports',
+    },
+  ],
+  keep: {
+    title: 'A postmortem',
+    description: `Away from this page, on paper or in a text file, write a postmortem using the form in the notes above. ${POSTMORTEM_SUBJECT}${POSTMORTEM_SUBJECT_UNTIL_THE_LAB} The draft you reviewed in the exercise is not yours to copy: write your own timeline, your own contributing factors and your own action items, in your own words. Then score it against the eight checks below. There is no pass mark: each "no" names what to add.`,
+    rubric: POSTMORTEM_RUBRIC,
+  },
+  reading: [
+    {
+      title: 'Amazon: Summary of the Amazon S3 Service Disruption in the Northern Virginia Region',
+      href: 'https://aws.amazon.com/message/41926/',
+      note: 'reading club: a mistyped command in the first paragraph, and a write-up that keeps going past it',
+    },
+    {
+      title: 'FAA: statements on the NOTAM system outage',
+      href: 'https://www.faa.gov/newsroom/faa-notam-statement',
+      note: 'reading club: a public account that gives a person’s action as the cause and stops there',
+    },
+    {
+      title: 'Cloudflare: outage on December 5, 2025',
+      href: 'https://blog.cloudflare.com/5-december-2025-outage/',
+      note: 'reading club: a repeat incident, written by a company that says its earlier action items were not finished',
+    },
+    {
+      title: 'NASA: Mars Climate Orbiter Mishap Investigation Board, Phase I report (PDF)',
+      href: 'https://llis.nasa.gov/llis_lib/pdf/1009464main1_0641-mr.pdf',
+      note: 'reading club, from outside software operations: one root cause and eight contributing causes, side by side',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 15: Postmortem Culture: Learning from Failure',
+      href: 'https://sre.google/sre-book/postmortem-culture/',
+      note: 'what blameless means and when a postmortem is owed; read its example alongside your own',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 10: Postmortem Culture: Learning from Failure',
+      href: 'https://sre.google/workbook/postmortem-culture/',
+      note: 'a bad postmortem and a good one for the same incident, taken apart line by line',
+    },
+    {
+      title: 'The Howie Guide to post-incident investigations',
+      href: 'https://docs.pagerduty.com/ops-guides/howie-guide',
+      note: 'how to investigate before you write: who to talk to, what to ask, and how to find what people were looking at',
+    },
+    {
+      title: 'John Allspaw: The Infinite Hows (or, the Dangers of the Five Whys)',
+      href: 'https://www.kitchensoap.com/2014/11/14/the-infinite-hows-or-the-dangers-of-the-five-whys/',
+      note: 'the argument against a single root cause, and for asking "how" where you were about to ask "why"',
+    },
+  ],
+}
+
+export const PHASE_4_LESSONS = [INCIDENT_COMMAND_AND_COMMS, POSTMORTEM_CONTRIBUTING_FACTORS]

@@ -46,7 +46,11 @@ export const REWRITE_FLAW_CATALOG: Readonly<Record<RewriteFlaw, RewriteFlawDefin
   },
 }
 
-function seededShuffle<T>(items: readonly T[], keyPrefix: string, seed: number): readonly T[] {
+export function seededShuffle<T>(
+  items: readonly T[],
+  keyPrefix: string,
+  seed: number
+): readonly T[] {
   const keyed = items.map((item, index) => ({
     item,
     sortKey: hash01(`${keyPrefix}:${seed}:${index}`),
@@ -57,14 +61,16 @@ function seededShuffle<T>(items: readonly T[], keyPrefix: string, seed: number):
     .map((entry) => entry.item)
 }
 
-export function blamingSentencesOf(scenario: PostmortemScenario): readonly BlamingSentence[] {
+export function blamingSentencesOf(
+  scenario: Pick<PostmortemScenario, 'sentences'>
+): readonly BlamingSentence[] {
   return scenario.sentences.filter(
     (sentence): sentence is BlamingSentence => sentence.kind === 'blaming'
   )
 }
 
 export function findSentence(
-  scenario: PostmortemScenario,
+  scenario: Pick<PostmortemScenario, 'sentences'>,
   sentenceId: string
 ): PostmortemSentence | undefined {
   return scenario.sentences.find((sentence) => sentence.id === sentenceId)
@@ -129,7 +135,7 @@ function activeMitigations(
   return mitigations
 }
 
-function seededInt(key: string, seed: number, min: number, max: number): number {
+export function seededInt(key: string, seed: number, min: number, max: number): number {
   return min + Math.floor(hash01(`${key}:${seed}`) * (max - min + 1))
 }
 
@@ -299,8 +305,8 @@ function quarterSummary(
   }
 }
 
-function initialCandidateOrder(
-  scenario: PostmortemScenario,
+export function initialCandidateOrder(
+  scenario: Pick<PostmortemScenario, 'id' | 'sentences'>,
   seed: number
 ): Readonly<Record<string, readonly string[]>> {
   const entries = blamingSentencesOf(scenario).map((sentence) => [
@@ -347,7 +353,7 @@ export function startPostmortem(
 }
 
 export function evaluateMarks(
-  scenario: PostmortemScenario,
+  scenario: Pick<PostmortemScenario, 'sentences'>,
   markedIds: readonly string[]
 ): MarkEvaluation {
   const markedSet = new Set(markedIds)
@@ -396,7 +402,7 @@ export function evaluateMarks(
 }
 
 export function allRewritesPicked(
-  scenario: PostmortemScenario,
+  scenario: Pick<PostmortemScenario, 'sentences'>,
   rewritePicks: Readonly<Record<string, string>>
 ): boolean {
   return blamingSentencesOf(scenario).every((sentence) => {
@@ -406,7 +412,7 @@ export function allRewritesPicked(
 }
 
 export function evaluateRewrites(
-  scenario: PostmortemScenario,
+  scenario: Pick<PostmortemScenario, 'sentences'>,
   rewritePicks: Readonly<Record<string, string>>
 ): RewriteEvaluation {
   const blaming = blamingSentencesOf(scenario)
@@ -462,7 +468,7 @@ export function evaluateRewrites(
   }
 }
 
-function reorder(
+export function reorder(
   order: readonly string[],
   itemId: string,
   toIndex: number

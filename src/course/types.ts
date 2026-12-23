@@ -28,7 +28,10 @@ export interface CheckItem {
    * ranks and picks, `<scenario id>/<journey id, failure id, SLI type, basis, measuring point, or
    * "goal">` for one that writes SLI specifications,
    * `<scenario id>/<sentence id, rewrite flaw id, backlog item id, "marks", "rewrites", "roadmap", or "goal">`
-   * for a postmortem simulation, `<scenario id>/<team id, model id, trap id, response id, "capacity", "toil", "health-report", or "goal">`
+   * for a postmortem simulation that ranks against a roadmap, `<scenario id>/<sentence id, rewrite
+   * flaw id, factor candidate id, factor trap id, action item id, action flaw id, proposal id,
+   * exposure id, "marks", "rewrites", "factors", "action-items", "plan", or "goal">` for a
+   * postmortem review, `<scenario id>/<team id, model id, trap id, response id, "capacity", "toil", "health-report", or "goal">`
    * for an engagement simulation, `<scenario id>/<incident id, mistake kind, "all-correct", action id, replay id, "summaries", "policy", or "goal">`
    * for an aisummary simulation, `<scenario id>/<role, node id, choice id, event id, or "goal">`
    * for a wheel simulation, `<scenario or set id>/<step id, incident id, noise reason, "goal", or "keep">`
@@ -74,7 +77,8 @@ export type LessonDo =
    * from `@sra/engine/slo/scenarios` (docs/design/slo-workbench.md), a journeys scenario from
    * `@sra/engine/journeys/scenarios` (docs/design/everyone-module-3.md, or an SLI specification
    * scenario from the same registry file, docs/design/week-11-slis.md), a postmortem scenario
-   * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md), an engagement
+   * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md, or a postmortem
+   * review from the same registry file, docs/design/week-17-postmortems.md), an engagement
    * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), an
    * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md),
    * a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`

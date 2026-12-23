@@ -98,6 +98,7 @@
     "NOERROR",
     "nofile",
     "noreferrer",
+    "NOTAM",
     "nowatchdog",
     "nums",
     "nvmrc",
