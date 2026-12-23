@@ -1,4 +1,5 @@
 import type { Course, Lesson, SimulationTool } from './types'
+import type { VideoManifest } from './videos'
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
@@ -112,4 +113,37 @@ export function validateCourse(
   }
 
   return problems
+}
+
+export function validateVideos(course: Course, videos: VideoManifest): string[] {
+  const lessonIds = new Set(
+    course.tracks.flatMap((track) =>
+      track.phases.flatMap((phase) =>
+        phase.units.flatMap((unit) => unit.lessons.map((lesson) => lesson.id))
+      )
+    )
+  )
+
+  return Object.entries(videos).flatMap(([lessonId, video]) => {
+    const what = `video for "${lessonId}"`
+    return [
+      ...(lessonIds.has(lessonId) ? [] : [`${what} does not match any lesson id`]),
+      ...(video.src.trim() ? [] : [`${what} has no source`]),
+      ...(video.captions.trim() ? [] : [`${what} has no captions`]),
+      ...(video.transcript.trim() ? [] : [`${what} has no transcript`]),
+      ...(Number.isFinite(video.duration) && video.duration > 0 ? [] : [`${what} has no duration`]),
+      ...video.chapters.flatMap((chapter, index) => {
+        const name = `chapter "${chapter.title}" in the ${what}`
+        const previous = video.chapters[index - 1]
+        return [
+          ...(chapter.title.trim() ? [] : [`chapter ${index + 1} in the ${what} has no title`]),
+          ...(Number.isFinite(chapter.start) && chapter.start >= 0
+            ? []
+            : [`${name} starts before the video does`]),
+          ...(previous && chapter.start <= previous.start ? [`${name} is out of order`] : []),
+          ...(chapter.start >= video.duration ? [`${name} starts past the end of the video`] : []),
+        ]
+      }),
+    ]
+  })
 }

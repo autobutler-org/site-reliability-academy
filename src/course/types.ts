@@ -80,7 +80,7 @@ export interface Lesson {
   title: string
   /** One or two sentences: what the learner does and leaves with. */
   summary: string
-  /** Watch: the written video brief, shown until a video exists (#2 adds the player). Markdown. */
+  /** Watch: the written video brief, shown until `videos.ts` has an entry for this lesson. Markdown. */
   brief?: string
   /** The lesson's own text, shown above the Do step: tool walkthroughs and the like. Markdown. */
   notes?: string

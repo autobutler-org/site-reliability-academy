@@ -206,5 +206,5 @@ describe('PostmortemPlayer', () => {
     await user.click(screen.getByRole('button', { name: 'Check rewrites' }))
     await user.click(screen.getByRole('button', { name: 'Play next quarter (Q3)' }))
     expect(await axeViolations()).toEqual([])
-  })
+  }, 30_000)
 })

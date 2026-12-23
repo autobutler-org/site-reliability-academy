@@ -64,6 +64,33 @@ Every lesson page has the same four parts:
   diagram each needs, and the line that hands off to the exercise. **Videos carry concepts,
   stories and judgment. Never tool walkthroughs or the academy's own screens.** Those go in the
   lesson text, where they can be edited when a tool changes.
+
+  **Adding a video** is one entry in `src/course/videos.ts`, keyed by the lesson's ID. The lesson
+  file is not touched:
+
+  ```ts
+  export const VIDEOS: VideoManifest = {
+    'inkwell-boxes': {
+      src: 'https://…/inkwell-boxes.mp4',
+      captions: 'https://…/inkwell-boxes.vtt', // WebVTT, English
+      transcript: inkwellBoxesTranscript, // Markdown, shown under the player
+      duration: 612, // seconds
+      chapters: [
+        { title: 'The hook', start: 0 }, // one per beat of the brief, start in seconds
+        { title: 'Desired and actual', start: 125 },
+      ],
+    },
+  }
+  ```
+
+  The lesson page then shows the player in place of the brief, with the chapters as buttons that
+  seek and the transcript under it, and remembers where each learner stopped (in their browser,
+  under `sra:video-positions:v1`). Replacing a video is an edit to that entry, and removing the
+  entry returns the lesson to its brief. Keep a long transcript in a Markdown file beside the
+  manifest and import it with `?raw`, as lesson notes are. The course test fails on a key that is
+  not a lesson ID, an entry with no captions or no transcript, and chapters that are out of order
+  or start past `duration`. The player loads the video in CORS mode so that captions on another
+  origin work, so the host must send `Access-Control-Allow-Origin` for both files.
 - **Notes:** the lesson's own text, in `notes`, shown above the Do step. Tool walkthroughs go
   here (`src/course/lessons/notes/follow-the-packet.md` walks through `dig`, `curl -v` and
   `openssl s_client`).

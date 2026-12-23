@@ -27,8 +27,11 @@ import {
   placementFor,
   placementsOf,
   validateCourse,
+  validateVideos,
+  VIDEOS,
   type Course,
   type Lesson,
+  type LessonVideo,
 } from '.'
 
 const CHAPTER_IDS = CHAPTERS.map((chapter) => chapter.id)
@@ -654,5 +657,73 @@ describe('Reliability for Everyone module 9 (#6)', () => {
     expect(lesson.brief).toContain('### Handoff')
     expect(lesson.check.some((item) => /\bwhy\b/i.test(item.text))).toBe(true)
     expect(lesson.reading?.length).toBeGreaterThanOrEqual(4)
+  })
+})
+
+describe('validateVideos', () => {
+  const lessonId = lessonsOf(findTrack(COURSE, 'practitioner')!)[0].id
+  const video: LessonVideo = {
+    src: 'https://videos.example/boxes.mp4',
+    captions: 'https://videos.example/boxes.vtt',
+    transcript: 'A copy that dies comes back.',
+    duration: 600,
+    chapters: [
+      { title: 'The hook', start: 0 },
+      { title: 'Desired and actual', start: 120 },
+      { title: 'Over to you', start: 540 },
+    ],
+  }
+  const problemsFor = (change: Partial<LessonVideo>, id = lessonId) =>
+    validateVideos(COURSE, { [id]: { ...video, ...change } })
+
+  it('accepts the shipped manifest', () => {
+    expect(validateVideos(COURSE, VIDEOS)).toEqual([])
+  })
+
+  it('accepts an entry with captions, a transcript and chapters in order', () => {
+    expect(problemsFor({})).toEqual([])
+    expect(problemsFor({ chapters: [] })).toEqual([])
+  })
+
+  it('rejects a key that is not a lesson id', () => {
+    expect(problemsFor({}, 'no-such-lesson')).toEqual([
+      'video for "no-such-lesson" does not match any lesson id',
+    ])
+    expect(problemsFor({}, 'toString')).toHaveLength(1)
+  })
+
+  it('rejects an entry with no source, captions, transcript or duration', () => {
+    expect(problemsFor({ src: '' })).toEqual([`video for "${lessonId}" has no source`])
+    expect(problemsFor({ captions: ' ' })).toEqual([`video for "${lessonId}" has no captions`])
+    expect(problemsFor({ transcript: '' })).toEqual([`video for "${lessonId}" has no transcript`])
+    expect(problemsFor({ duration: 0, chapters: [] })).toEqual([
+      `video for "${lessonId}" has no duration`,
+    ])
+    expect(problemsFor({ duration: Number.NaN, chapters: [] })).toHaveLength(1)
+  })
+
+  it('rejects chapters that are out of order or repeat a start', () => {
+    const chapters = [
+      { title: 'The hook', start: 0 },
+      { title: 'Over to you', start: 540 },
+      { title: 'Desired and actual', start: 120 },
+      { title: 'Again', start: 120 },
+    ]
+    expect(problemsFor({ chapters })).toEqual([
+      `chapter "Desired and actual" in the video for "${lessonId}" is out of order`,
+      `chapter "Again" in the video for "${lessonId}" is out of order`,
+    ])
+  })
+
+  it('rejects a chapter outside the video or without a title', () => {
+    expect(problemsFor({ chapters: [{ title: 'Late', start: 600 }] })).toEqual([
+      `chapter "Late" in the video for "${lessonId}" starts past the end of the video`,
+    ])
+    expect(problemsFor({ chapters: [{ title: 'Early', start: -1 }] })).toEqual([
+      `chapter "Early" in the video for "${lessonId}" starts before the video does`,
+    ])
+    expect(problemsFor({ chapters: [{ title: '', start: 0 }] })).toEqual([
+      `chapter 1 in the video for "${lessonId}" has no title`,
+    ])
   })
 })

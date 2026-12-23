@@ -196,6 +196,7 @@ describe('a lesson', () => {
     }
     expect(screen.queryByRole('heading', { level: 2, name: 'Keep' })).not.toBeInTheDocument()
     // No video yet, so the written brief stands in.
+    expect(document.querySelector('video')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 3, name: 'The one thing' })).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: "AWS's summary of the April 2011 event" })

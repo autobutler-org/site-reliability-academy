@@ -3,7 +3,14 @@ import { PRACTITIONER } from './practitioner'
 import type { Course, GameLesson, Lesson, Phase, Track, TrackId, Unit } from './types'
 
 export type * from './types'
-export { validateCourse } from './validate'
+export { validateCourse, validateVideos } from './validate'
+export {
+  findVideo,
+  VIDEOS,
+  type LessonVideo,
+  type VideoChapter,
+  type VideoManifest,
+} from './videos'
 
 export const COURSE: Course = { tracks: [PRACTITIONER, EVERYONE] }
 
