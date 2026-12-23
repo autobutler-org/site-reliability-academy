@@ -3,6 +3,7 @@ import { PRACTITIONER } from './practitioner'
 import type { Course, GameLesson, Lesson, Phase, Track, TrackId, Unit } from './types'
 
 export type * from './types'
+export { LESSON_SEEDS, lessonSeed, placementItems, placementSeed } from './placement'
 export { validateCourse, validateVideos } from './validate'
 export {
   findVideo,

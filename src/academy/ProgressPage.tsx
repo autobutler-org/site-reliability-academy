@@ -1,7 +1,12 @@
 import { useState, type ChangeEvent } from 'react'
 
 import { COURSE, lessonsOf } from '../course'
-import { lessonStatus, parseProgress, serializeProgress } from '../progress/progress'
+import {
+  lessonStatus,
+  parseProgress,
+  serializeProgress,
+  type LessonStatus,
+} from '../progress/progress'
 import { useProgress, useProgressStore } from '../progress/react'
 
 /**
@@ -68,12 +73,16 @@ export function ProgressPage() {
 
       <ul className="progress-summary">
         {COURSE.tracks.map((track) => {
-          const lessons = lessonsOf(track)
-          const done = lessons.filter((lesson) => lessonStatus(progress, lesson.id) === 'complete')
+          const statuses = lessonsOf(track).map((lesson) => lessonStatus(progress, lesson.id))
+          const count = (wanted: LessonStatus) =>
+            statuses.filter((status) => status === wanted).length
+          const placedOut = count('placed-out')
           return (
             <li key={track.id}>
-              <strong>{track.title}:</strong> {done.length} of {lessons.length} lessons complete so
-              far. More are being written.
+              <strong>{track.title}:</strong> {count('complete')} of {statuses.length} lessons
+              complete
+              {placedOut > 0 && `, ${placedOut} placed out by a placement check`} so far. More are
+              being written.
             </li>
           )
         })}

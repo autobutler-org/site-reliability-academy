@@ -35,6 +35,11 @@ export interface LessonProgress {
   completedAt?: string
   /** Added in #18 without a version bump: optional, so every earlier save still parses. */
   keep?: LessonKeep
+  /**
+   * ISO timestamp of passing the unit's placement check (#33). Added without a version bump, as
+   * `keep` was: optional, so every earlier save still parses.
+   */
+  placedOutAt?: string
 }
 
 export interface Progress {
@@ -49,7 +54,7 @@ export interface Progress {
   lastLesson?: string
 }
 
-export type LessonStatus = 'not-started' | 'in-progress' | 'complete'
+export type LessonStatus = 'not-started' | 'in-progress' | 'placed-out' | 'complete'
 
 export function emptyProgress(): Progress {
   return { version: PROGRESS_VERSION, lessons: {} }
@@ -127,27 +132,69 @@ export function setKeep(
   })
 }
 
+export function placeOut(progress: Progress, lessonIds: readonly string[], now: Date): Progress {
+  return lessonIds.reduce((next, lessonId) => {
+    const current = entry(next, lessonId)
+    return current.completedAt || current.placedOutAt
+      ? next
+      : withEntry(next, lessonId, { ...current, placedOutAt: now.toISOString() })
+  }, progress)
+}
+
+export function statusLabel(status: LessonStatus): string {
+  switch (status) {
+    case 'not-started':
+      return 'Not started'
+    case 'in-progress':
+      return 'In progress'
+    case 'placed-out':
+      return 'Placed out'
+    case 'complete':
+      return 'Complete'
+    default:
+      return status satisfies never
+  }
+}
+
+export function isDone(status: LessonStatus): boolean {
+  switch (status) {
+    case 'placed-out':
+    case 'complete':
+      return true
+    case 'not-started':
+    case 'in-progress':
+      return false
+    default:
+      return status satisfies never
+  }
+}
+
 export function lessonStatus(progress: Progress, lessonId: string): LessonStatus {
   const current = progress.lessons[lessonId]
   if (!current) return 'not-started'
   if (current.completedAt) return 'complete'
+  if (current.placedOutAt) return 'placed-out'
   return current.startedAt || current.checked.length ? 'in-progress' : 'not-started'
 }
 
-/** The status of a group of lessons (a unit, a phase): complete only when all of them are. */
+/**
+ * The status of a group of lessons (a unit, a phase): complete only when all of them are, and
+ * placed out when all are done but a placement check stood in for at least one.
+ */
 export function groupStatus(progress: Progress, lessons: readonly Lesson[]): LessonStatus {
   if (lessons.length === 0) return 'not-started'
   const statuses = lessons.map((lesson) => lessonStatus(progress, lesson.id))
   if (statuses.every((status) => status === 'complete')) return 'complete'
+  if (statuses.every(isDone)) return 'placed-out'
   return statuses.every((status) => status === 'not-started') ? 'not-started' : 'in-progress'
 }
 
-/** The first lesson in `lessons` that isn't complete, or undefined when all are. */
+/** The first lesson in `lessons` that isn't complete or placed out, or undefined when all are. */
 export function firstIncomplete(
   progress: Progress,
   lessons: readonly Lesson[]
 ): Lesson | undefined {
-  return lessons.find((lesson) => lessonStatus(progress, lesson.id) !== 'complete')
+  return lessons.find((lesson) => !isDone(lessonStatus(progress, lesson.id)))
 }
 
 /**
@@ -173,6 +220,7 @@ export function parseProgress(raw: string): Progress | undefined {
       ...(typeof value.startedAt === 'string' ? { startedAt: value.startedAt } : {}),
       ...(typeof value.completedAt === 'string' ? { completedAt: value.completedAt } : {}),
       ...parseKeep(value.keep),
+      ...(typeof value.placedOutAt === 'string' ? { placedOutAt: value.placedOutAt } : {}),
     }
   }
   return {

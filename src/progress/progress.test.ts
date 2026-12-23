@@ -6,13 +6,17 @@ import {
   firstIncomplete,
   groupStatus,
   lessonStatus,
+  isDone,
   parseProgress,
+  placeOut,
   PROGRESS_KEY,
   serializeProgress,
   setChecked,
   setKeep,
   setComplete,
+  statusLabel,
   visitLesson,
+  type LessonStatus,
 } from './progress'
 import { createProgressStore, type StorageLike } from './store'
 
@@ -129,6 +133,155 @@ describe('a Keep in progress (#18)', () => {
       lessons: { 'inkwell-nines': { checked: ['tenfold'], keep } },
     })
     expect(parseProgress(raw)?.lessons['inkwell-nines']).toEqual({ checked: ['tenfold'] })
+  })
+})
+
+describe('placing out (#33)', () => {
+  const [first, second, third] = PHASE_1_LESSONS
+  const LATER = new Date('2026-12-22T09:00:00Z')
+
+  it('records when each of the week’s lessons was placed out, and nothing else', () => {
+    const progress = placeOut(emptyProgress(), [first.id, second.id], NOW)
+    expect(progress.lessons).toEqual({
+      [first.id]: { checked: [], placedOutAt: NOW.toISOString() },
+      [second.id]: { checked: [], placedOutAt: NOW.toISOString() },
+    })
+    expect(progress.lessons[first.id].keep).toBeUndefined()
+    expect(lessonStatus(progress, first.id)).toBe('placed-out')
+    expect(parseProgress(serializeProgress(progress))).toEqual(progress)
+  })
+
+  it('keeps what the learner had ticked and started, and stays placed out when the lesson is opened', () => {
+    const ticked = setChecked(emptyProgress(), first.id, 'a', true, NOW)
+    const placed = placeOut(ticked, [first.id], LATER)
+    expect(placed.lessons[first.id]).toEqual({
+      checked: ['a'],
+      startedAt: NOW.toISOString(),
+      placedOutAt: LATER.toISOString(),
+    })
+    const opened = visitLesson(placed, first.id, 'practitioner', LATER)
+    expect(lessonStatus(opened, first.id)).toBe('placed-out')
+  })
+
+  it('leaves a completed lesson complete, and does not move an earlier placed-out time', () => {
+    const complete = setComplete(emptyProgress(), first.id, true, NOW)
+    expect(placeOut(complete, [first.id], LATER)).toBe(complete)
+    const placed = placeOut(emptyProgress(), [first.id], NOW)
+    expect(placeOut(placed, [first.id], LATER)).toBe(placed)
+  })
+
+  it('is replaced by complete when the lesson is finished properly', () => {
+    const placed = placeOut(emptyProgress(), [first.id], NOW)
+    const finished = setComplete(placed, first.id, true, LATER)
+    expect(lessonStatus(finished, first.id)).toBe('complete')
+    expect(lessonStatus(setComplete(finished, first.id, false, LATER), first.id)).toBe('placed-out')
+  })
+
+  it('counts as done for a group and for continue, and is never called complete', () => {
+    const placed = placeOut(emptyProgress(), [first.id], NOW)
+    expect(groupStatus(placed, [first])).toBe('placed-out')
+    expect(groupStatus(placed, [first, second])).toBe('in-progress')
+    expect(firstIncomplete(placed, [first, second, third])).toBe(second)
+
+    const mixed = setComplete(placed, second.id, true, NOW)
+    expect(groupStatus(mixed, [first, second])).toBe('placed-out')
+    expect(firstIncomplete(mixed, [first, second])).toBeUndefined()
+    expect(groupStatus(setComplete(mixed, first.id, true, NOW), [first, second])).toBe('complete')
+  })
+
+  it('names every status, and says which ones are done', () => {
+    const statuses: readonly LessonStatus[] = [
+      'not-started',
+      'in-progress',
+      'placed-out',
+      'complete',
+    ]
+    expect(statuses.map(statusLabel)).toEqual([
+      'Not started',
+      'In progress',
+      'Placed out',
+      'Complete',
+    ])
+    expect(statuses.map(isDone)).toEqual([false, false, true, true])
+  })
+
+  it('drops a placed-out time that is not a string and keeps the rest of the lesson', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      lessons: { [first.id]: { checked: ['a'], placedOutAt: true } },
+    })
+    expect(parseProgress(raw)?.lessons[first.id]).toEqual({ checked: ['a'] })
+  })
+
+  it.each([
+    [
+      'a first save, from before Keeps (#40)',
+      {
+        version: 1,
+        lessons: {
+          'inkwell-boxes': {
+            checked: ['explain-self-heal', 'desired-vs-actual'],
+            startedAt: '2026-11-20T08:00:00.000Z',
+            completedAt: '2026-11-20T09:30:00.000Z',
+          },
+          'inkwell-change': { checked: [], startedAt: '2026-11-21T08:00:00.000Z' },
+          'a-lesson-that-was-removed': { checked: ['kept-anyway'] },
+        },
+        lastTrack: 'everyone',
+        lastLesson: 'inkwell-change',
+      },
+    ],
+    [
+      'a save with a Keep (#18)',
+      {
+        version: 1,
+        lessons: {
+          'inkwell-nines': {
+            checked: ['tenfold'],
+            startedAt: '2026-11-25T08:00:00.000Z',
+            completedAt: '2026-11-25T08:40:00.000Z',
+            keep: {
+              kind: 'slo',
+              sli: 'Checkouts that succeed within 2 seconds',
+              target: 0.999,
+              windowDays: 30,
+              chosenAt: '2026-11-25T08:35:00.000Z',
+            },
+          },
+          'follow-the-packet': { checked: [], startedAt: '2026-12-01T10:00:00.000Z' },
+        },
+        lastTrack: 'practitioner',
+        lastLesson: 'follow-the-packet',
+      },
+    ],
+    ['an empty save', { version: 1, lessons: {} }],
+  ])('loads %s exactly as it was written, and writes it back unchanged', (_, saved) => {
+    const raw = JSON.stringify(saved, null, 2)
+    const parsed = parseProgress(raw)
+    expect(parsed).toEqual(saved)
+    expect(parsed && serializeProgress(parsed)).toBe(raw)
+    for (const id of Object.keys(saved.lessons)) {
+      expect(parsed?.lessons[id]).not.toHaveProperty('placedOutAt')
+    }
+    const store = createProgressStore(fakeStorage({ [PROGRESS_KEY]: raw }))
+    expect(store.discardedOnLoad).toBe(false)
+    expect(store.get()).toEqual(saved)
+  })
+
+  it('reads an earlier save’s statuses as it always did', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      lessons: {
+        [first.id]: { checked: [], completedAt: '2026-11-20T09:30:00.000Z' },
+        [second.id]: { checked: ['a'] },
+      },
+    })
+    const parsed = parseProgress(raw)!
+    expect([first, second, third].map((lesson) => lessonStatus(parsed, lesson.id))).toEqual([
+      'complete',
+      'in-progress',
+      'not-started',
+    ])
   })
 })
 

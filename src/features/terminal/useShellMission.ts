@@ -22,14 +22,16 @@ export function useShellMission(mission: Mission, seeded: Seeded) {
 
   const check = useCallback(async () => {
     const current = runtime.current
-    if (!current) return
+    if (!current) return undefined
     const result = await current.probe(mission.probes(seeded))
-    if (runtime.current === current) setObserved(result)
+    if (runtime.current !== current) return undefined
+    setObserved(result)
+    return result
   }, [mission, seeded])
 
   useEffect(() => {
     const terminal = new Terminal(TERMINAL_OPTIONS)
-    const shell = createShellRuntime(check)
+    const shell = createShellRuntime(async () => void (await check()))
     runtime.current = shell
     term.current = terminal
     if (container.current) terminal.open(container.current)
@@ -62,5 +64,5 @@ export function useShellMission(mission: Mission, seeded: Seeded) {
     term.current?.focus()
   }
 
-  return { container, observed, showMe, reset }
+  return { container, observed, check, showMe, reset }
 }

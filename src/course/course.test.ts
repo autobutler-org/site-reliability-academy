@@ -12,7 +12,7 @@ import { findPathSet, PATH_SETS } from '@sra/engine/netpath/scenarios'
 import { REWRITE_FLAWS } from '@sra/engine/postmortem'
 import { findPostmortemScenario, POSTMORTEM_SCENARIOS } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario, SLO_SCENARIOS } from '@sra/engine/slo/scenarios'
-import { MISSIONS } from '@sra/engine/terminal/missions'
+import { findMission, MISSIONS } from '@sra/engine/terminal/missions'
 import { CHAPTERS } from '../content/chapters'
 import { EVERYONE_LESSONS } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
@@ -22,9 +22,13 @@ import {
   findLesson,
   findTrack,
   findUnit,
+  LESSON_SEEDS,
+  lessonSeed,
   lessonsOf,
   neighbors,
   placementFor,
+  placementItems,
+  placementSeed,
   placementsOf,
   validateCourse,
   validateVideos,
@@ -32,6 +36,7 @@ import {
   type Course,
   type Lesson,
   type LessonVideo,
+  type PlacementCheck,
 } from '.'
 
 const CHAPTER_IDS = CHAPTERS.map((chapter) => chapter.id)
@@ -45,6 +50,9 @@ const SCENARIO_IDS = {
   aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
 }
 const MISSION_IDS = MISSIONS.map((mission) => mission.id)
+const PATH_SCENARIO_IDS = Object.fromEntries(
+  PATH_SETS.map((set) => [set.id, set.scenarios.map((scenario) => scenario.id)])
+)
 
 function lesson(id: string, extra: Partial<Lesson> = {}): Lesson {
   return { id, title: id, summary: '', do: { kind: 'text', summary: '' }, check: [], ...extra }
@@ -65,7 +73,9 @@ function withLesson(extra: Lesson): { course: Course; unitId: string; previousId
 
 describe('the course data', () => {
   it('is valid', () => {
-    expect(validateCourse(COURSE, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toEqual([])
+    expect(
+      validateCourse(COURSE, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toEqual([])
   })
 
   it('has both tracks with every phase, week and module from the spec', () => {
@@ -105,7 +115,9 @@ describe('the course data', () => {
 describe('adding a lesson', () => {
   it('needs only data: the new lesson is found, placed and given neighbors', () => {
     const { course, unitId, previousId } = withLesson(lesson('a-brand-new-lesson'))
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toEqual([])
+    expect(
+      validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toEqual([])
     expect(findLesson(course, 'a-brand-new-lesson')?.title).toBe('a-brand-new-lesson')
     const placement = placementFor(course, 'a-brand-new-lesson')!
     expect(placement.unit.id).toBe(unitId)
@@ -116,14 +128,20 @@ describe('adding a lesson', () => {
 describe('validateCourse', () => {
   it('rejects a duplicate lesson id', () => {
     const { course } = withLesson(lesson('inkwell-boxes'))
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson id "inkwell-boxes" is used by two lessons'
-    )
+    expect(
+      validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson id "inkwell-boxes" is used by two lessons')
   })
 
   it('rejects a lesson id that collides with a unit id', () => {
     expect(
-      validateCourse(withLesson(lesson('week-01')).course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)
+      validateCourse(
+        withLesson(lesson('week-01')).course,
+        CHAPTER_IDS,
+        SCENARIO_IDS,
+        MISSION_IDS,
+        PATH_SCENARIO_IDS
+      )
     ).toContain('lesson id "week-01" is already used by a unit')
   })
 
@@ -131,9 +149,9 @@ describe('validateCourse', () => {
     const { course } = withLesson(
       lesson('missing-chapter', { do: { kind: 'game', chapters: ['99-nope'], summary: '' } })
     )
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "missing-chapter" refers to unknown chapter "99-nope"'
-    )
+    expect(
+      validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "missing-chapter" refers to unknown chapter "99-nope"')
   })
 
   it('rejects a dangling scenario reference', () => {
@@ -142,9 +160,9 @@ describe('validateCourse', () => {
         do: { kind: 'simulation', tool: 'decision', scenario: 'nope', summary: '' },
       })
     )
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "missing-scenario" refers to unknown decision scenario "nope"'
-    )
+    expect(
+      validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "missing-scenario" refers to unknown decision scenario "nope"')
   })
 
   it('looks a simulation up in its own tool’s registry', () => {
@@ -153,64 +171,64 @@ describe('validateCourse', () => {
         do: { kind: 'simulation', tool: 'path', scenario: 'nines-half-year', summary: '' },
       })
     ).course
-    expect(validateCourse(wrongTool, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "wrong-tool" refers to unknown path scenario "nines-half-year"'
-    )
+    expect(
+      validateCourse(wrongTool, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-tool" refers to unknown path scenario "nines-half-year"')
     const wrongSlo = withLesson(
       lesson('wrong-slo', {
         do: { kind: 'simulation', tool: 'slo', scenario: 'nines-half-year', summary: '' },
       })
     ).course
-    expect(validateCourse(wrongSlo, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "wrong-slo" refers to unknown slo scenario "nines-half-year"'
-    )
+    expect(
+      validateCourse(wrongSlo, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-slo" refers to unknown slo scenario "nines-half-year"')
     const wrongJourneys = withLesson(
       lesson('wrong-journeys', {
         do: { kind: 'simulation', tool: 'journeys', scenario: 'nines-half-year', summary: '' },
       })
     ).course
-    expect(validateCourse(wrongJourneys, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "wrong-journeys" refers to unknown journeys scenario "nines-half-year"'
-    )
+    expect(
+      validateCourse(wrongJourneys, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-journeys" refers to unknown journeys scenario "nines-half-year"')
     const wrongPostmortem = withLesson(
       lesson('wrong-postmortem', {
         do: { kind: 'simulation', tool: 'postmortem', scenario: 'nines-half-year', summary: '' },
       })
     ).course
-    expect(validateCourse(wrongPostmortem, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "wrong-postmortem" refers to unknown postmortem scenario "nines-half-year"'
-    )
+    expect(
+      validateCourse(wrongPostmortem, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-postmortem" refers to unknown postmortem scenario "nines-half-year"')
     const wrongEngagement = withLesson(
       lesson('wrong-engagement', {
         do: { kind: 'simulation', tool: 'engagement', scenario: 'nines-half-year', summary: '' },
       })
     ).course
-    expect(validateCourse(wrongEngagement, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "wrong-engagement" refers to unknown engagement scenario "nines-half-year"'
-    )
+    expect(
+      validateCourse(wrongEngagement, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-engagement" refers to unknown engagement scenario "nines-half-year"')
     const wrongAiSummary = withLesson(
       lesson('wrong-aisummary', {
         do: { kind: 'simulation', tool: 'aisummary', scenario: 'nines-half-year', summary: '' },
       })
     ).course
-    expect(validateCourse(wrongAiSummary, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "wrong-aisummary" refers to unknown aisummary scenario "nines-half-year"'
-    )
+    expect(
+      validateCourse(wrongAiSummary, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "wrong-aisummary" refers to unknown aisummary scenario "nines-half-year"')
   })
 
   it('rejects a dangling mission reference, and a terminal lesson with no missions', () => {
     const { course } = withLesson(
       lesson('missing-mission', { do: { kind: 'terminal', missions: ['nope'], summary: '' } })
     )
-    expect(validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "missing-mission" refers to unknown mission "nope"'
-    )
+    expect(
+      validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "missing-mission" refers to unknown mission "nope"')
     const empty = withLesson(
       lesson('no-missions', { do: { kind: 'terminal', missions: [], summary: '' } })
     ).course
-    expect(validateCourse(empty, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)).toContain(
-      'lesson "no-missions" lists no missions'
-    )
+    expect(
+      validateCourse(empty, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+    ).toContain('lesson "no-missions" lists no missions')
   })
 
   it('rejects ids that are not kebab-case, and repeated check items', () => {
@@ -222,7 +240,13 @@ describe('validateCourse', () => {
         ],
       })
     )
-    const problems = validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS)
+    const problems = validateCourse(
+      course,
+      CHAPTER_IDS,
+      SCENARIO_IDS,
+      MISSION_IDS,
+      PATH_SCENARIO_IDS
+    )
     expect(problems).toContain('lesson id "Bad_Id" is not kebab-case')
     expect(problems).toContain('check item "one" appears twice in "Bad_Id"')
   })
@@ -725,5 +749,115 @@ describe('validateVideos', () => {
     expect(problemsFor({ chapters: [{ title: '', start: 0 }] })).toEqual([
       `chapter 1 in the video for "${lessonId}" has no title`,
     ])
+  })
+})
+
+describe('placement checks (#33)', () => {
+  const problemsWith = (unitId: string, placement: PlacementCheck) => {
+    const course: Course = structuredClone(COURSE)
+    const unit = course.tracks[0].phases
+      .flatMap((phase) => phase.units)
+      .find((u) => u.id === unitId)!
+    unit.placement = placement
+    return validateCourse(course, CHAPTER_IDS, SCENARIO_IDS, MISSION_IDS, PATH_SCENARIO_IDS)
+  }
+  const DRAWS = [0, 0.25, 0.5, 0.999999]
+
+  it('are declared for weeks 5 and 6, from what each week’s lesson plays', () => {
+    expect(findUnit(COURSE, 'week-05')?.placement).toEqual({
+      tool: 'terminal',
+      missions: ['config-hunt', 'log-one-request'],
+      pass: 2,
+    })
+    const week6 = findUnit(COURSE, 'week-06')?.placement
+    expect(week6?.tool).toBe('path')
+    expect(week6 && placementItems(week6)).toHaveLength(3)
+    expect(findUnit(COURSE, 'week-07')?.placement).toBeUndefined()
+    expect(findUnit(COURSE, 'week-08')?.placement).toBeUndefined()
+  })
+
+  it('rejects a check that names a mission that does not exist, or one the week does not play', () => {
+    expect(problemsWith('week-05', { tool: 'terminal', missions: ['nope'], pass: 1 })).toEqual([
+      'placement check for "week-05" refers to unknown mission "nope"',
+    ])
+    expect(problemsWith('week-05', { tool: 'terminal', missions: ['disk-full'], pass: 1 })).toEqual(
+      ['placement check for "week-05" uses mission "disk-full", which no lesson in the unit plays']
+    )
+  })
+
+  it('rejects a check that names a scenario or a set that does not exist, or a set the week does not play', () => {
+    expect(
+      problemsWith('week-06', {
+        tool: 'path',
+        set: 'follow-the-packet',
+        scenarios: ['old-price', 'nope'],
+        pass: 2,
+      })
+    ).toEqual([
+      'placement check for "week-06" refers to unknown path scenario "follow-the-packet/nope"',
+    ])
+    expect(
+      problemsWith('week-06', { tool: 'path', set: 'nope', scenarios: ['old-price'], pass: 1 })
+    ).toEqual(['placement check for "week-06" refers to unknown path scenario set "nope"'])
+    expect(
+      problemsWith('week-05', {
+        tool: 'path',
+        set: 'follow-the-packet',
+        scenarios: ['old-price'],
+        pass: 1,
+      })
+    ).toEqual([
+      'placement check for "week-05" uses scenario set "follow-the-packet", which no lesson in the unit plays',
+    ])
+  })
+
+  it('rejects an empty check, a repeat, a pass mark it cannot reach, and a week with no lesson', () => {
+    expect(problemsWith('week-05', { tool: 'terminal', missions: [], pass: 1 })).toEqual([
+      'placement check for "week-05" lists nothing to play',
+      'placement check for "week-05" asks for 1 passes out of 0',
+    ])
+    expect(
+      problemsWith('week-05', {
+        tool: 'terminal',
+        missions: ['config-hunt', 'config-hunt'],
+        pass: 3,
+      })
+    ).toEqual([
+      'placement check for "week-05" lists "config-hunt" twice',
+      'placement check for "week-05" asks for 3 passes out of 2',
+    ])
+    expect(
+      problemsWith('week-05', { tool: 'terminal', missions: ['config-hunt'], pass: 0 })
+    ).toEqual(['placement check for "week-05" asks for 0 passes out of 1'])
+    expect(
+      problemsWith('week-08', { tool: 'terminal', missions: ['config-hunt'], pass: 1 })
+    ).toEqual([
+      'placement check for "week-08" has no lesson to place out of',
+      'placement check for "week-08" uses mission "config-hunt", which no lesson in the unit plays',
+    ])
+  })
+
+  it('draws seeds no lesson draws, and no path scenario starts on', () => {
+    for (const draw of DRAWS) {
+      expect(lessonSeed(draw)).toBeLessThan(LESSON_SEEDS)
+      expect(placementSeed(draw)).toBeGreaterThanOrEqual(LESSON_SEEDS)
+      expect(Number.isSafeInteger(placementSeed(draw))).toBe(true)
+    }
+    for (const set of PATH_SETS) {
+      for (const scenario of set.scenarios) expect(scenario.seed).toBeLessThan(LESSON_SEEDS)
+    }
+  })
+
+  it('seeds a different box for each of week 5’s missions than the lesson’s draw does', () => {
+    const week5 = findUnit(COURSE, 'week-05')!.placement!
+    for (const id of placementItems(week5)) {
+      const mission = findMission(id)!
+      expect(mission.runtime).toBe('shell')
+      for (const draw of DRAWS) {
+        expect(mission.seed(placementSeed(draw)).facts, id).not.toEqual(
+          mission.seed(lessonSeed(draw)).facts
+        )
+      }
+    }
   })
 })

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 
 import { findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
 import { findScenario } from '@sra/engine/decision/scenarios'
@@ -14,11 +14,13 @@ import {
   COURSE,
   findLesson,
   findVideo,
+  lessonSeed,
   neighbors,
   placementFor,
   VIDEOS,
   type Lesson,
   type TrackId,
+  type Unit,
 } from '../course'
 import { AiSummaryPlayer } from '../features/aisummary'
 import { EngagementPlayer } from '../features/engagement'
@@ -30,14 +32,16 @@ import { PostmortemPlayer } from '../features/postmortem'
 import { SloWorkbench } from '../features/slo'
 import { Markdown } from '../features/shared/Markdown'
 import {
+  lessonStatus,
   setChecked,
   setComplete,
   setKeep,
   visitLesson,
   type LessonKeep,
+  type LessonStatus,
 } from '../progress/progress'
 import { browserStorage } from '../progress/store'
-import { lessonHref, playHref } from './links'
+import { lessonHref, PLACEMENT_TERMS, placementHref, playHref, unitLabel } from './links'
 import { NotFound } from './NotFound'
 import { ReadingList, TierBadges } from './parts'
 import { RubricKeep } from './RubricKeep'
@@ -48,7 +52,16 @@ const TerminalMissions = lazy(() =>
   import('../features/terminal').then((module) => ({ default: module.TerminalMissions }))
 )
 
-const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
+const randomSeed = () => lessonSeed(Math.random())
+
+function cameFromFailedPlacement(state: unknown): boolean {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'placement' in state &&
+    state.placement === 'failed'
+  )
+}
 
 /** `#/lesson/:lessonId`: Watch, Do, Check, Keep (#41). */
 export function LessonPage() {
@@ -56,6 +69,7 @@ export function LessonPage() {
   const [search] = useSearchParams()
   const store = useProgressStore()
   const progress = useProgress()
+  const location = useLocation()
 
   const lesson = findLesson(COURSE, lessonId)
   const requestedTrack = search.get('track') as TrackId | null
@@ -74,10 +88,7 @@ export function LessonPage() {
   const record = progress.lessons[lesson.id]
   const checked = new Set(record?.checked ?? [])
   const complete = Boolean(record?.completedAt)
-  const unitName =
-    unit.kind === 'capstone'
-      ? 'Capstone'
-      : `${unit.kind === 'week' ? 'Week' : 'Module'} ${unit.number}`
+  const unitName = unitLabel(unit)
 
   return (
     <article className="lesson">
@@ -93,6 +104,15 @@ export function LessonPage() {
 
       <h1>{lesson.title}</h1>
       <p className="lesson-summary">{lesson.summary}</p>
+      {cameFromFailedPlacement(location.state) && (
+        <p className="notice" role="status">
+          The placement check didn't pass this time, and that costs nothing. This is the lesson it
+          would have skipped.
+        </p>
+      )}
+      {unit.placement && (
+        <PlacementNote unit={unit} trackId={track.id} status={lessonStatus(progress, lesson.id)} />
+      )}
 
       <section aria-labelledby="watch">
         <h2 id="watch">Watch</h2>
@@ -180,6 +200,42 @@ export function LessonPage() {
       </nav>
     </article>
   )
+}
+
+function PlacementNote({
+  unit,
+  trackId,
+  status,
+}: {
+  unit: Unit
+  trackId: TrackId
+  status: LessonStatus
+}) {
+  switch (status) {
+    case 'complete':
+      return null
+    case 'placed-out':
+      return (
+        <p className="notice">
+          <strong>Placed out.</strong> You passed this week's placement check, so it counts as done,
+          and your portfolio entry for it stays empty. You can still play it: mark the lesson
+          complete below, and complete replaces placed out.
+        </p>
+      )
+    case 'not-started':
+    case 'in-progress':
+      return (
+        <p className="notice">
+          Already know this?{' '}
+          <Link to={placementHref(unit.id, trackId)}>
+            Take the {unitLabel(unit).toLowerCase()} placement check
+          </Link>
+          . {PLACEMENT_TERMS}
+        </p>
+      )
+    default:
+      return status satisfies never
+  }
 }
 
 function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {

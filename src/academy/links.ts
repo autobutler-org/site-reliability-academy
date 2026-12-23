@@ -1,6 +1,6 @@
 import type { ExerciseId } from '@sra/domain/ids'
 
-import { COURSE, findLesson, findTrack, lessonsOf, type TrackId } from '../course'
+import { COURSE, findLesson, findTrack, lessonsOf, type TrackId, type Unit } from '../course'
 import { firstIncomplete, type Progress } from '../progress/progress'
 
 /** Hash route for an exercise in the acts-and-modules curriculum. */
@@ -11,6 +11,18 @@ export function exerciseHref(exerciseId: ExerciseId): string {
 /** Hash route for a lesson, carrying the track it was opened from (a lesson can be in both). */
 export function lessonHref(lessonId: string, trackId?: TrackId): string {
   return trackId ? `/lesson/${lessonId}?track=${trackId}` : `/lesson/${lessonId}`
+}
+
+export function unitLabel(unit: Unit): string {
+  if (unit.kind === 'capstone') return 'Capstone'
+  return `${unit.kind === 'week' ? 'Week' : 'Module'} ${unit.number}`
+}
+
+export const PLACEMENT_TERMS =
+  'Passing marks the week done; your portfolio entry for it stays empty.'
+
+export function placementHref(unitId: string, trackId: TrackId): string {
+  return `/placement/${unitId}?track=${trackId}`
 }
 
 /**

@@ -1,15 +1,45 @@
 import { Link, Navigate, NavLink, useParams } from 'react-router'
 
-import { COURSE, findTrack, type Unit } from '../course'
-import { groupStatus, lessonStatus } from '../progress/progress'
-import { lessonHref } from './links'
+import { COURSE, findTrack, type TrackId, type Unit } from '../course'
+import { groupStatus, lessonStatus, type LessonStatus } from '../progress/progress'
+import { lessonHref, PLACEMENT_TERMS, placementHref, unitLabel } from './links'
 import { ReadingList, StatusMark, TierBadges } from './parts'
 import { PolicyNotice } from './PolicyNotice'
 import { useProgress } from '../progress/react'
 
-function unitLabel(unit: Unit): string {
-  if (unit.kind === 'capstone') return 'Capstone'
-  return `${unit.kind === 'week' ? 'Week' : 'Module'} ${unit.number}`
+function PlacementLine({
+  unit,
+  trackId,
+  status,
+}: {
+  unit: Unit
+  trackId: TrackId
+  status: LessonStatus
+}) {
+  switch (status) {
+    case 'complete':
+      return null
+    case 'placed-out':
+      return (
+        <p className="unit-meta">
+          <strong>Placed out.</strong> This week counts as done, and your portfolio entry for it
+          stays empty. You can still play it.
+        </p>
+      )
+    case 'not-started':
+    case 'in-progress':
+      return (
+        <p className="unit-meta">
+          Already know this?{' '}
+          <Link to={placementHref(unit.id, trackId)}>
+            Take the {unitLabel(unit).toLowerCase()} placement check
+          </Link>
+          . {PLACEMENT_TERMS}
+        </p>
+      )
+    default:
+      return status satisfies never
+  }
 }
 
 /** `#/course/:trackId`: the whole track, phase by phase, with the learner's progress (#42). */
@@ -113,6 +143,13 @@ export function CourseMap() {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {unit.placement && (
+                    <PlacementLine
+                      unit={unit}
+                      trackId={track.id}
+                      status={groupStatus(progress, unit.lessons)}
+                    />
                   )}
                 </li>
               ))}
