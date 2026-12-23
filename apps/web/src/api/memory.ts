@@ -24,6 +24,7 @@ import {
   GradeRecordListResponseSchema,
   IngestAlertmanagerRequestSchema,
   IngestAlertmanagerResponseSchema,
+  LectureQuizResultSchema,
   LogoutResponseSchema,
   MeResponseSchema,
   MessageSchema,
@@ -39,6 +40,7 @@ import {
   SessionSchema,
   SignedPlaybackResponseSchema,
   SilenceAlertRequestSchema,
+  SubmitLectureQuizRequestSchema,
   VideoManifestResponseSchema,
   type ActId,
   type ActReviewSummary,
@@ -70,6 +72,8 @@ import {
   type IngestAlertmanagerResponse,
   type Learner,
   type LectureId,
+  type LectureQuizQuestionResult,
+  type LectureQuizResult,
   type LogoutResponse,
   type MeResponse,
   type Message,
@@ -92,10 +96,11 @@ import {
   type SilenceAlertRequest,
   type StartAttemptRequest,
   type SubmitAttemptRequest,
+  type SubmitLectureQuizRequest,
   type VideoManifestEntry,
   type VideoManifestResponse,
 } from '@sra/domain/contract'
-import { standing } from '@sra/domain/course'
+import { standing, type LectureQuizQuestion } from '@sra/domain/course'
 import { canAccess } from '@sra/domain/entitlements'
 import { assertNever } from '@sra/domain/exhaustive'
 import { parseAttemptId, parseLearnerId, parseMessageId } from '@sra/domain/ids'
@@ -115,6 +120,11 @@ export type MemoryExercise = {
   readonly actId?: ActId
 }
 
+export type MemoryLectureQuiz = {
+  readonly lectureId: LectureId
+  readonly questions: readonly LectureQuizQuestion[]
+}
+
 export type MemoryApiClientOptions = {
   readonly learner?: Learner
   readonly grades?: readonly Grade[]
@@ -125,6 +135,7 @@ export type MemoryApiClientOptions = {
   readonly prevention?: readonly PreventionStatus[]
   readonly favors?: readonly FavorRecord[]
   readonly videos?: readonly VideoManifestEntry[]
+  readonly quizzes?: readonly MemoryLectureQuiz[]
   readonly entitlements?: readonly Entitlement[]
   readonly now?: () => number
   readonly gradeAttempt?: (
@@ -230,6 +241,17 @@ const defaultVideos = (): readonly VideoManifestEntry[] =>
         kind: 'brief',
         lectureId: lecture.id,
       }))
+    )
+  )
+
+const defaultQuizzes = (): readonly MemoryLectureQuiz[] =>
+  outlineActs().flatMap((act) =>
+    act.modules.flatMap((module) =>
+      module.lectures.flatMap((lecture) =>
+        lecture.quiz && lecture.quiz.length > 0
+          ? [{ lectureId: lecture.id, questions: lecture.quiz }]
+          : []
+      )
     )
   )
 
@@ -433,6 +455,9 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
   const fork: ForkConnection = options.fork ?? { status: 'not_connected' }
   const prevention = options.prevention ?? []
   const videos = options.videos ?? defaultVideos()
+  const quizzes = new Map(
+    (options.quizzes ?? defaultQuizzes()).map((quiz) => [quiz.lectureId, quiz] as const)
+  )
 
   const emptyState: MemoryState = {
     signedIn: false,
@@ -996,6 +1021,94 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     )
   }
 
+  const submitLectureQuiz = async (
+    lectureId: LectureId,
+    request: SubmitLectureQuizRequest
+  ): Promise<Result<LectureQuizResult, ApiError>> => {
+    const submission = validateRequest(
+      parseWith(SubmitLectureQuizRequestSchema)(request),
+      'lecture quiz submission'
+    )
+    if (submission.kind === 'err') return submission
+
+    const quiz = quizzes.get(lectureId)
+    if (quiz === undefined || quiz.questions.length === 0) {
+      return err({ code: 'not_found', message: `No quiz for lecture ${lectureId}` })
+    }
+
+    const answerByQuestion = new Map<string, string>()
+    for (const answer of submission.value.answers) {
+      if (answerByQuestion.has(answer.questionId)) {
+        return err({
+          code: 'bad_request',
+          message: `Duplicate answer for question ${answer.questionId}`,
+        })
+      }
+      answerByQuestion.set(answer.questionId, answer.selectedOptionId)
+    }
+
+    const questionIds = new Set(quiz.questions.map((question) => question.id))
+    for (const answeredId of answerByQuestion.keys()) {
+      if (!questionIds.has(answeredId)) {
+        return err({
+          code: 'bad_request',
+          message: `Unknown question ${answeredId} for lecture ${lectureId}`,
+        })
+      }
+    }
+
+    const results: LectureQuizQuestionResult[] = []
+    for (const question of quiz.questions) {
+      const selectedOptionId = answerByQuestion.get(question.id)
+      if (selectedOptionId === undefined) {
+        return err({
+          code: 'bad_request',
+          message: `Missing answer for question ${question.id}`,
+        })
+      }
+      if (!question.options.some((option) => option.id === selectedOptionId)) {
+        return err({
+          code: 'bad_request',
+          message: `Unknown option ${selectedOptionId} for question ${question.id}`,
+        })
+      }
+      results.push({
+        questionId: question.id,
+        selectedOptionId,
+        correct: selectedOptionId === question.correctOptionId,
+        explanation: question.explanation,
+      })
+    }
+
+    const correctCount = results.filter((entry) => entry.correct).length
+    const outcome: Outcome = correctCount === results.length ? 'passed' : 'failed'
+    const gradedAt = clock()
+    state = {
+      ...state,
+      gradeRecords: [
+        ...state.gradeRecords,
+        {
+          component: 'lecture_quiz',
+          lectureId,
+          outcome,
+          gradedBy: 'api',
+          gradedAt,
+        },
+      ],
+    }
+
+    return validateContract(
+      parseWith(LectureQuizResultSchema)({
+        lectureId,
+        gradedAt,
+        outcome,
+        correctCount,
+        totalCount: results.length,
+        results,
+      })
+    )
+  }
+
   const listEntitlements = async (): Promise<Result<EntitlementListResponse, ApiError>> =>
     validateContract(parseWith(EntitlementListResponseSchema)({ entitlements: state.entitlements }))
 
@@ -1047,6 +1160,7 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     listFavors: whenSignedIn(listFavors),
     getVideoManifest,
     signPlayback: whenSignedIn(signPlayback),
+    submitLectureQuiz: whenSignedIn(submitLectureQuiz),
     listEntitlements: whenSignedIn(listEntitlements),
     createCheckoutSession: whenSignedIn(createCheckoutSession),
     createBillingPortalSession: whenSignedIn(createBillingPortalSession),

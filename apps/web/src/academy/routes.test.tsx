@@ -44,6 +44,7 @@ describe('ACADEMY_ROUTES', () => {
       '/course',
       '/course/:trackId',
       '/acts',
+      '/lecture/:lectureId',
       '/exercise/:exerciseId',
       '/lesson/:lessonId',
       '/placement/:unitId',
@@ -97,6 +98,11 @@ describe('AcademyRoutes', () => {
   it('renders an exercise page at /exercise/:exerciseId', () => {
     renderRoute('/exercise/outage-1-1')
     expect(screen.getByRole('heading', { level: 1, name: 'Module 1.1 outage' })).toBeInTheDocument()
+  })
+
+  it('renders the lecture page route at /lecture/:lectureId', () => {
+    renderRoute('/lecture/unknown-lecture')
+    expect(screen.getByRole('heading', { level: 1, name: 'Lecture not found' })).toBeInTheDocument()
   })
 
   it('renders an existing bookmarked lesson at /lesson/:lessonId', () => {

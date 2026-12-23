@@ -15,6 +15,7 @@ import {
   SilenceAlertRequestSchema,
   StartAttemptRequestSchema,
   SubmitAttemptRequestSchema,
+  SubmitLectureQuizRequestSchema,
   VideoManifestEntrySchema,
   type AlertId,
   type ApiError,
@@ -203,6 +204,19 @@ const createStubServerFetch = (backing: ApiClient, sessions: ApiClient): FetchLi
       return reply(
         await backing.signPlayback(must(parseLectureId(decodeURIComponent(playbackMatch[1]))))
       )
+    }
+
+    const quizMatch = /^\/lectures\/([^/]+)\/quiz$/.exec(path)
+    if (method === 'POST' && quizMatch?.[1] !== undefined) {
+      const submission = parseWith(SubmitLectureQuizRequestSchema)(parseBody(init))
+      return submission.kind === 'err'
+        ? badRequest('Invalid lecture quiz submission')
+        : reply(
+            await backing.submitLectureQuiz(
+              must(parseLectureId(decodeURIComponent(quizMatch[1]))),
+              submission.value
+            )
+          )
     }
 
     if (method === 'POST' && path === '/runner/report') {
@@ -1549,6 +1563,128 @@ describe.each(implementations)('ApiClient video contract ($name)', ({ create }) 
       expect(isErr(signed)).toBe(true)
       if (signed.kind === 'err') expect(signed.error.code).toBe('not_found')
     }
+  })
+
+  it('grades lecture quizzes deterministically with unlimited retries and records lecture_quiz grades', async () => {
+    const quizzes = [
+      {
+        lectureId: filmedLectureId,
+        questions: [
+          {
+            id: 'q-1',
+            prompt: 'What is an SLO?',
+            options: [
+              { id: 'opt-target', label: 'A reliability target over an SLI' },
+              { id: 'opt-ticket', label: 'A support ticket queue' },
+            ],
+            correctOptionId: 'opt-target',
+            explanation: 'An SLO sets a target over a user-facing SLI.',
+          },
+          {
+            id: 'q-2',
+            prompt: 'What happens when error budget runs low?',
+            options: [
+              { id: 'opt-slow', label: 'Slow risky releases and focus on reliability' },
+              { id: 'opt-ignore', label: 'Delete alerts until next quarter' },
+            ],
+            correctOptionId: 'opt-slow',
+            explanation:
+              'Teams use error budget policy to balance release velocity and reliability.',
+          },
+        ],
+      },
+    ]
+    const client = create({ quizzes })
+
+    const failed = must(
+      await client.submitLectureQuiz(filmedLectureId, {
+        answers: [
+          { questionId: 'q-1', selectedOptionId: 'opt-target' },
+          { questionId: 'q-2', selectedOptionId: 'opt-ignore' },
+        ],
+      })
+    )
+    expect(failed.outcome).toBe('failed')
+    expect(failed.correctCount).toBe(1)
+    expect(failed.totalCount).toBe(2)
+    expect(failed.results).toEqual([
+      {
+        questionId: 'q-1',
+        selectedOptionId: 'opt-target',
+        correct: true,
+        explanation: 'An SLO sets a target over a user-facing SLI.',
+      },
+      {
+        questionId: 'q-2',
+        selectedOptionId: 'opt-ignore',
+        correct: false,
+        explanation: 'Teams use error budget policy to balance release velocity and reliability.',
+      },
+    ])
+
+    const passed = must(
+      await client.submitLectureQuiz(filmedLectureId, {
+        answers: [
+          { questionId: 'q-1', selectedOptionId: 'opt-target' },
+          { questionId: 'q-2', selectedOptionId: 'opt-slow' },
+        ],
+      })
+    )
+    expect(passed.outcome).toBe('passed')
+    expect(passed.correctCount).toBe(2)
+
+    const records = must(await client.listGradeRecords()).grades
+    expect(records).toEqual([
+      {
+        component: 'lecture_quiz',
+        lectureId: filmedLectureId,
+        outcome: 'failed',
+        gradedBy: 'api',
+        gradedAt: failed.gradedAt,
+      },
+      {
+        component: 'lecture_quiz',
+        lectureId: filmedLectureId,
+        outcome: 'passed',
+        gradedBy: 'api',
+        gradedAt: passed.gradedAt,
+      },
+    ])
+    expect(must(await client.getMe()).grades).toEqual([])
+
+    const missingLecture = await client.submitLectureQuiz(unknownLectureId, {
+      answers: [{ questionId: 'q-1', selectedOptionId: 'opt-target' }],
+    })
+    expect(isErr(missingLecture) && missingLecture.error.code).toBe('not_found')
+
+    const incomplete = await client.submitLectureQuiz(filmedLectureId, {
+      answers: [{ questionId: 'q-1', selectedOptionId: 'opt-target' }],
+    })
+    expect(isErr(incomplete) && incomplete.error.code).toBe('bad_request')
+
+    const unknownOption = await client.submitLectureQuiz(filmedLectureId, {
+      answers: [
+        { questionId: 'q-1', selectedOptionId: 'opt-nope' },
+        { questionId: 'q-2', selectedOptionId: 'opt-slow' },
+      ],
+    })
+    expect(isErr(unknownOption) && unknownOption.error.code).toBe('bad_request')
+
+    const duplicate = await client.submitLectureQuiz(filmedLectureId, {
+      answers: [
+        { questionId: 'q-1', selectedOptionId: 'opt-target' },
+        { questionId: 'q-1', selectedOptionId: 'opt-target' },
+      ],
+    })
+    expect(isErr(duplicate) && duplicate.error.code).toBe('bad_request')
+
+    const unknownQuestion = await client.submitLectureQuiz(filmedLectureId, {
+      answers: [
+        { questionId: 'q-1', selectedOptionId: 'opt-target' },
+        { questionId: 'q-99', selectedOptionId: 'opt-slow' },
+      ],
+    })
+    expect(isErr(unknownQuestion) && unknownQuestion.error.code).toBe('bad_request')
   })
 })
 

@@ -1,0 +1,101 @@
+.player {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+  background: var(--text);
+}
+
+.chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.current {
+  border-radius: var(--radius);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.transcript summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.transcriptBody {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.transcriptLink {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.briefFallback {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.briefHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.briefNote {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.brief pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.placeholder {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.statusBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.statusText {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.alertText {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--text-sm);
+}

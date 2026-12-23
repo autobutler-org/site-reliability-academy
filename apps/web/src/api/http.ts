@@ -10,6 +10,7 @@ import {
   FavorListResponseSchema,
   GradeRecordListResponseSchema,
   IngestAlertmanagerResponseSchema,
+  LectureQuizResultSchema,
   LogoutResponseSchema,
   MeResponseSchema,
   MessageSchema,
@@ -43,6 +44,7 @@ import {
   type IngestAlertmanagerRequest,
   type IngestAlertmanagerResponse,
   type LectureId,
+  type LectureQuizResult,
   type LogoutRequest,
   type LogoutResponse,
   type MeResponse,
@@ -61,6 +63,7 @@ import {
   type SilenceAlertRequest,
   type StartAttemptRequest,
   type SubmitAttemptRequest,
+  type SubmitLectureQuizRequest,
   type VideoManifestResponse,
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
@@ -342,6 +345,16 @@ export const createHttpApiClient = (options: HttpApiClientOptions): ApiClient =>
         'POST',
         `/lectures/${encodeURIComponent(lectureId)}/playback`,
         SignedPlaybackResponseSchema
+      ),
+    submitLectureQuiz: (
+      lectureId: LectureId,
+      request: SubmitLectureQuizRequest
+    ): Promise<Result<LectureQuizResult, ApiError>> =>
+      mutate(
+        'POST',
+        `/lectures/${encodeURIComponent(lectureId)}/quiz`,
+        LectureQuizResultSchema,
+        request
       ),
     listEntitlements: (): Promise<Result<EntitlementListResponse, ApiError>> =>
       requestJson(config, 'GET', '/me/entitlements', EntitlementListResponseSchema),

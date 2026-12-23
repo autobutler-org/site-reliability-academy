@@ -95,9 +95,64 @@ const duplicated = (acts: readonly Act[]): readonly ActProblem[] => {
   )
 }
 
+const quizProblems = (acts: readonly Act[]): readonly ActProblem[] =>
+  acts.flatMap((act, actIndex): readonly ActProblem[] =>
+    act.modules.flatMap((module, moduleIndex): readonly ActProblem[] =>
+      module.lectures.flatMap((lecture, lectureIndex): readonly ActProblem[] => {
+        const questions = lecture.quiz ?? []
+        return questions.flatMap((question, questionIndex): readonly ActProblem[] => {
+          const basePath: Path = [
+            'modules',
+            moduleIndex,
+            'lectures',
+            lectureIndex,
+            'quiz',
+            questionIndex,
+          ]
+          const duplicateQuestion: readonly ActProblem[] = questions
+            .slice(0, questionIndex)
+            .some((earlier) => earlier.id === question.id)
+            ? [
+                {
+                  act: actIndex,
+                  path: [...basePath, 'id'],
+                  message: `duplicate quiz question id "${question.id}"`,
+                },
+              ]
+            : []
+          const duplicateOptions: readonly ActProblem[] = question.options.flatMap(
+            (option, optionIndex) =>
+              question.options.slice(0, optionIndex).some((earlier) => earlier.id === option.id)
+                ? [
+                    {
+                      act: actIndex,
+                      path: [...basePath, 'options', optionIndex, 'id'],
+                      message: `duplicate quiz option id "${option.id}"`,
+                    },
+                  ]
+                : []
+          )
+          const missingCorrect: readonly ActProblem[] = question.options.some(
+            (option) => option.id === question.correctOptionId
+          )
+            ? []
+            : [
+                {
+                  act: actIndex,
+                  path: [...basePath, 'correctOptionId'],
+                  message: `correctOptionId "${question.correctOptionId}" does not match any option`,
+                },
+              ]
+          return [...duplicateQuestion, ...duplicateOptions, ...missingCorrect]
+        })
+      })
+    )
+  )
+
 const problemsIn = (acts: readonly Act[]): readonly ActProblem[] => [
   ...misnumbered(acts),
   ...duplicated(acts),
+  ...quizProblems(acts),
 ]
 
 export const parse = (raw: unknown): Result<Course, readonly ContentError[]> =>

@@ -1,6 +1,6 @@
 import { notStarted, transition } from '@sra/domain/attempt'
 import type { Attempt, AttemptId, ExerciseId, Learner } from '@sra/domain/contract'
-import { parseAttemptId, parseExerciseId, parseLearnerId } from '@sra/domain/ids'
+import { parseAttemptId, parseExerciseId, parseLearnerId, parseLectureId } from '@sra/domain/ids'
 import { seedFromKey } from '@sra/domain/random'
 import { err, ok } from '@sra/domain/result'
 import { describe, expect, it } from 'vitest'
@@ -28,7 +28,7 @@ import {
   type MigrationStep,
 } from './persistence'
 import { initialAppState, update } from './reducer'
-import { getExerciseState, selectActiveAttempt } from './selectors'
+import { getExerciseState, getLectureState, selectActiveAttempt } from './selectors'
 import { clearAppState, loadAppState, saveAppState, type StorageLike } from './storage'
 
 const must = <T>(
@@ -155,6 +155,7 @@ describe('application state persistence and migration', () => {
           pause: { status: 'paused', pausedAt: 2_000, totalPausedMs: 500 },
         },
       ],
+      lectures: [],
     })
 
     expect(getExerciseState(hydrated, OUTAGE_ID).phase).toEqual({
@@ -304,10 +305,63 @@ describe('application state persistence and migration', () => {
     ])
     expect(getExerciseState(loaded.state, OUTAGE_ID).phase).toEqual({ status: 'idle' })
 
-    expect(toPersistedState(loaded.state).version).toBe(2)
+    expect(toPersistedState(loaded.state).version).toBe(APP_STATE_VERSION)
     expect(parseAppState(serializeAppState(toPersistedState(loaded.state)))).toEqual(
       ok(toPersistedState(loaded.state))
     )
+
+    const savedV2 = {
+      version: 2,
+      learner: LEARNER,
+      grades: savedV1.grades,
+      exercises: [],
+    }
+    const v2Storage = createFakeStorage({ [APP_STATE_KEY]: JSON.stringify(savedV2) })
+    const loadedV2 = loadAppState(v2Storage)
+    expect(loadedV2.status).toBe('loaded')
+    expect(loadedV2.state.lectures).toEqual([])
+    expect(toPersistedState(loadedV2.state).version).toBe(3)
+
+    const lectureId = must(parseLectureId('lecture-1-1-1'))
+    let withLecture = update(loadedV2.state, {
+      type: 'lecture_video_position_changed',
+      lectureId,
+      positionSeconds: 142.8,
+    }).state
+    withLecture = update(withLecture, {
+      type: 'lecture_quiz_submitted',
+      lectureId,
+      result: {
+        lectureId,
+        gradedAt: 5_000,
+        outcome: 'passed',
+        correctCount: 1,
+        totalCount: 1,
+        results: [
+          {
+            questionId: 'q-1',
+            selectedOptionId: 'opt-a',
+            correct: true,
+            explanation: 'Correct.',
+          },
+        ],
+      },
+    }).state
+
+    const roundTripped = parseAppState(serializeAppState(toPersistedState(withLecture)))
+    expect(roundTripped.kind).toBe('ok')
+    if (roundTripped.kind === 'ok') {
+      const hydratedLecture = getLectureState(hydrateAppState(roundTripped.value), lectureId)
+      expect(hydratedLecture.positionSeconds).toBe(142)
+      expect(hydratedLecture.playback).toEqual({ status: 'idle' })
+      expect(hydratedLecture.quiz.phase).toMatchObject({
+        status: 'graded',
+        result: { outcome: 'passed', correctCount: 1 },
+      })
+      expect(hydratedLecture.quiz.answers).toEqual([
+        { questionId: 'q-1', selectedOptionId: 'opt-a' },
+      ])
+    }
 
     const notStartedSave = {
       ...savedV1,

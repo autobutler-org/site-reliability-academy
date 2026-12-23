@@ -1,5 +1,14 @@
 import { transition } from '@sra/domain/attempt'
-import type { Alert, AlertId, Attempt, ExerciseId, Grade } from '@sra/domain/contract'
+import type {
+  Alert,
+  AlertId,
+  Attempt,
+  ExerciseId,
+  Grade,
+  LectureId,
+  LectureQuizChoice,
+  SignedPlaybackResponse,
+} from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 
 import { toPersistedState } from './persistence'
@@ -10,8 +19,11 @@ import type {
   AppState,
   ExerciseAlertsState,
   ExerciseState,
+  LectureQuizState,
+  LectureState,
   PauseState,
   PendingAlertAction,
+  SignedPlaybackState,
   UpdateResult,
 } from './types'
 
@@ -36,10 +48,25 @@ export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
   alerts: emptyAlertsState(),
 })
 
+export const emptyLectureQuizState = (): LectureQuizState => ({
+  answers: [],
+  phase: { status: 'idle' },
+  error: null,
+})
+
+export const emptyLectureState = (lectureId: LectureId): LectureState => ({
+  lectureId,
+  positionSeconds: 0,
+  playback: { status: 'idle' },
+  quiz: emptyLectureQuizState(),
+})
+
 export const initialAppState = (): AppState => ({
   session: { status: 'anonymous' },
   grades: [],
   exercises: [],
+  videoManifest: { status: 'idle' },
+  lectures: [],
   storage: { status: 'ok' },
 })
 
@@ -71,6 +98,51 @@ const withExercise = (state: AppState, next: ExerciseState): AppState => ({
   ...state,
   exercises: replaceExercise(state.exercises, next),
 })
+
+const findOrCreateLecture = (state: AppState, lectureId: LectureId): LectureState =>
+  state.lectures.find((entry) => entry.lectureId === lectureId) ?? emptyLectureState(lectureId)
+
+const replaceLecture = (
+  lectures: readonly LectureState[],
+  next: LectureState
+): readonly LectureState[] => {
+  const exists = lectures.some((entry) => entry.lectureId === next.lectureId)
+  return exists
+    ? lectures.map((entry) => (entry.lectureId === next.lectureId ? next : entry))
+    : [...lectures, next]
+}
+
+const withLecture = (state: AppState, next: LectureState): AppState => ({
+  ...state,
+  lectures: replaceLecture(state.lectures, next),
+})
+
+const previousPlayback = (playback: SignedPlaybackState): SignedPlaybackResponse | null => {
+  switch (playback.status) {
+    case 'idle':
+      return null
+    case 'loading':
+    case 'error':
+      return playback.previous
+    case 'ready':
+      return playback.playback
+    default:
+      return assertNever(playback)
+  }
+}
+
+const upsertQuizAnswer = (
+  answers: readonly LectureQuizChoice[],
+  questionId: string,
+  selectedOptionId: string
+): readonly LectureQuizChoice[] => {
+  const exists = answers.some((entry) => entry.questionId === questionId)
+  return exists
+    ? answers.map((entry) =>
+        entry.questionId === questionId ? { questionId, selectedOptionId } : entry
+      )
+    : [...answers, { questionId, selectedOptionId }]
+}
 
 const appendHistory = (
   history: readonly Attempt[],
@@ -709,6 +781,168 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         withExercise(state, {
           ...exercise,
           alerts: { ...exercise.alerts, error: null },
+        })
+      )
+    }
+
+    case 'video_manifest_requested': {
+      if (state.videoManifest.status === 'loading') return noEffects(state)
+      return {
+        state: { ...state, videoManifest: { status: 'loading' } },
+        effects: [{ type: 'api_get_video_manifest' }],
+      }
+    }
+
+    case 'video_manifest_loaded':
+      return noEffects({
+        ...state,
+        videoManifest: { status: 'ready', entries: event.entries },
+      })
+
+    case 'video_manifest_failed':
+      return noEffects({
+        ...state,
+        videoManifest: { status: 'error', error: event.error },
+      })
+
+    case 'lecture_playback_requested': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      if (lecture.playback.status === 'loading') return noEffects(state)
+      return {
+        state: withLecture(state, {
+          ...lecture,
+          playback: { status: 'loading', previous: previousPlayback(lecture.playback) },
+        }),
+        effects: [{ type: 'api_sign_playback', lectureId: event.lectureId }],
+      }
+    }
+
+    case 'lecture_playback_loaded': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      return noEffects(
+        withLecture(state, {
+          ...lecture,
+          playback: { status: 'ready', playback: event.playback },
+        })
+      )
+    }
+
+    case 'lecture_playback_failed': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      return noEffects(
+        withLecture(state, {
+          ...lecture,
+          playback: {
+            status: 'error',
+            error: event.error,
+            previous: previousPlayback(lecture.playback),
+          },
+        })
+      )
+    }
+
+    case 'lecture_video_position_changed': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      const normalized = Number.isFinite(event.positionSeconds)
+        ? Math.max(0, Math.floor(event.positionSeconds))
+        : 0
+      if (lecture.positionSeconds === normalized) return noEffects(state)
+      return withSave(withLecture(state, { ...lecture, positionSeconds: normalized }))
+    }
+
+    case 'lecture_quiz_answer_selected': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      if (lecture.quiz.phase.status === 'submitting') return noEffects(state)
+      const nextAnswers = upsertQuizAnswer(lecture.quiz.answers, event.questionId, event.optionId)
+      return noEffects(
+        withLecture(state, {
+          ...lecture,
+          quiz: {
+            ...lecture.quiz,
+            answers: nextAnswers,
+            error: null,
+          },
+        })
+      )
+    }
+
+    case 'lecture_quiz_submit_requested': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      if (lecture.quiz.phase.status === 'submitting' || lecture.quiz.answers.length === 0) {
+        return noEffects(state)
+      }
+      const lastResult = lecture.quiz.phase.status === 'graded' ? lecture.quiz.phase.result : null
+      return {
+        state: withLecture(state, {
+          ...lecture,
+          quiz: {
+            ...lecture.quiz,
+            phase: { status: 'submitting', lastResult },
+            error: null,
+          },
+        }),
+        effects: [
+          {
+            type: 'api_submit_lecture_quiz',
+            lectureId: event.lectureId,
+            request: { answers: lecture.quiz.answers },
+          },
+        ],
+      }
+    }
+
+    case 'lecture_quiz_submitted': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      return withSave(
+        withLecture(state, {
+          ...lecture,
+          quiz: {
+            ...lecture.quiz,
+            phase: { status: 'graded', result: event.result },
+            error: null,
+          },
+        })
+      )
+    }
+
+    case 'lecture_quiz_submit_failed': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      const restoredPhase =
+        lecture.quiz.phase.status === 'submitting'
+          ? lecture.quiz.phase.lastResult === null
+            ? ({ status: 'idle' } as const)
+            : ({ status: 'graded', result: lecture.quiz.phase.lastResult } as const)
+          : lecture.quiz.phase
+      return noEffects(
+        withLecture(state, {
+          ...lecture,
+          quiz: {
+            ...lecture.quiz,
+            phase: restoredPhase,
+            error: event.error,
+          },
+        })
+      )
+    }
+
+    case 'lecture_quiz_reset': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      if (lecture.quiz.phase.status === 'submitting') return noEffects(state)
+      const hadSavedResult = lecture.quiz.phase.status === 'graded'
+      const next = withLecture(state, {
+        ...lecture,
+        quiz: emptyLectureQuizState(),
+      })
+      return hadSavedResult ? withSave(next) : noEffects(next)
+    }
+
+    case 'lecture_quiz_error_dismissed': {
+      const lecture = findOrCreateLecture(state, event.lectureId)
+      if (lecture.quiz.error === null) return noEffects(state)
+      return noEffects(
+        withLecture(state, {
+          ...lecture,
+          quiz: { ...lecture.quiz, error: null },
         })
       )
     }

@@ -137,6 +137,103 @@ describe('parse', () => {
 
     expect(parse({ acts: [{ ...act, final: { ...act.final, id: 'module-1-1' } }] }).kind).toBe('ok')
   })
+
+  it('validates lecture briefs, transcripts, and comprehension quizzes', () => {
+    const act = sampleAct(1)
+    const module = sampleModule('1-1', 1)
+    const lecture = module.lectures[0]!
+    const validQuiz = [
+      {
+        id: 'q-1',
+        prompt: 'What does an SLO measure?',
+        options: [
+          { id: 'opt-a', label: 'A target over a user-facing SLI' },
+          { id: 'opt-b', label: 'The number of servers in a cluster' },
+        ],
+        correctOptionId: 'opt-a',
+        explanation: 'SLOs set reliability targets over user-facing SLIs.',
+      },
+    ]
+
+    const valid = parse({
+      acts: [
+        {
+          ...act,
+          modules: [
+            {
+              ...module,
+              lectures: [
+                {
+                  ...lecture,
+                  brief: '### The one thing\n\nKeep the target tied to users.',
+                  transcript: 'Today we talk about SLOs.',
+                  quiz: validQuiz,
+                },
+              ],
+            },
+            sampleModule('1-2', 2),
+          ],
+        },
+      ],
+    })
+    expect(valid.kind).toBe('ok')
+
+    const broken = parse({
+      acts: [
+        {
+          ...act,
+          modules: [
+            {
+              ...module,
+              lectures: [
+                {
+                  ...lecture,
+                  quiz: [
+                    {
+                      id: 'q-1',
+                      prompt: 'First',
+                      options: [
+                        { id: 'opt-a', label: 'Option A' },
+                        { id: 'opt-a', label: 'Duplicate A' },
+                      ],
+                      correctOptionId: 'opt-missing',
+                      explanation: 'Because A.',
+                    },
+                    {
+                      id: 'q-1',
+                      prompt: 'Duplicate question id',
+                      options: [
+                        { id: 'opt-a', label: 'Option A' },
+                        { id: 'opt-b', label: 'Option B' },
+                      ],
+                      correctOptionId: 'opt-b',
+                      explanation: 'Because B.',
+                    },
+                  ],
+                },
+              ],
+            },
+            sampleModule('1-2', 2),
+          ],
+        },
+      ],
+    })
+
+    expect(errorsOf(broken)).toEqual([
+      {
+        field: 'acts.0.modules.0.lectures.0.quiz.0.options.1.id',
+        message: 'duplicate quiz option id "opt-a"',
+      },
+      {
+        field: 'acts.0.modules.0.lectures.0.quiz.0.correctOptionId',
+        message: 'correctOptionId "opt-missing" does not match any option',
+      },
+      {
+        field: 'acts.0.modules.0.lectures.0.quiz.1.id',
+        message: 'duplicate quiz question id "q-1"',
+      },
+    ])
+  })
 })
 
 describe('parseFiles', () => {

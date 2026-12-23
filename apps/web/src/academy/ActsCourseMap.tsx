@@ -18,7 +18,7 @@ import { match, type Result } from '@sra/domain/result'
 
 import { Badge, Card, Heading, type BadgeTone } from '../ui'
 import styles from './ActsCourseMap.module.css'
-import { exerciseHref } from './links'
+import { exerciseHref, lectureHref } from './links'
 import { RouteLink } from './RouteLink'
 
 export type CourseMapLearner =
@@ -149,7 +149,16 @@ function ActSection({
                     <>
                       <div className={styles.metaRow}>
                         <dt>Lectures</dt>
-                        <dd>{plural(module.lectures.length, 'lecture', 'lectures')}</dd>
+                        <dd className={styles.lectureGroup}>
+                          <span>{plural(module.lectures.length, 'lecture', 'lectures')}</span>
+                          <ul className={styles.practiceList}>
+                            {module.lectures.map((lecture) => (
+                              <li key={lecture.id}>
+                                <RouteLink to={lectureHref(lecture.id)}>{lecture.title}</RouteLink>
+                              </li>
+                            ))}
+                          </ul>
+                        </dd>
                       </div>
                       <div className={styles.metaRow}>
                         <dt>Practice</dt>
