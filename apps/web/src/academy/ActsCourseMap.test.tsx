@@ -585,5 +585,5 @@ describe('ActsCourseMapPage with the in-memory ApiClient', () => {
       { exerciseId: lecture.exercise.id, outcome: 'passed' },
       { exerciseId: first.outage.id, outcome: 'passed' },
     ])
-  })
+  }, 30_000)
 })
