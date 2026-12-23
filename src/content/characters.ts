@@ -36,7 +36,7 @@ export const characters: Record<string, Character> = {
     name: 'Taylor Brooks',
     initials: 'TB',
     role: 'Support lead',
-    color: '#f59f00',
+    color: '#a85d00',
   },
   jordan: {
     id: 'jordan',
@@ -44,6 +44,13 @@ export const characters: Record<string, Character> = {
     initials: 'JH',
     role: 'Sales lead',
     color: '#0b7285',
+  },
+  devon: {
+    id: 'devon',
+    name: 'Devon Park',
+    initials: 'DP',
+    role: 'Product owner',
+    color: '#5f3dc4',
   },
 
   // The bots (planning.md → "Flack (#12)"): each posts to one Flack channel and never appears in

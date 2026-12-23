@@ -49,4 +49,5 @@ learner's diagram on paper would carry the same notes in the margin.
 | [Request-path diagram](request-path-diagram.md) | 6, Practitioner | Inkwell's storefront (made up)         |
 | [System diagram](system-diagram.md)             | 8, Practitioner | sre-crashout's `ledger` product (real) |
 | [SLI specifications](sli-specification.md)      | 11, Practitioner | Inkwell Publish (made up)              |
+| [SLO document and error budget policy](slo-document.md) | 12, Practitioner | Inkwell Notebooks (made up) |
 | [Alert rules](alert-rules.md)                   | 13, Practitioner | Inkwell Publish (made up)              |

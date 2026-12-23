@@ -6,7 +6,12 @@ import {
   INKWELL_NINES,
 } from './lessons/phase1'
 import { FOLLOW_THE_PACKET, LINUX_FILES_AND_LOGS } from './lessons/phase2'
-import { ALERTING_ON_SLOS, SLI_TO_SLO_TARGET, SLIS_FROM_USER_JOURNEYS } from './lessons/phase3'
+import {
+  ALERTING_ON_SLOS,
+  ERROR_BUDGET_POLICY,
+  SLI_TO_SLO_TARGET,
+  SLIS_FROM_USER_JOURNEYS,
+} from './lessons/phase3'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -214,7 +219,8 @@ export const PRACTITIONER: Track = {
           'SLOs, error budgets and the error budget policy',
           'Implement SLOs as recording rules. Negotiate the policy with a simulated product owner',
           ['browser', 'local'],
-          'An SLO document and an error budget policy'
+          'An SLO document and an error budget policy',
+          [ERROR_BUDGET_POLICY]
         ),
         week(
           13,

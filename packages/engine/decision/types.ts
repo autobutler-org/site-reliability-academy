@@ -37,10 +37,13 @@ export interface Feature {
 
 export type TurnUnit = 'month' | 'quarter' | 'sprint'
 
+export type EventCause = 'maintenance' | 'dependency'
+
 export interface ScriptedEvent {
   id: string
   turn: number
   downtimeMinutes: Sourced
+  readonly cause?: EventCause
   readonly mitigatedAtLevel?: LevelId
   readonly mitigatedByFix?: string
   readonly onlyWhenChanged?: boolean
@@ -162,6 +165,7 @@ export interface DecisionScenario {
   /** Turns in a run (months by default, or quarters when `turnUnit` is `'quarter'`). */
   turns: number
   readonly turnUnit?: TurnUnit
+  readonly luck?: string
   start: { level: LevelId }
   /** Lowest target first. A `promise` level, if any, comes last. */
   levels: Level[]
@@ -178,6 +182,92 @@ export interface DecisionScenario {
   /** Card titles and descriptions, by decision type. */
   cards: Partial<Record<DecisionType, { title: string; description: string }>>
   keep?: SloChoice
+  readonly negotiation?: Negotiation
+}
+
+export interface PolicyTerms {
+  readonly whenSpent: 'freeze' | 'slow' | 'nothing'
+  readonly override: 'nobody' | 'product' | 'escalate'
+  readonly excluded: readonly EventCause[]
+  readonly productGets: 'nothing' | 'launch-freely' | 'spend-leftover'
+}
+
+export interface NegotiationOption {
+  readonly id: string
+  readonly label: string
+  readonly detail?: string
+  readonly clause?: string
+  readonly terms?: Partial<PolicyTerms>
+  readonly reply: Line
+  readonly next?: string
+}
+
+export interface NegotiationNode {
+  readonly id: string
+  readonly topic: string
+  readonly ask?: Line
+  readonly options: readonly NegotiationOption[]
+}
+
+export interface Negotiation {
+  readonly start: string
+  readonly topics: readonly string[]
+  readonly defaults: PolicyTerms
+  readonly exceptionTurns: readonly number[]
+  readonly nodes: readonly NegotiationNode[]
+}
+
+export interface NegotiationExchange {
+  readonly node: NegotiationNode
+  readonly option: NegotiationOption
+}
+
+export interface AgreedClause {
+  readonly topic: string
+  readonly text: string
+}
+
+export interface NegotiationState {
+  readonly exchanges: readonly NegotiationExchange[]
+  readonly current?: NegotiationNode
+  readonly terms: PolicyTerms
+  readonly clauses: readonly AgreedClause[]
+}
+
+export type SprintRuling =
+  | 'clear'
+  | 'clearOnPaper'
+  | 'noConsequence'
+  | 'freezeHonored'
+  | 'reliabilityFirst'
+  | 'resumed'
+  | 'overriddenByProduct'
+  | 'exceptionGranted'
+  | 'exceptionWithdrawn'
+  | 'bypassed'
+  | 'ignored'
+  | 'imposedFreeze'
+
+export interface CountedBudget {
+  readonly countedMinutes: number
+  readonly feltMinutes: number
+  readonly remainingMinutes: number
+  readonly spent: boolean
+}
+
+export interface SprintOutcome {
+  readonly turn: number
+  readonly ruling: SprintRuling
+  readonly before: CountedBudget
+  readonly after: CountedBudget
+  readonly report: TurnReport
+}
+
+export interface AgreedQuarter {
+  readonly terms: PolicyTerms
+  readonly state: RunState
+  readonly sprints: readonly SprintOutcome[]
+  readonly leak?: SprintOutcome
 }
 
 /** One month, as the report card shows it. Money in dollars, downtime in minutes. */

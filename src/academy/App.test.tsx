@@ -99,16 +99,20 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(20)
+    expect(screen.getAllByText('Coming soon').length).toBe(19)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
-  it('lists week 11’s two lessons and week 13’s lesson where they used to say coming soon', () => {
+  it('lists the lessons of weeks 11, 12 and 13 where they used to say coming soon', () => {
     renderAt('#/course/practitioner')
     const week11 = screen.getByText('Week 11').closest('li')!
     expect(within(week11).queryByText('Coming soon')).not.toBeInTheDocument()
     expect(within(week11).getByRole('link', { name: 'SLIs from user journeys' })).toBeVisible()
     expect(within(week11).getByRole('link', { name: 'From an SLI to a target' })).toBeVisible()
+
+    const week12 = screen.getByText('Week 12').closest('li')!
+    expect(within(week12).queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(within(week12).getByRole('link', { name: 'The error budget policy' })).toBeVisible()
 
     const week13 = screen.getByText('Week 13').closest('li')!
     expect(within(week13).queryByText('Coming soon')).not.toBeInTheDocument()
@@ -446,13 +450,13 @@ describe('week 13 (#9)', () => {
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 10 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 11 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 10 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 11 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 13 lessons'
     )

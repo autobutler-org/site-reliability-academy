@@ -21,8 +21,8 @@ export interface CheckItem {
   text: string
   /**
    * Where the lesson teaches this, so every item traces to something the learner actually did:
-   * `<chapter id>/<step id>` for a game lesson, `<scenario id>/<decision type or "keep">` for a
-   * decision simulation, `<set id>/<scenario id or "keep">` for a path simulation,
+   * `<chapter id>/<step id>` for a game lesson, `<scenario id>/<decision type, negotiation clause id, "quarter"
+   * or "keep">` for a decision simulation, `<set id>/<scenario id or "keep">` for a path simulation,
    * `<scenario id>/<event id, SLI id, "target", or "goal">` for an SLO workbench simulation,
    * `<scenario id>/<journey id, flaw id, "ranking", or "goal">` for a journeys simulation that
    * ranks and picks, `<scenario id>/<journey id, failure id, SLI type, basis, measuring point, or

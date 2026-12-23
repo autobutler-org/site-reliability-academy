@@ -231,7 +231,7 @@ export function decide(scenario: DecisionScenario, state: RunState, decision: De
     level.downtimeWithChange.value * (changed ? 1 : economy.noChangeDowntimeShare.value)
   const mean = overriding ? baseMean * (scenario.overrideDowntimeMultiplier?.value ?? 1) : baseMean
   const luck = drawTurnOutages(
-    `${state.seed}:${scenario.id}:${state.turn}:${level.id}:${changed}`,
+    `${state.seed}:${scenario.luck ?? scenario.id}:${state.turn}:${level.id}:${changed}`,
     mean,
     months
   )

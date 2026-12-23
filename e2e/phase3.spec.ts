@@ -7,6 +7,8 @@ import { expect, test, type Page } from '@playwright/test'
  * place, so what one week leaves behind is tested against the next.
  */
 
+test.setTimeout(2 * 60_000)
+
 async function noAxeViolations(page: Page, what: string) {
   const results = await new AxeBuilder({ page }).analyze()
   expect(results.violations, what).toEqual([])
@@ -46,7 +48,7 @@ async function specify(page: Page, journey: string, choices: readonly RegExp[]) 
   for (const name of choices) await card.getByRole('radio', { name }).check()
 }
 
-test('Phase 3, weeks 11 and 13: from the course map through SLIs, target, and burn-rate alerting', async ({
+test('Phase 3, weeks 11 to 13: from the course map through SLIs, target, the error budget policy and burn-rate alerting', async ({
   page,
 }) => {
   await page.goto('./#/course/practitioner')
@@ -165,6 +167,105 @@ test('Phase 3, weeks 11 and 13: from the course map through SLIs, target, and bu
   for (const title of ['SLIs from user journeys', 'From an SLI to a target']) {
     await expect(page.getByRole('link', { name: title }).locator('..')).toContainText('Complete')
   }
+
+  // Week 12: the error budget policy, negotiated with a scripted product owner.
+  await page.getByRole('link', { name: 'The error budget policy' }).click()
+  await expect(page).toHaveURL(/#\/lesson\/error-budget-policy\?track=practitioner$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'The error budget policy' })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: /TSB fined £48\.65m for operational resilience failings/ })
+  ).toBeVisible()
+  await expect(page.getByText(/the recording rules come with the local lab/).first()).toBeVisible()
+  await expect(page.getByText(/Reliability for Everyone module 5/).first()).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Clause 1 of 4: When the budget is spent' })
+  ).toBeVisible()
+  await noAxeViolations(page, 'the week 12 lesson, before negotiating')
+
+  // A first agreement with no teeth: nothing happens when the budget is spent.
+  await page.getByRole('button', { name: /^Nothing automatic/ }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Clause 3 of 4: What counts against the budget' })
+  ).toBeFocused()
+  await page.getByRole('button', { name: /^Everything a user felt counts/ }).click()
+  await expect(page.getByText('Devon pushed back. Hold, or give way?')).toBeVisible()
+  await noAxeViolations(page, 'the week 12 lesson, mid-negotiation')
+  await page.getByRole('button', { name: 'Hold: it all counts' }).click()
+  await page.getByRole('button', { name: /^While budget is left, product launches/ }).click()
+  await expect(page.getByRole('heading', { name: 'The policy to sign' })).toBeFocused()
+  await page.getByRole('button', { name: 'Sign it and start the quarter' }).click()
+  for (let sprint = 1; sprint <= 6; sprint++) {
+    await page.getByRole('button', { name: `Play sprint ${sprint} of 6` }).click()
+    if (sprint < 6) {
+      await expect(page.getByRole('heading', { name: `Sprint ${sprint} of 6` })).toBeFocused()
+    }
+  }
+  await expect(page.getByRole('heading', { name: 'Morgan’s review' })).toBeFocused()
+  await expect(page.getByText(/A budget with no consequence is a report/)).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Sprint 4 of 6' }).getByText(/down for 75 minutes/)
+  ).toBeVisible()
+  await expect(page.getByText('Ship, Ship, Override, Override, Override, Override')).toBeVisible()
+  await noAxeViolations(page, 'the week 12 lesson, a toothless quarter reviewed')
+
+  // Negotiate again: a freeze, an override with a price, an honest count, and a trade.
+  await page.getByRole('button', { name: 'Negotiate again' }).click()
+  await page.getByRole('button', { name: /^Feature launches stop/ }).click()
+  await page.getByRole('button', { name: /^Nobody: the rule has no exceptions/ }).click()
+  await expect(page.getByText(/a problem to take to the CTO/)).toBeVisible()
+  await page.getByRole('button', { name: /^Add a path: the CTO decides/ }).click()
+  await page.getByRole('button', { name: /^Everything a user felt counts/ }).click()
+  await page.getByRole('button', { name: 'Hold: it all counts' }).click()
+  await page.getByRole('button', { name: /^While budget is left, product launches/ }).click()
+  await expect(
+    page.getByRole('region', { name: 'The policy to sign' }).getByRole('listitem')
+  ).toHaveCount(4)
+  await page.getByRole('button', { name: 'Sign it and start the quarter' }).click()
+  for (let sprint = 1; sprint <= 6; sprint++) {
+    await page.getByRole('button', { name: `Play sprint ${sprint} of 6` }).click()
+  }
+  await expect(page.getByText(/The policy held: no launch went out/)).toBeVisible()
+  await expect(page.getByText(/the hardened connection pool rode through it/)).toBeVisible()
+  await expect(page.getByText('Ship, Ship, Fix, Ship, Ship, Ship')).toBeVisible()
+  const agreements = page.getByRole('table', { name: 'Your agreements this visit' })
+  await expect(agreements.getByRole('row')).toHaveCount(3)
+  await expect(agreements.getByRole('row').nth(1)).toContainText('No, from sprint 3')
+  await expect(agreements.getByRole('row').nth(2)).toContainText('Yes')
+  await noAxeViolations(page, 'the week 12 lesson, an agreement that held')
+
+  await page.setViewportSize({ width: 390, height: 800 })
+  await noSideways(page, 'the week 12 lesson at phone width')
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // The Keep is two documents written away from the page, scored against eight checks.
+  const policyKeep = page.getByRole('region', { name: 'Keep' })
+  await expect(
+    policyKeep.getByRole('heading', {
+      level: 3,
+      name: 'An SLO document and an error budget policy',
+    })
+  ).toBeVisible()
+  await expect(policyKeep.getByRole('status')).toContainText('0 of 8 are yes.')
+  for (const check of await policyKeep.getByRole('checkbox').all()) await check.check()
+  await expect(policyKeep.getByRole('status')).toContainText(
+    'All 8 are yes: your work is finished.'
+  )
+  await noAxeViolations(page, 'the week 12 lesson, Keep scored')
+
+  await completeLesson(page, 5)
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Practitioner' })
+    .click()
+  await expect(page).toHaveURL(/#\/course\/practitioner$/)
+  await expect(
+    page.getByRole('link', { name: 'The error budget policy' }).locator('..')
+  ).toContainText('Complete')
 
   // Week 13: Burn-rate alerting, reached directly from the course map.
   await page.getByRole('link', { name: 'Burn-rate alerting' }).click()

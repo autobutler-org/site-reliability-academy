@@ -29,7 +29,7 @@ import { BurnRateProgression, BurnRateSimulator } from '../features/burnrate'
 import { EngagementPlayer } from '../features/engagement'
 import { JourneysPlayer, SliSpecPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
-import { NinesGame } from '../features/nines'
+import { NinesGame, PolicyNegotiation } from '../features/nines'
 import { target } from '../features/nines/format'
 import { PostmortemPlayer } from '../features/postmortem'
 import { SloWorkbench } from '../features/slo'
@@ -386,7 +386,10 @@ function SimulationPart({
   return (
     <>
       <p>{summary}</p>
-      {scenario && (
+      {scenario?.negotiation && (
+        <PolicyNegotiation scenario={scenario} negotiation={scenario.negotiation} />
+      )}
+      {scenario && !scenario.negotiation && (
         <NinesGame
           scenario={scenario}
           storage={browserStorage()}

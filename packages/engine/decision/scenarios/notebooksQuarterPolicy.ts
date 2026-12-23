@@ -171,6 +171,7 @@ export const NOTEBOOKS_QUARTER_EVENTS: ScriptedEvent[] = [
       assumption:
         'A 16-minute sign-in token rotation hiccup in Sprint 1 that uses part of the rolling budget.',
     },
+    cause: 'maintenance',
   },
   {
     id: 'search-index-spike',
@@ -211,6 +212,7 @@ export const NOTEBOOKS_QUARTER_EVENTS: ScriptedEvent[] = [
         'A 24-minute partner webhook retry burst in Sprint 5, mitigated if Retry-storm circuit breakers were built.',
     },
     mitigatedByFix: 'retry-circuit-breakers',
+    cause: 'dependency',
   },
   {
     id: 'quarter-end-cascade',

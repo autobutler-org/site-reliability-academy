@@ -98,7 +98,9 @@ Every lesson page has the same four parts:
   `kind: 'simulation'` runs on the lesson page itself, and its `tool` says which player:
   `'decision'` runs a decision simulation from `@sra/engine/decision/scenarios` (the nines game,
   `docs/design/nines-game.md`), whose checklist's `from` names a card (`nines-half-year/buyNine`)
-  or the Keep (`nines-half-year/keep`); `'path'` runs a scenario set from
+  or the Keep (`nines-half-year/keep`), and for a scenario with a `negotiation`
+  (`docs/design/week-12-policy.md`) a clause (`policy-negotiation/override`) or the quarter that
+  follows it (`policy-negotiation/quarter`); `'path'` runs a scenario set from
   `@sra/engine/netpath/scenarios` (`docs/design/week-6-follow-the-packet.md`), whose `from` names
   a scenario (`follow-the-packet/not-private`) or the Keep (`follow-the-packet/keep`); `'slo'`
   runs an SLO workbench scenario from `@sra/engine/slo/scenarios` (`docs/design/slo-workbench.md`),

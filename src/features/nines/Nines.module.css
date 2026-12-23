@@ -260,3 +260,12 @@
   border-radius: 0 6px 6px 0;
   margin: 0.75rem 0 0;
 }
+
+.exchangeTopic {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.position {
+  margin: 0.5rem 0;
+}
