@@ -119,6 +119,17 @@ test/coverage: node_modules ## Run the unit tests with coverage; fails below the
 test/e2e: node_modules ## Run the Playwright suite against a production build
 	npm run e2e
 
+# CI's e2e-tracks job runs this once per track a change touches, as check-tracks runs
+# check/track. What a track's checks are is the track's to say, in the "check" and "e2e"
+# scripts of its package.json, which run from its folder with its own configs.
+.PHONY: test/e2e/track
+test/e2e/track: node_modules ## Run one track's own browser tests, its "e2e" script (TRACK=name)
+	if [[ ! -f "tracks/$(TRACK)/package.json" ]]; then
+		echo "Usage: make test/e2e/track TRACK=<a folder under tracks/ with a package.json>"
+		exit 1
+	fi
+	npm run e2e --workspace "tracks/$(TRACK)"
+
 # Not part of `make check`: it needs the snapshots from build/linux-image and takes minutes.
 .PHONY: test/missions
 test/missions: node_modules ## Run the week 5 linux missions in the real box, under v86 in Node
@@ -169,6 +180,14 @@ check/types: node_modules ## Type-check every project
 .PHONY: check/content
 check/content: node_modules ## Check the course outline in packages/content/outline parses and validates
 	npx vitest run --project content packages/content/outline.test.ts
+
+.PHONY: check/track
+check/track: node_modules ## Run one track's own checks, its "check" script (TRACK=name)
+	if [[ ! -f "tracks/$(TRACK)/package.json" ]]; then
+		echo "Usage: make check/track TRACK=<a folder under tracks/ with a package.json>"
+		exit 1
+	fi
+	npm run check --workspace "tracks/$(TRACK)"
 
 .PHONY: check/audit
 check/audit: node_modules ## Check the dependencies the site ships for known vulnerabilities
