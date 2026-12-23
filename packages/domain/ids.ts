@@ -1,17 +1,21 @@
 import { z } from 'zod'
 
 import {
+  ActIdSchema,
   AlertIdSchema,
   AttemptIdSchema,
   ExerciseIdSchema,
   LearnerIdSchema,
+  LectureIdSchema,
   MessageIdSchema,
   SeedSchema,
   StakeholderIdSchema,
+  type ActId,
   type AlertId,
   type AttemptId,
   type ExerciseId,
   type LearnerId,
+  type LectureId,
   type MessageId,
   type Seed,
   type StakeholderId,
@@ -19,17 +23,21 @@ import {
 import { parseWith } from './parse'
 
 export {
+  ActIdSchema,
   AlertIdSchema,
   AttemptIdSchema,
   ExerciseIdSchema,
   LearnerIdSchema,
+  LectureIdSchema,
   MessageIdSchema,
   SeedSchema,
   StakeholderIdSchema,
+  type ActId,
   type AlertId,
   type AttemptId,
   type ExerciseId,
   type LearnerId,
+  type LectureId,
   type MessageId,
   type Seed,
   type StakeholderId,
@@ -43,14 +51,10 @@ export const parseMessageId = parseWith(MessageIdSchema)
 export const parseStakeholderId = parseWith(StakeholderIdSchema)
 export const parseSeed = parseWith(SeedSchema)
 
-export const ActIdSchema = z.string().min(1).brand<'ActId'>()
-export type ActId = z.infer<typeof ActIdSchema>
 export const parseActId = parseWith(ActIdSchema)
 
 export const ModuleIdSchema = z.string().min(1).brand<'ModuleId'>()
 export type ModuleId = z.infer<typeof ModuleIdSchema>
 export const parseModuleId = parseWith(ModuleIdSchema)
 
-export const LectureIdSchema = z.string().min(1).brand<'LectureId'>()
-export type LectureId = z.infer<typeof LectureIdSchema>
 export const parseLectureId = parseWith(LectureIdSchema)

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { AlertSchema } from './alert'
-import { AttemptIdSchema, ExerciseIdSchema } from './ids'
+import { AttemptIdSchema, CommitShaSchema, ExerciseIdSchema } from './ids'
 import { MessageSchema } from './room'
 
 export const OutcomeSchema = z.enum(['passed', 'failed'])
@@ -112,6 +112,7 @@ export type StartAttemptRequest = z.infer<typeof StartAttemptRequestSchema>
 export const SubmitAttemptRequestSchema = z
   .object({
     note: z.string(),
+    commitSha: CommitShaSchema.optional(),
   })
   .readonly()
 export type SubmitAttemptRequest = z.infer<typeof SubmitAttemptRequestSchema>

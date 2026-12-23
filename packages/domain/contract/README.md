@@ -27,8 +27,23 @@ is the record.
 | `POST /attempts/{id}/runner-token`              |                             | `RunnerTokenResponse`        |
 | `POST /runner/report`                           | `RunnerReportRequest`       | `RunnerReportResponse`       |
 | `POST /ingest/alertmanager`                     | `IngestAlertmanagerRequest` | `IngestAlertmanagerResponse` |
+| `GET /session`                                  |                             | `Session`                    |
+| `POST /auth/logout`                             | `LogoutRequest`             | `LogoutResponse`             |
+| `POST /auth/logout-all`                         | `LogoutRequest`             | `LogoutResponse`             |
+| `DELETE /me`                                    | `DeleteAccountRequest`      | `DeleteAccountResponse`      |
+| `GET /me/grades`                                |                             | `GradeRecordListResponse`    |
+| `POST /attempts/{id}/postmortem`                | `PostmortemSubmission`      | `PostmortemCheckResult`      |
+| `POST /attempts/{id}/rematch`                   | `RematchSubmission`         | `RematchRecord`              |
+| `GET /exercises/{id}/prevention`                |                             | `PreventionStatus`           |
+| `GET /acts/{id}/review`                         |                             | `ActReviewSummary`           |
+| `GET /me/favors`                                |                             | `FavorListResponse`          |
+| `GET /videos`                                   |                             | `VideoManifestResponse`      |
+| `POST /lectures/{id}/playback`                  |                             | `SignedPlaybackResponse`     |
+| `GET /me/entitlements`                          |                             | `EntitlementListResponse`    |
+| `POST /billing/checkout`                        | `CheckoutSessionRequest`    | `CheckoutSessionResponse`    |
+| `POST /billing/portal`                          |                             | `BillingPortalResponse`      |
 
-The last two are called from the learner's lab, not the browser. They authenticate with the runner
+`POST /runner/report` and `POST /ingest/alertmanager` are called from the learner's lab, not the browser. They authenticate with the runner
 token as `Authorization: Bearer <token>`, and the token names the one attempt they act on.
 
 Every non-2xx response is a `WireError`.
@@ -67,5 +82,20 @@ schema the samples in this repository are tested against.
   credential or a cluster dump cannot ride along.
 - **`variantChoice` is honored only under `practice`,** and `clockMode` never changes the grade.
 - **A room message with a `statusUpdate` is a status page post.** Its `body` is the update's text.
+- **`GET /me` is unchanged, and its `grades` are what unlocks a module.** `GET /me/grades` is the
+  fuller record: one `GradeRecord` per graded piece of work, keyed by `lectureId` for a lecture quiz
+  and by `exerciseId` for everything else, with the commit it was graded at when there was one.
+- **A favor is not a grade.** `FavorRecord` has no exercise and its `outcome` shares no value with a
+  grade's, so no grade schema accepts one, and nothing that reads grades is sent favors.
+- **A postmortem may arrive unfinished.** `PostmortemSubmissionSchema` takes blank sections; saying
+  what is missing is the job of the checks in `PostmortemCheckResult`.
+- **A session carries the CSRF token and the header to send it in,** never a GitHub token. An
+  account is deleted by sending the signed-in login back as `confirmLogin`.
+- **Billing responses are a redirect `url` and nothing else.** They are strict, as is the checkout
+  request, so card data has no field to arrive in. An entitlement is a capability name with the
+  times it holds between; the contract fixes no list of capabilities and no price.
+- **Every URL is `https`.** A signed playback URL is good until its `expiresAt`; ask for a new one
+  after that. A manifest entry of kind `brief` is a lecture with no video yet.
+- **A commit is its full SHA-1 or SHA-256 in lowercase hex,** never a branch or a short id.
 - **Times are milliseconds since the Unix epoch,** except the RFC 3339 `startsAt` and `endsAt` that
   Alertmanager sends.

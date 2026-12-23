@@ -23,3 +23,15 @@ export type VariantId = z.infer<typeof VariantIdSchema>
 
 export const SeedSchema = z.uint32().brand<'Seed'>()
 export type Seed = z.infer<typeof SeedSchema>
+
+export const ActIdSchema = z.string().min(1).brand<'ActId'>()
+export type ActId = z.infer<typeof ActIdSchema>
+
+export const LectureIdSchema = z.string().min(1).brand<'LectureId'>()
+export type LectureId = z.infer<typeof LectureIdSchema>
+
+export const FavorIdSchema = z.string().min(1).brand<'FavorId'>()
+export type FavorId = z.infer<typeof FavorIdSchema>
+
+export const CommitShaSchema = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
+export type CommitSha = z.infer<typeof CommitShaSchema>

@@ -1,22 +1,41 @@
+import { loadOutline } from '@sra/content/outline'
 import {
+  CheckoutSessionRequestSchema,
+  DeleteAccountRequestSchema,
+  EntitlementSchema,
+  FavorRecordSchema,
+  GradeRecordSchema,
   IngestAlertmanagerRequestSchema,
+  LogoutRequestSchema,
+  PostmortemSubmissionSchema,
   PostRoomMessageRequestSchema,
+  PreventionStatusSchema,
+  RematchSubmissionSchema,
   RunnerReportRequestSchema,
   SilenceAlertRequestSchema,
   StartAttemptRequestSchema,
   SubmitAttemptRequestSchema,
+  VideoManifestEntrySchema,
   type AlertId,
   type ApiError,
   type AttemptId,
   type ExerciseId,
   type IngestAlertmanagerRequest,
   type Outcome,
+  type PostmortemSubmission,
   type RunnerReportRequest,
 } from '@sra/domain/contract'
-import { parseAlertId, parseAttemptId, parseExerciseId, parseLearnerId } from '@sra/domain/ids'
+import {
+  parseActId,
+  parseAlertId,
+  parseAttemptId,
+  parseExerciseId,
+  parseLearnerId,
+  parseLectureId,
+} from '@sra/domain/ids'
 import { parseWith } from '@sra/domain/parse'
 import { seedFromKey } from '@sra/domain/random'
-import { isErr, isOk } from '@sra/domain/result'
+import { isErr, isOk, type Result } from '@sra/domain/result'
 import { describe, expect, it } from 'vitest'
 
 import type { ApiClient } from './client'
@@ -44,6 +63,11 @@ const mustAlertId = (raw: string): AlertId => {
 const mustLearnerId = (raw: string) => {
   const parsed = parseLearnerId(raw)
   if (parsed.kind === 'err') throw new Error(`Bad learner id: ${raw}`)
+  return parsed.value
+}
+
+const must = <T>(parsed: Result<T, unknown>): T => {
+  if (parsed.kind === 'err') throw new Error(`Bad fixture: ${JSON.stringify(parsed.error)}`)
   return parsed.value
 }
 
@@ -96,6 +120,70 @@ const createStubServerFetch = (backing: ApiClient): FetchLike => {
         : jsonResponse(result.error, statusForError(result.error))
     const badRequest = (message: string): Response =>
       jsonResponse({ code: 'bad_request', message }, 400)
+
+    if (method === 'GET' && path === '/session') return reply(await backing.getSession())
+    if (method === 'GET' && path === '/me/grades') return reply(await backing.listGradeRecords())
+    if (method === 'GET' && path === '/me/favors') return reply(await backing.listFavors())
+    if (method === 'GET' && path === '/me/entitlements') {
+      return reply(await backing.listEntitlements())
+    }
+    if (method === 'GET' && path === '/videos') return reply(await backing.getVideoManifest())
+    if (method === 'POST' && path === '/billing/portal') {
+      return reply(await backing.createBillingPortalSession())
+    }
+    if (method === 'POST' && path === '/billing/checkout') {
+      const checkout = parseWith(CheckoutSessionRequestSchema)(parseBody(init))
+      return checkout.kind === 'err'
+        ? badRequest('Invalid checkout request')
+        : reply(await backing.createCheckoutSession(checkout.value))
+    }
+    if (method === 'POST' && (path === '/auth/logout' || path === '/auth/logout-all')) {
+      return parseWith(LogoutRequestSchema)(parseBody(init)).kind === 'err'
+        ? badRequest('Invalid sign-out request')
+        : reply(await (path === '/auth/logout' ? backing.logout() : backing.logoutAll()))
+    }
+    if (method === 'DELETE' && path === '/me') {
+      const deletion = parseWith(DeleteAccountRequestSchema)(parseBody(init))
+      return deletion.kind === 'err'
+        ? badRequest('Invalid account deletion')
+        : reply(await backing.deleteAccount(deletion.value))
+    }
+
+    const debriefMatch = /^\/attempts\/([^/]+)\/(postmortem|rematch)$/.exec(path)
+    if (method === 'POST' && debriefMatch?.[1] !== undefined) {
+      const attempt = must(parseAttemptId(decodeURIComponent(debriefMatch[1])))
+      if (debriefMatch[2] === 'postmortem') {
+        const postmortem = parseWith(PostmortemSubmissionSchema)(parseBody(init))
+        return postmortem.kind === 'err'
+          ? badRequest('Invalid postmortem')
+          : reply(await backing.submitPostmortem(attempt, postmortem.value))
+      }
+      const rematch = parseWith(RematchSubmissionSchema)(parseBody(init))
+      return rematch.kind === 'err'
+        ? badRequest('Invalid rematch')
+        : reply(await backing.submitRematch(attempt, rematch.value))
+    }
+
+    const preventionMatch = /^\/exercises\/([^/]+)\/prevention$/.exec(path)
+    if (method === 'GET' && preventionMatch?.[1] !== undefined) {
+      return reply(
+        await backing.getPreventionStatus(
+          must(parseExerciseId(decodeURIComponent(preventionMatch[1])))
+        )
+      )
+    }
+
+    const reviewMatch = /^\/acts\/([^/]+)\/review$/.exec(path)
+    if (method === 'GET' && reviewMatch?.[1] !== undefined) {
+      return reply(await backing.getActReview(must(parseActId(decodeURIComponent(reviewMatch[1])))))
+    }
+
+    const playbackMatch = /^\/lectures\/([^/]+)\/playback$/.exec(path)
+    if (method === 'POST' && playbackMatch?.[1] !== undefined) {
+      return reply(
+        await backing.signPlayback(must(parseLectureId(decodeURIComponent(playbackMatch[1]))))
+      )
+    }
 
     if (method === 'POST' && path === '/runner/report') {
       const report = parseWith(RunnerReportRequestSchema)(parseBody(init))
@@ -209,6 +297,12 @@ const errorRateAlertId = mustAlertId('alert-error-rate')
 const flappingAlertId = mustAlertId('alert-disk/flapping')
 const unknownAlertId = mustAlertId('alert-999')
 
+const actOneId = must(parseActId('act-1'))
+const unknownActId = must(parseActId('act-99'))
+const filmedLectureId = must(parseLectureId('lecture-filmed'))
+const briefLectureId = must(parseLectureId('lecture-brief'))
+const unknownLectureId = must(parseLectureId('lecture-999'))
+
 const testExercises: readonly MemoryExercise[] = [
   {
     id: practiceId,
@@ -219,6 +313,7 @@ const testExercises: readonly MemoryExercise[] = [
     id: outageId,
     policy: { pressure: 'module_final' },
     variants: ['variant-a', 'variant-b', 'variant-c'],
+    actId: actOneId,
     scriptedAlerts: [
       {
         id: errorRateAlertId,
@@ -245,6 +340,7 @@ const testExercises: readonly MemoryExercise[] = [
     id: actFinalId,
     policy: { pressure: 'act_final', restartLimit: 2 },
     variants: ['variant-a', 'variant-b', 'variant-c'],
+    actId: actOneId,
   },
 ]
 
@@ -954,7 +1050,549 @@ describe.each(implementations)('ApiClient incident console contract ($name)', ({
   })
 })
 
+const START_TIME = 1_700_000_000_000
+const sampleSha = 'a1b2c3d4'.repeat(5)
+const unauthorized = { kind: 'err', error: { code: 'unauthorized', message: 'Sign in required' } }
+
+const finishedPostmortem: PostmortemSubmission = {
+  summary: 'Checkout failed for coupon users for ten minutes.',
+  impact: 'About 1,400 failed checkouts; a quarter of the monthly error budget.',
+  timeline: [
+    { at: START_TIME, description: 'The burn-rate alert fired' },
+    { at: START_TIME + 300_000, description: 'Rolled billing back' },
+  ],
+  contributingFactors: ['The canary never used a coupon'],
+  actionItems: [{ description: 'Add a coupon checkout to the canary' }],
+  commitSha: sampleSha,
+}
+
+const finishOutage = async (client: ApiClient, exerciseId = outageId): Promise<AttemptId> => {
+  const started = must(await client.startAttempt(exerciseId))
+  must(await client.submitAttempt(started.id))
+  return started.id
+}
+
+describe.each(implementations)('ApiClient session contract ($name)', ({ create }) => {
+  it('returns the session with the GitHub identity, an unconnected fork and a CSRF token', async () => {
+    const session = await create().getSession()
+
+    expect(session).toEqual({
+      kind: 'ok',
+      value: {
+        learner: {
+          id: mustLearnerId('learner-ada'),
+          displayName: 'Ada Lovelace',
+          seed: seedFromKey('learner-ada'),
+        },
+        github: {
+          id: 1,
+          login: 'local-learner',
+          avatarUrl: 'https://avatars.example.test/local-learner.png',
+        },
+        fork: { status: 'not_connected' },
+        csrf: {
+          token: 'csrf-token-local',
+          headerName: 'X-CSRF-Token',
+          expiresAt: START_TIME + 43_200_000,
+        },
+        expiresAt: START_TIME + 43_200_000,
+      },
+    })
+  })
+
+  it('returns the GitHub identity and the connected fork it is given', async () => {
+    const github = { id: 583_231, login: 'ada', avatarUrl: 'https://avatars.example.test/ada.png' }
+    const fork = { status: 'connected', repo: 'ada/sra-labs', lastSyncedAt: START_TIME } as const
+    const session = await create({ github, fork }).getSession()
+
+    expect(isOk(session)).toBe(true)
+    if (session.kind !== 'ok') return
+    expect(session.value.github).toEqual(github)
+    expect(session.value.fork).toEqual(fork)
+  })
+
+  it.each(['logout', 'logoutAll'] as const)(
+    'ends the session on %s, after which only the video manifest still answers',
+    async (signOut) => {
+      const client = create()
+      const attemptId = must(await client.startAttempt(outageId)).id
+
+      expect(await client[signOut]()).toEqual({ kind: 'ok', value: { sessionsEnded: 1 } })
+
+      expect(await client.getSession()).toEqual(unauthorized)
+      expect(await client.getMe()).toEqual(unauthorized)
+      expect(await client.startAttempt(practiceId)).toEqual(unauthorized)
+      expect(await client.getAttempt(attemptId)).toEqual(unauthorized)
+      expect(await client.submitAttempt(attemptId)).toEqual(unauthorized)
+      expect(await client.listAlerts(attemptId)).toEqual(unauthorized)
+      expect(await client.listGradeRecords()).toEqual(unauthorized)
+      expect(await client.listFavors()).toEqual(unauthorized)
+      expect(await client.listEntitlements()).toEqual(unauthorized)
+      expect(await client.createBillingPortalSession()).toEqual(unauthorized)
+      expect(await client.signPlayback(filmedLectureId)).toEqual(unauthorized)
+      expect(await client.logout()).toEqual(unauthorized)
+      expect(await client.logoutAll()).toEqual(unauthorized)
+      expect(isOk(await client.getVideoManifest())).toBe(true)
+    }
+  )
+
+  it('deletes the account only when the login is confirmed, and takes its data with it', async () => {
+    const client = create({ grades: [{ exerciseId: practiceId, outcome: 'passed' }] })
+    const attemptId = must(await client.startAttempt(outageId)).id
+    const runner = must(await client.issueRunnerToken(attemptId))
+
+    const wrongLogin = await client.deleteAccount({ confirmLogin: 'someone-else' })
+    expect(isErr(wrongLogin)).toBe(true)
+    if (wrongLogin.kind === 'err') expect(wrongLogin.error.code).toBe('bad_request')
+    const blank = await client.deleteAccount({ confirmLogin: '' })
+    expect(isErr(blank)).toBe(true)
+    if (blank.kind === 'err') expect(blank.error.code).toBe('bad_request')
+    expect(isOk(await client.getMe())).toBe(true)
+
+    const deleted = await client.deleteAccount({ confirmLogin: 'local-learner' })
+    expect(isOk(deleted)).toBe(true)
+    if (deleted.kind === 'ok') expect(deleted.value.deletedAt).toBeGreaterThan(START_TIME)
+
+    expect(await client.getMe()).toEqual(unauthorized)
+    expect(await client.deleteAccount({ confirmLogin: 'local-learner' })).toEqual(unauthorized)
+    const report = await client.reportRunner(runner.token, { observedAt: 1, symptoms: [] })
+    expect(isErr(report)).toBe(true)
+    if (report.kind === 'err') expect(report.error.code).toBe('unauthorized')
+  })
+})
+
+describe.each(implementations)('ApiClient grading contract ($name)', ({ create }) => {
+  it('records a commit-linked grade for a practice exercise, with no error budget score', async () => {
+    const client = create()
+    const started = must(await client.startAttempt(practiceId))
+    must(await client.submitAttempt(started.id, { note: '', commitSha: sampleSha }))
+
+    expect(await client.listGradeRecords()).toEqual({
+      kind: 'ok',
+      value: {
+        grades: [
+          {
+            component: 'exercise',
+            exerciseId: practiceId,
+            outcome: 'passed',
+            commitSha: sampleSha,
+            gradedBy: 'api',
+            gradedAt: START_TIME + 2_000,
+          },
+        ],
+      },
+    })
+  })
+
+  it('scores an outage from when the first alert was acknowledged and when it was submitted', async () => {
+    const client = create({ gradeAttempt: () => 'failed' })
+    const started = must(await client.startAttempt(outageId))
+    must(await client.acknowledgeAlert(started.id, errorRateAlertId))
+    must(await client.submitAttempt(started.id))
+
+    const records = must(await client.listGradeRecords())
+    expect(records.grades).toHaveLength(1)
+    const [record] = records.grades
+    expect(record).toMatchObject({
+      component: 'outage',
+      exerciseId: outageId,
+      outcome: 'failed',
+      gradedBy: 'api',
+      gradedAt: START_TIME + 3_000,
+    })
+    expect(record?.commitSha).toBeUndefined()
+    expect(record?.errorBudget).toMatchObject({
+      sloTarget: 0.999,
+      timeToDetectMs: 1_000,
+      timeToMitigateMs: 2_000,
+    })
+    expect(record?.errorBudget?.budgetSpentPercent).toBeCloseTo(0.0827, 3)
+    expect(record?.errorBudget?.budgetRemainingMs).toBeCloseTo(2_417_200, 0)
+  })
+
+  it('counts an outage nobody acknowledged as detected only when it was submitted', async () => {
+    const client = create()
+    await finishOutage(client)
+
+    const [record] = must(await client.listGradeRecords()).grades
+    expect(record?.errorBudget).toMatchObject({ timeToDetectMs: 1_000, timeToMitigateMs: 1_000 })
+  })
+
+  it('returns the grade records it is given, a human-graded one among them', async () => {
+    const given = [
+      must(
+        parseWith(GradeRecordSchema)({
+          component: 'lecture_quiz',
+          lectureId: 'lecture-filmed',
+          outcome: 'passed',
+          gradedBy: 'api',
+          gradedAt: 5,
+        })
+      ),
+      must(
+        parseWith(GradeRecordSchema)({
+          component: 'prevention',
+          exerciseId: 'outage-1-1',
+          outcome: 'failed',
+          commitSha: sampleSha,
+          gradedBy: 'human',
+          gradedAt: 6,
+        })
+      ),
+    ]
+    const client = create({ gradeRecords: given })
+
+    expect(await client.listGradeRecords()).toEqual({ kind: 'ok', value: { grades: given } })
+    expect(must(await client.getMe()).grades).toEqual([])
+  })
+
+  it('checks a finished postmortem, passes it and records a postmortem grade beside the outage', async () => {
+    const client = create()
+    const attemptId = await finishOutage(client)
+
+    const checked = must(await client.submitPostmortem(attemptId, finishedPostmortem))
+    expect(checked.attemptId).toBe(attemptId)
+    expect(checked.outcome).toBe('passed')
+    expect(checked.checks.map(({ id, passed }) => [id, passed])).toEqual([
+      ['summary', true],
+      ['impact', true],
+      ['timeline', true],
+      ['contributing-factors', true],
+      ['action-items', true],
+    ])
+
+    const records = must(await client.listGradeRecords()).grades
+    expect(records.map(({ component }) => component)).toEqual(['outage', 'postmortem'])
+    expect(records[1]).toEqual({
+      component: 'postmortem',
+      exerciseId: outageId,
+      outcome: 'passed',
+      commitSha: sampleSha,
+      gradedBy: 'api',
+      gradedAt: checked.checkedAt,
+    })
+    expect(must(await client.getMe()).grades).toEqual([{ exerciseId: outageId, outcome: 'passed' }])
+  })
+
+  it('fails a postmortem with blank sections, and one whose timeline runs backwards', async () => {
+    const client = create()
+    const attemptId = await finishOutage(client)
+
+    const blank = must(
+      await client.submitPostmortem(attemptId, {
+        summary: ' ',
+        impact: '',
+        timeline: [],
+        contributingFactors: [''],
+        actionItems: [{ description: ' ' }],
+      })
+    )
+    expect(blank.outcome).toBe('failed')
+    expect(blank.checks.every(({ passed }) => !passed)).toBe(true)
+
+    const empty = must(
+      await client.submitPostmortem(attemptId, {
+        ...finishedPostmortem,
+        contributingFactors: [],
+        actionItems: [],
+      })
+    )
+    expect(empty.checks.filter(({ passed }) => !passed).map(({ id }) => id)).toEqual([
+      'contributing-factors',
+      'action-items',
+    ])
+
+    const backwards = must(
+      await client.submitPostmortem(attemptId, {
+        ...finishedPostmortem,
+        timeline: [...finishedPostmortem.timeline].reverse(),
+      })
+    )
+    expect(backwards.outcome).toBe('failed')
+    expect(backwards.checks.filter(({ passed }) => !passed).map(({ id }) => id)).toEqual([
+      'timeline',
+    ])
+
+    const blankEntry = must(
+      await client.submitPostmortem(attemptId, {
+        ...finishedPostmortem,
+        timeline: [{ at: START_TIME, description: '' }],
+      })
+    )
+    expect(blankEntry.outcome).toBe('failed')
+
+    const records = must(await client.listGradeRecords()).grades
+    expect(records.map(({ component, outcome }) => [component, outcome])).toEqual([
+      ['outage', 'passed'],
+      ['postmortem', 'failed'],
+      ['postmortem', 'failed'],
+      ['postmortem', 'failed'],
+      ['postmortem', 'failed'],
+    ])
+    expect(records[1]?.commitSha).toBeUndefined()
+  })
+
+  it('takes a postmortem and a rematch only for a graded attempt', async () => {
+    const client = create()
+    const running = must(await client.startAttempt(outageId))
+    const comparison = {
+      whereAiWasFaster: 'It read the deploy log in one step.',
+      whereAiWasWrong: 'It was sure the database was down.',
+    }
+
+    const earlyPostmortem = await client.submitPostmortem(running.id, finishedPostmortem)
+    expect(earlyPostmortem).toEqual({
+      kind: 'err',
+      error: { code: 'conflict', message: 'Cannot submit a postmortem while attempt is running' },
+    })
+    const earlyRematch = await client.submitRematch(running.id, comparison)
+    expect(earlyRematch).toEqual({
+      kind: 'err',
+      error: { code: 'conflict', message: 'Cannot submit a rematch while attempt is running' },
+    })
+
+    const missingPostmortem = await client.submitPostmortem(unknownAttemptId, finishedPostmortem)
+    expect(isErr(missingPostmortem)).toBe(true)
+    if (missingPostmortem.kind === 'err') expect(missingPostmortem.error.code).toBe('not_found')
+    const missingRematch = await client.submitRematch(unknownAttemptId, comparison)
+    expect(isErr(missingRematch)).toBe(true)
+    if (missingRematch.kind === 'err') expect(missingRematch.error.code).toBe('not_found')
+
+    const badPostmortem = await client.submitPostmortem(running.id, {
+      ...finishedPostmortem,
+      commitSha: 'main',
+    })
+    expect(isErr(badPostmortem)).toBe(true)
+    if (badPostmortem.kind === 'err') expect(badPostmortem.error.code).toBe('bad_request')
+    const badRematch = await client.submitRematch(
+      running.id,
+      // @ts-expect-error -- a comparison with one half missing is what this case sends
+      { whereAiWasFaster: 'x' }
+    )
+    expect(isErr(badRematch)).toBe(true)
+    if (badRematch.kind === 'err') expect(badRematch.error.code).toBe('bad_request')
+
+    must(await client.submitAttempt(running.id))
+    const rematch = must(await client.submitRematch(running.id, comparison))
+    expect(rematch.attemptId).toBe(running.id)
+    expect(rematch.comparison).toEqual(comparison)
+    expect(rematch.submittedAt).toBeGreaterThan(START_TIME)
+    expect(must(await client.listGradeRecords()).grades.map(({ component }) => component)).toEqual([
+      'outage',
+    ])
+  })
+
+  it('reports prevention as not submitted until it is given a replay for the exercise', async () => {
+    const caught = must(
+      parseWith(PreventionStatusSchema)({
+        exerciseId: 'outage-1-1',
+        status: 'caught',
+        commitSha: sampleSha,
+        submittedAt: 10,
+        verifiedAt: 20,
+      })
+    )
+    const client = create({ prevention: [caught] })
+
+    expect(await client.getPreventionStatus(outageId)).toEqual({ kind: 'ok', value: caught })
+    expect(await client.getPreventionStatus(practiceId)).toEqual({
+      kind: 'ok',
+      value: { exerciseId: practiceId, status: 'not_submitted' },
+    })
+    expect(await create().getPreventionStatus(outageId)).toEqual({
+      kind: 'ok',
+      value: { exerciseId: outageId, status: 'not_submitted' },
+    })
+    const missing = await client.getPreventionStatus(unknownExerciseId)
+    expect(isErr(missing)).toBe(true)
+    if (missing.kind === 'err') expect(missing.error.code).toBe('not_found')
+  })
+
+  it('sums an act review from the outages graded in that act', async () => {
+    const client = create()
+
+    expect(await client.getActReview(actOneId)).toEqual({
+      kind: 'ok',
+      value: {
+        actId: actOneId,
+        outagesReviewed: 0,
+        meanTimeToDetectMs: 0,
+        meanTimeToMitigateMs: 0,
+        pagesTaken: 0,
+        budgetSpentPercent: 0,
+        toilHours: 0,
+      },
+    })
+
+    const first = must(await client.startAttempt(outageId))
+    must(await client.acknowledgeAlert(first.id, errorRateAlertId))
+    must(await client.submitAttempt(first.id))
+    await finishOutage(client)
+    await finishOutage(client, actFinalId)
+    const practice = must(await client.startAttempt(practiceId))
+    must(await client.submitAttempt(practice.id))
+
+    const review = must(await client.getActReview(actOneId))
+    expect(review).toMatchObject({
+      actId: actOneId,
+      outagesReviewed: 3,
+      meanTimeToDetectMs: 1_000,
+      meanTimeToMitigateMs: 1_333,
+      pagesTaken: 4,
+      toilHours: 0,
+    })
+    expect(review.budgetSpentPercent).toBeCloseTo(0.1653, 3)
+
+    const missing = await client.getActReview(unknownActId)
+    expect(isErr(missing)).toBe(true)
+    if (missing.kind === 'err') expect(missing.error.code).toBe('not_found')
+  })
+})
+
+describe.each(implementations)('ApiClient favors contract ($name)', ({ create }) => {
+  it('lists no favors by default', async () => {
+    expect(await create().listFavors()).toEqual({ kind: 'ok', value: { favors: [] } })
+  })
+
+  it('lists the favors it is given and keeps them out of every grade', async () => {
+    const favors = (['ignored', 'declined_well', 'helped', 'taught'] as const).map(
+      (outcome, index) =>
+        must(
+          parseWith(FavorRecordSchema)({
+            id: `favor-${index}`,
+            attemptId: 'attempt-1',
+            coworkerId: 'support-lead',
+            ask: 'Can you look at my dashboard query?',
+            outcome,
+            recordedAt: START_TIME + index,
+          })
+        )
+    )
+    const client = create({ favors })
+
+    expect(await client.listFavors()).toEqual({ kind: 'ok', value: { favors } })
+    expect(must(await client.getMe()).grades).toEqual([])
+    expect(must(await client.listGradeRecords()).grades).toEqual([])
+    expect(isOk(await client.startAttempt(outageId))).toBe(true)
+  })
+})
+
+describe.each(implementations)('ApiClient video contract ($name)', ({ create }) => {
+  const videos = [
+    must(
+      parseWith(VideoManifestEntrySchema)({
+        kind: 'video',
+        lectureId: 'lecture-filmed',
+        durationMs: 420_000,
+        chapters: [
+          { title: 'What a pod is', startMs: 0 },
+          { title: 'Why it restarts', startMs: 95_000 },
+        ],
+        captionsUrl: 'https://video.example.test/lecture-filmed/captions.vtt',
+        transcriptUrl: 'https://video.example.test/lecture-filmed/transcript.md',
+      })
+    ),
+    must(parseWith(VideoManifestEntrySchema)({ kind: 'brief', lectureId: 'lecture-brief' })),
+  ]
+
+  it('returns the manifest, with a brief-only entry for a lecture that has no video yet', async () => {
+    expect(await create({ videos }).getVideoManifest()).toEqual({
+      kind: 'ok',
+      value: { entries: videos },
+    })
+  })
+
+  it('signs a short-lived playback url for a filmed lecture, and a new one after it expires', async () => {
+    const client = create({ videos })
+
+    const first = must(await client.signPlayback(filmedLectureId))
+    expect(first).toEqual({
+      lectureId: filmedLectureId,
+      url: `https://video.example.test/lecture-filmed/playlist.m3u8?expires=${START_TIME + 300_000}&signature=memory`,
+      expiresAt: START_TIME + 300_000,
+    })
+
+    const second = must(await client.signPlayback(filmedLectureId))
+    expect(second.expiresAt).toBe(START_TIME + 301_000)
+    expect(second.url).not.toBe(first.url)
+  })
+
+  it('has no playback url for a brief-only or unknown lecture', async () => {
+    const client = create({ videos })
+
+    for (const lectureId of [briefLectureId, unknownLectureId]) {
+      const signed = await client.signPlayback(lectureId)
+      expect(isErr(signed)).toBe(true)
+      if (signed.kind === 'err') expect(signed.error.code).toBe('not_found')
+    }
+  })
+})
+
+describe.each(implementations)('ApiClient entitlements contract ($name)', ({ create }) => {
+  const entitlements = [
+    must(parseWith(EntitlementSchema)({ capability: 'office_hours', grantedAt: START_TIME - 10 })),
+    must(
+      parseWith(EntitlementSchema)({
+        capability: 'graded_finals',
+        grantedAt: START_TIME - 10,
+        expiresAt: START_TIME,
+      })
+    ),
+  ]
+
+  it('lists no entitlements by default, and the ones it is given', async () => {
+    expect(await create().listEntitlements()).toEqual({ kind: 'ok', value: { entitlements: [] } })
+    expect(await create({ entitlements }).listEntitlements()).toEqual({
+      kind: 'ok',
+      value: { entitlements },
+    })
+  })
+
+  it('returns a checkout redirect for a capability not held or lapsed, and refuses one held', async () => {
+    const client = create({ entitlements })
+
+    expect(await client.createCheckoutSession({ capability: 'certificate review' })).toEqual({
+      kind: 'ok',
+      value: { url: 'https://billing.example.test/checkout?capability=certificate%20review' },
+    })
+    expect(await client.createCheckoutSession({ capability: 'graded_finals' })).toEqual({
+      kind: 'ok',
+      value: { url: 'https://billing.example.test/checkout?capability=graded_finals' },
+    })
+    expect(await client.createCheckoutSession({ capability: 'office_hours' })).toEqual({
+      kind: 'err',
+      error: { code: 'conflict', message: 'Already entitled to office_hours' },
+    })
+
+    const blank = await client.createCheckoutSession({ capability: '' })
+    expect(isErr(blank)).toBe(true)
+    if (blank.kind === 'err') expect(blank.error.code).toBe('bad_request')
+  })
+
+  it('returns a billing portal redirect and nothing else', async () => {
+    expect(await create().createBillingPortalSession()).toEqual({
+      kind: 'ok',
+      value: { url: 'https://billing.example.test/portal' },
+    })
+  })
+})
+
 describe('createMemoryApiClient defaults', () => {
+  it('lists every lecture in the outline as brief-only and reviews the acts it holds', async () => {
+    const client = createMemoryApiClient()
+
+    const manifest = must(await client.getVideoManifest())
+    const lectures = must(loadOutline()).acts.flatMap((act) =>
+      act.modules.flatMap((module) => module.lectures)
+    )
+    expect(manifest.entries).toEqual(lectures.map(({ id }) => ({ kind: 'brief', lectureId: id })))
+
+    await finishOutage(client, mustExerciseId('outage-1-1'))
+    const review = must(await client.getActReview(actOneId))
+    expect(review.outagesReviewed).toBe(1)
+    expect(must(await client.getActReview(must(parseActId('act-2')))).outagesReviewed).toBe(0)
+  })
+
   it('loads exercises from the course outline and runs deterministically with no options', async () => {
     const first = createMemoryApiClient()
     const second = createMemoryApiClient()
