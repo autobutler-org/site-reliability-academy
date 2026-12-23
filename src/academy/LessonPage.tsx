@@ -5,7 +5,7 @@ import { findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
 import { findBurnRateScenario, findBurnRateScenarioSet } from '@sra/engine/burnrate/scenarios'
 import { findCapacityExercise, findCapacityWorkshop } from '@sra/engine/capacity/scenarios'
 import { findScenario } from '@sra/engine/decision/scenarios'
-import { findEngagementScenario } from '@sra/engine/engagement/scenarios'
+import { findEngagementScenario, findWiderJobScenario } from '@sra/engine/engagement/scenarios'
 import { findJourneyScenario, findSliSpecScenario } from '@sra/engine/journeys/scenarios'
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { findPathSet } from '@sra/engine/netpath/scenarios'
@@ -32,7 +32,7 @@ import {
 import { AiSummaryPlayer } from '../features/aisummary'
 import { BurnRateProgression, BurnRateSimulator } from '../features/burnrate'
 import { CapacityCalculator, CapacityWorkshopPlayer } from '../features/capacity'
-import { EngagementPlayer } from '../features/engagement'
+import { EngagementPlayer, WiderJobPlayer } from '../features/engagement'
 import { JourneysPlayer, SliSpecPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
 import { NinesGame, PolicyNegotiation } from '../features/nines'
@@ -313,11 +313,15 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
       }
       case 'engagement': {
         const engagementScenario = findEngagementScenario(scenarioId)
+        const widerJobScenario = findWiderJobScenario(scenarioId)
         return (
           <>
             <p>{summary}</p>
             {engagementScenario && (
               <EngagementPlayer scenario={engagementScenario} newSeed={randomSeed} />
+            )}
+            {widerJobScenario && (
+              <WiderJobPlayer scenario={widerJobScenario} newSeed={randomSeed} />
             )}
           </>
         )

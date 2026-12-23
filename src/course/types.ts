@@ -32,7 +32,7 @@ export interface CheckItem {
    * flaw id, factor candidate id, factor trap id, action item id, action flaw id, proposal id,
    * exposure id, "marks", "rewrites", "factors", "action-items", "plan", or "goal">` for a
    * postmortem review, `<scenario id>/<team id, model id, trap id, response id, "capacity", "toil", "health-report", or "goal">`
-   * for an engagement simulation, `<scenario id>/<incident id, mistake kind, "all-correct", action id, replay id, "summaries", "policy", or "goal">`
+   * for an engagement simulation (or `<scenario id>/<request id, SRE model id, dossier section id, dossier item id, launch decision, "team-health", "readiness-review", "goal", or "keep">` for a wider-job simulation), `<scenario id>/<incident id, mistake kind, "all-correct", action id, replay id, "summaries", "policy", or "goal">`
    * for an aisummary simulation, `<scenario id>/<role, node id, choice id, event id, or "goal">`
    * for a wheel simulation, `<scenario or set id>/<step id, incident id, noise reason, "goal", or "keep">`
    * for a burn-rate simulation, `<set id>/<scenario id, outcome class, or "goal">` for a replicas
@@ -79,7 +79,9 @@ export type LessonDo =
    * scenario from the same registry file, docs/design/week-11-slis.md), a postmortem scenario
    * from `@sra/engine/postmortem/scenarios` (docs/design/everyone-module-7.md, or a postmortem
    * review from the same registry file, docs/design/week-17-postmortems.md), an engagement
-   * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), an
+   * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md, or a
+   * wider-job SRE engagement and production readiness review scenario from the same registry file,
+   * docs/design/week-26-wider-job.md), an
    * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md),
    * a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
    * (docs/design/wheel-of-misfortune.md, docs/design/everyone-module-6.md,

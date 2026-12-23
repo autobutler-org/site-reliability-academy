@@ -13,7 +13,11 @@ import {
   SLIS_FROM_USER_JOURNEYS,
 } from './lessons/phase3'
 import { INCIDENT_COMMAND_AND_COMMS, POSTMORTEM_CONTRIBUTING_FACTORS } from './lessons/phase4'
-import { DISTRIBUTED_SYSTEMS_FAILURE_MODELS, NON_ABSTRACT_SYSTEM_DESIGN } from './lessons/phase6'
+import {
+  DISTRIBUTED_SYSTEMS_FAILURE_MODELS,
+  NON_ABSTRACT_SYSTEM_DESIGN,
+  PRODUCTION_READINESS_AND_ENGAGEMENT,
+} from './lessons/phase6'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -351,7 +355,8 @@ export const PRACTITIONER: Track = {
           'The wider job',
           'Run a readiness review on the product released in week 20',
           ['browser', 'local'],
-          'A readiness review'
+          'A readiness review',
+          [PRODUCTION_READINESS_AND_ENGAGEMENT]
         ),
         week(
           27,

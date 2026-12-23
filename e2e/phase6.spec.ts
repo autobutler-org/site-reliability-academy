@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 /**
  * Phase 6 end to end (#13): a learner with an empty browser opens the Practitioner course map and
- * plays the Phase 6 weeks in order, through the real UI. Weeks 25 and 26 extend this playthrough
- * in place, so what one week leaves behind is tested against the next.
+ * plays the Phase 6 weeks (24–26) in order, through the real UI, so what one week leaves behind is
+ * tested against the next.
  */
 
 test.setTimeout(2 * 60_000)
@@ -52,7 +52,7 @@ const WEEK_24_CORRECT: readonly (readonly [string, string])[] = [
   ],
 ]
 
-test('Phase 6, weeks 24–25: from the course map through failure models and NALSD to completion', async ({
+test('Phase 6, weeks 24–26: from the course map through failure models, NALSD, and the wider job to completion', async ({
   page,
 }) => {
   await page.goto('./#/course/practitioner')
@@ -62,6 +62,8 @@ test('Phase 6, weeks 24–25: from the course map through failure models and NAL
   await expect(week24Card).not.toContainText('Coming soon')
   const week25Card = page.getByText('Week 25', { exact: true }).locator('..')
   await expect(week25Card).not.toContainText('Coming soon')
+  const week26Card = page.getByText('Week 26', { exact: true }).locator('..')
+  await expect(week26Card).not.toContainText('Coming soon')
 
   await page.getByRole('link', { name: 'Replication, quorums, and failure domains' }).click()
   await expect(page).toHaveURL(/#\/lesson\/distributed-systems-failure-models\?track=practitioner$/)
@@ -235,5 +237,114 @@ test('Phase 6, weeks 24–25: from the course map through failure models and NAL
   await expect(page).toHaveURL(/#\/course\/practitioner$/)
   await expect(
     page.getByRole('link', { name: 'Non-abstract large system design' }).locator('..')
+  ).toContainText('Complete')
+
+  // Week 26: open from the course map and play SRE-lead engagement + PRR to completion.
+  await page
+    .getByRole('link', { name: 'Production readiness, security, and SRE engagement' })
+    .click()
+  await expect(page).toHaveURL(
+    /#\/lesson\/production-readiness-and-engagement\?track=practitioner$/
+  )
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: 'Production readiness, security, and SRE engagement',
+    })
+  ).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Watch', exact: true }).getByRole('link', {
+      name: 'Mozilla Hacks: Technical Details on the Recent Firefox Add-on Outage',
+      exact: true,
+    })
+  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Keep' })).toBeVisible()
+  await noAxeViolations(page, 'the week 26 lesson, before playing')
+
+  // Part 1: over-commit SRE first to see team burnout, then choose sustainable intake + hand-back.
+  const part1 = page.getByRole('region', {
+    name: 'SRE lead engagement decisions and team health',
+  })
+  const billingGroup = part1.getByRole('group', { name: 'District Billing & Ledger' })
+  const gradebookGroup = part1.getByRole('group', { name: 'Inkwell Gradebook Sync' })
+  const legacyGroup = part1.getByRole('group', { name: 'Legacy PDF & CSV Exports' })
+  const portalGroup = part1.getByRole('group', { name: 'District Admin Portal' })
+
+  await billingGroup.getByRole('radio', { name: /Embedded \(3 units\)/ }).check()
+  await gradebookGroup.getByRole('radio', { name: /Embedded \(3 units\)/ }).check()
+  await legacyGroup.getByRole('radio', { name: /Embedded \(3 units\)/ }).check()
+  await portalGroup.getByRole('radio', { name: /Consulting \(2 units\)/ }).check()
+  await part1.getByRole('button', { name: 'Play next two quarters' }).click()
+  await expect(part1.getByText('SRE team burned out')).toBeVisible()
+  await expect(part1.getByRole('table', { name: 'SRE team health across Q1 and Q2' })).toBeVisible()
+  await noAxeViolations(page, 'the week 26 lesson, after over-committed burnout')
+
+  await gradebookGroup.getByRole('radio', { name: /Consulting \(2 units\)/ }).check()
+  await legacyGroup.getByRole('radio', { name: /Hand pager back \(0 units\)/ }).check()
+  await portalGroup.getByRole('radio', { name: /Platform \(1 unit\)/ }).check()
+  await part1.getByRole('button', { name: 'Play next two quarters' }).click()
+  await expect(part1.getByText('Part 1 met')).toBeVisible()
+
+  // Part 2: unconditional launch fails too-loose; accurate blockers + Not yet succeeds defensibly.
+  const part2 = page.getByRole('region', {
+    name: 'Production readiness review for Inkwell Gradebook Sync',
+  })
+  const decisionGroup = part2.getByRole('group', { name: 'Your launch readiness decision' })
+  await decisionGroup.getByRole('radio', { name: /^Launch Approve general/ }).check()
+  await part2.getByRole('button', { name: 'Play the launch' }).click()
+  await expect(part2.getByText('Too loose', { exact: true })).toBeVisible()
+
+  for (const title of [
+    'Outbound SIS mutual-TLS certificate expires in 19 days with no owner',
+    'Launch migration drops a live column with no backward-compatible rollback',
+    'Single shared `gradebook_admin` superuser credential across app and humans',
+    'No audit trail for production cluster or database changes',
+    'Nightly snapshots enabled, but restore failed in staging and was never re-tested',
+  ]) {
+    await part2
+      .getByRole('group', { name: title })
+      .getByRole('radio', { name: 'Launch-blocking finding' })
+      .check()
+  }
+  for (const title of [
+    'Per-district Support latency breakdown panel queued for week 2',
+    'Draft runbook for secondary manual CSV override tool',
+  ]) {
+    await part2
+      .getByRole('group', { name: title })
+      .getByRole('radio', { name: 'Non-blocking finding (follow-up)' })
+      .check()
+  }
+  await decisionGroup.getByRole('radio', { name: /^Not yet/ }).check()
+  await part2.getByRole('button', { name: 'Play the launch' }).click()
+  await expect(part2.getByText('Defensible decision', { exact: true })).toBeVisible()
+  await expect(page.getByText('Goal met')).toBeVisible()
+  await noAxeViolations(page, 'the week 26 lesson, goal met')
+
+  await page.setViewportSize({ width: 390, height: 800 })
+  await noSideways(page, 'the week 26 lesson at phone width')
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // Score the Keep rubric and complete the checklist.
+  const week26Keep = page.getByRole('region', { name: 'Keep', exact: true })
+  const week26Rubric = week26Keep.getByRole('checkbox')
+  await expect(week26Rubric).toHaveCount(7)
+  for (const box of await week26Rubric.all()) await box.check()
+  await expect(week26Keep.getByRole('status')).toContainText('All 7 are yes')
+
+  await completeLesson(page, 5)
+
+  // Completion survives reload and shows Complete on the Practitioner course map.
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Completed/ })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Practitioner' })
+    .click()
+  await expect(page).toHaveURL(/#\/course\/practitioner$/)
+  await expect(
+    page
+      .getByRole('link', { name: 'Production readiness, security, and SRE engagement' })
+      .locator('..')
   ).toContainText('Complete')
 })

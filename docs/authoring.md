@@ -129,7 +129,12 @@ Every lesson page has the same four parts:
   `@sra/engine/engagement/scenarios` (`docs/design/everyone-module-8.md`), whose `from` names a
   team (`inkwell-sre-engagement/billing-checkout`), a model (`inkwell-sre-engagement/embedded`),
   a harmful trap (`inkwell-sre-engagement/hire-hero`), a response option
-  (`inkwell-sre-engagement/ask-prune-alerts`), `capacity`, `toil`, `health-report`, or `goal`;
+  (`inkwell-sre-engagement/ask-prune-alerts`), `capacity`, `toil`, `health-report`, or `goal`; the
+  same tool runs a wider-job SRE engagement and production readiness review scenario from that
+  registry file (`docs/design/week-26-wider-job.md`), whose `from` names a request
+  (`inkwell-wider-job/legacy-exports`), an SRE engagement model (`inkwell-wider-job/hand-back`), a
+  dossier section or item (`inkwell-wider-job/sec-expiring-cert`), a launch decision,
+  `team-health`, `readiness-review`, `goal`, or `keep`;
   `'aisummary'` runs an AI incident-summary verification and agent-policy scenario from
   `@sra/engine/aisummary/scenarios` (`docs/design/everyone-module-9.md`), whose `from` names an
   incident (`inkwell-ai-incident-room/inc-301-checkout-timeouts`), a mistake kind

@@ -18,8 +18,19 @@ import {
 } from '@sra/engine/capacity/scenarios'
 import { DECISION_TYPES } from '@sra/engine/decision'
 import { findScenario, SCENARIOS } from '@sra/engine/decision/scenarios'
-import { ENGAGEMENT_MODELS, HARMFUL_TRAPS } from '@sra/engine/engagement'
-import { ENGAGEMENT_SCENARIOS, findEngagementScenario } from '@sra/engine/engagement/scenarios'
+import {
+  DOSSIER_SECTION_IDS,
+  ENGAGEMENT_MODELS,
+  HARMFUL_TRAPS,
+  LAUNCH_DECISIONS,
+  SRE_ENGAGEMENT_MODELS,
+} from '@sra/engine/engagement'
+import {
+  ENGAGEMENT_SCENARIOS,
+  findEngagementScenario,
+  findWiderJobScenario,
+  WIDER_JOB_SCENARIOS,
+} from '@sra/engine/engagement/scenarios'
 import { CANDIDATE_FLAWS, MEASURING_POINTS, SLI_BASES, SLI_TYPES } from '@sra/engine/journeys'
 import {
   findJourneyScenario,
@@ -78,7 +89,7 @@ const SCENARIO_IDS = {
   postmortem: [...POSTMORTEM_SCENARIOS, ...POSTMORTEM_REVIEW_SCENARIOS].map(
     (scenario) => scenario.id
   ),
-  engagement: ENGAGEMENT_SCENARIOS.map((scenario) => scenario.id),
+  engagement: [...ENGAGEMENT_SCENARIOS, ...WIDER_JOB_SCENARIOS].map((scenario) => scenario.id),
   aisummary: AI_SUMMARY_SCENARIOS.map((scenario) => scenario.id),
   wheel: WHEEL_SCENARIOS.map((scenario) => scenario.id),
   burnrate: [...BURN_RATE_SCENARIOS, ...BURN_RATE_SCENARIO_SETS].map((item) => item.id),
@@ -461,6 +472,21 @@ describe('lesson checklists (#19, #24)', () => {
           return new Set(moments.map((moment) => `${scenario.id}/${moment}`))
         }
         case 'engagement': {
+          const widerJob = findWiderJobScenario(scenarioId)
+          if (widerJob) {
+            const moments = [
+              ...widerJob.requests.map((request) => request.id),
+              ...SRE_ENGAGEMENT_MODELS,
+              ...DOSSIER_SECTION_IDS,
+              ...widerJob.dossier.items.map((item) => item.id),
+              ...LAUNCH_DECISIONS,
+              'team-health',
+              'readiness-review',
+              'goal',
+              'keep',
+            ]
+            return new Set(moments.map((moment) => `${widerJob.id}/${moment}`))
+          }
           const scenario = findEngagementScenario(scenarioId)!
           const moments = [
             ...scenario.teams.map((team) => team.id),
@@ -1191,6 +1217,84 @@ describe('week 25 (#13)', () => {
       'failure-domains-named',
       'bottleneck-identified',
       'cost-and-tradeoffs-stated',
+    ])
+  })
+})
+
+describe('week 26 (#13)', () => {
+  const widerJob = findLesson(COURSE, 'production-readiness-and-engagement')!
+
+  it('lives in week 26 of Practitioner and plays the SRE-lead engagement and PRR scenario', () => {
+    expect(findUnit(COURSE, 'week-26')?.lessons.map((lesson) => lesson.id)).toEqual([
+      'production-readiness-and-engagement',
+    ])
+    expect(
+      placementsOf(COURSE, 'production-readiness-and-engagement').map((p) => p.track.id)
+    ).toEqual(['practitioner'])
+    expect(findUnit(COURSE, 'week-26')?.tiers).toEqual(['browser', 'local'])
+    expect(widerJob.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'engagement',
+      scenario: 'inkwell-wider-job',
+    })
+    expect(findEngagementScenario('inkwell-wider-job')).toBeUndefined()
+    const scenario = findWiderJobScenario('inkwell-wider-job')!
+    expect(scenario.requests).toHaveLength(4)
+    expect(scenario.dossier.sections).toHaveLength(9)
+    expect(scenario.dossier.items.filter((item) => item.expected === 'blocker')).toHaveLength(5)
+  })
+
+  it('carries a written brief with a linked public incident, no tool walkthrough, and notes addressing the week 20 gap', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(widerJob.brief).toContain(heading)
+    }
+    expect(widerJob.brief).toContain(
+      'https://hacks.mozilla.org/2019/05/technical-details-on-the-recent-firefox-add-on-outage/'
+    )
+    expect(widerJob.brief).not.toMatch(/Play the launch|Play next two quarters|Start over/)
+    expect(widerJob.notes).toContain(
+      'When you have released a product in week 20, run this same review on it.'
+    )
+    expect(widerJob.notes).toContain('Production readiness review:')
+  })
+
+  it('asks why an expiring certificate is a reliability finding and traces every check item', () => {
+    const whyCert = widerJob.check.find((item) => item.id === 'why-expiring-cert-is-reliability')
+    expect(whyCert?.text).toMatch(/\bwhy\b/i)
+    expect(whyCert?.from).toBe('inkwell-wider-job/sec-expiring-cert')
+    expect(widerJob.check).toHaveLength(5)
+  })
+
+  it('links the launch checklist, evolving engagement model, Workbook ch. 18–21, and Building Secure and Reliable Systems as reading', () => {
+    const links = widerJob.reading ?? []
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(new Set(links.map((item) => item.href))).toEqual(
+      new Set([
+        'https://sre.google/sre-book/reliable-product-launches/',
+        'https://sre.google/sre-book/evolving-sre-engagement-model/',
+        'https://sre.google/workbook/engagement-model/',
+        'https://sre.google/workbook/reaching-beyond/',
+        'https://sre.google/workbook/team-lifecycles/',
+        'https://sre.google/workbook/organizational-change/',
+        'https://sre.google/books/building-secure-reliable-systems/',
+        'https://hacks.mozilla.org/2019/05/technical-details-on-the-recent-firefox-add-on-outage/',
+      ])
+    )
+  })
+
+  it('keeps a readiness review, scored against the rubric’s seven checks, and mentions week 20', () => {
+    expect(widerJob.keep?.title).toBe('A readiness review')
+    expect(widerJob.keep?.description).toContain(
+      'When you have released a product in week 20, run this same review on it.'
+    )
+    expect(widerJob.keep?.rubric?.map((item) => item.id)).toEqual([
+      'service-and-scope',
+      'nine-areas-checked',
+      'security-as-reliability',
+      'blockers-separated',
+      'clear-verdict',
+      'exit-criteria-owned',
+      'engagement-and-pager',
     ])
   })
 })
