@@ -19,12 +19,35 @@ permissions:
   contents: read
 jobs:
   # check, check-misc and e2e are required on main, so each one always runs and always
-  # reports. Its "Changed checks" step reads the paths a pull request or a merge group
-  # touches, and the steps that change cannot affect are skipped inside the job
-  # (scripts/changed-checks.bash holds the list). A step runs unless its output is exactly
-  # 'false', so a push to main, a manual run and a path no area claims all run everything,
-  # and a filter that fails fails the job.
-  check:
+  # reports. The "Changed checks" step reads the paths a pull request or a merge group
+  # touches (scripts/changed-checks.bash holds the list), and what that change cannot
+  # affect is skipped two ways:
+  #
+  # - The site's steps are skipped inside check-web, check-misc and e2e-web. A step runs
+  #   unless its output is exactly 'false', so a path no area claims runs everything, and a
+  #   filter that fails fails the job.
+  # - A track's checks are jobs of their own, check-tracks and e2e-tracks, one per track
+  #   the change touches. Each runs the track's own "check" or "e2e" script from its
+  #   folder (make check/track, make test/e2e/track). With no track touched the job is
+  #   skipped.
+  #
+  # check and e2e are the gates: each fails unless the site's job passed and the tracks'
+  # job passed or was skipped. A required job that was itself skipped would count as
+  # passing, even when it was skipped because a job it needs failed, so a gate always runs.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      tracks: ${{ steps.changes.outputs.tracks }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Changed checks
+        id: changes
+        uses: ./.github/actions/changed-checks
+
+  check-web:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -69,6 +92,38 @@ jobs:
           path: dist/
           retention-days: 7
 
+  check-tracks:
+    needs: changes
+    if: needs.changes.outputs.tracks != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        track: ${{ fromJSON(needs.changes.outputs.tracks) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+      - name: The track's own checks
+        env:
+          TRACK: ${{ matrix.track }}
+        run: make check/track TRACK="${TRACK}"
+
+  check:
+    needs: [changes, check-web, check-tracks]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless the site's checks passed and the tracks' passed or were skipped
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB: ${{ needs.check-web.result }}
+          TRACKS: ${{ needs.check-tracks.result }}
+        run: |
+          echo "changes: ${CHANGES}, check-web: ${WEB}, check-tracks: ${TRACKS}"
+          [[ "${CHANGES}" == success && "${WEB}" == success && "${TRACKS}" =~ ^(success|skipped)$ ]]
+
   check-misc:
     runs-on: ubuntu-latest
     # Job-level permissions replace the workflow's, so contents: read is repeated.
@@ -111,7 +166,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: make check/attribution PR=${{ github.event.pull_request.number }}
 
-  e2e:
+  e2e-web:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -140,12 +195,61 @@ jobs:
             playwright-report/
           retention-days: 7
 
+  e2e-tracks:
+    needs: changes
+    if: needs.changes.outputs.tracks != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        track: ${{ fromJSON(needs.changes.outputs.tracks) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: The track's own browser tests
+        env:
+          TRACK: ${{ matrix.track }}
+        run: make test/e2e/track TRACK="${TRACK}"
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces-${{ matrix.track }}
+          path: |
+            tracks/${{ matrix.track }}/test-results/
+            tracks/${{ matrix.track }}/playwright-report/
+          retention-days: 7
+
+  e2e:
+    needs: [changes, e2e-web, e2e-tracks]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless the site's browser tests passed and the tracks' passed or were skipped
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB: ${{ needs.e2e-web.result }}
+          TRACKS: ${{ needs.e2e-tracks.result }}
+        run: |
+          echo "changes: ${CHANGES}, e2e-web: ${WEB}, e2e-tracks: ${TRACKS}"
+          [[ "${CHANGES}" == success && "${WEB}" == success && "${TRACKS}" =~ ^(success|skipped)$ ]]
+
   # Publishes the site to GitHub Pages (#46) once every check above has passed on `main`: on a push,
   # or by hand (Actions → CI → Run workflow on main) to redeploy without a new commit. Pull
   # requests run the checks but never deploy. Settings → Pages → Source must be "GitHub Actions":
   # in branch mode GitHub publishes the raw repo over this deploy.
   deploy:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # A job is skipped when any job behind the ones it needs was skipped, and check-tracks and
+    # e2e-tracks are skipped whenever there is no track to run. !cancelled() turns that rule
+    # off, so the three results are checked by name instead.
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.check-misc.result == 'success'
+      && needs.e2e.result == 'success' && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [check, check-misc, e2e]
     runs-on: ubuntu-latest
     permissions:

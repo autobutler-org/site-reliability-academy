@@ -1,8 +1,7 @@
 name: Changed checks
 description: >-
   Which checks this change needs, from the paths it touches. Needs a checkout with
-  fetch-depth 2. On a push to main or a manual run every output is empty, and an empty
-  output runs the check.
+  fetch-depth 2. A push to main or a manual run needs every check and every track.
 outputs:
   code:
     description: "'false' when the change cannot affect lint, types, unit tests or the build."
@@ -19,6 +18,9 @@ outputs:
   scripts:
     description: "'false' when the change cannot affect scripts/ or git/hooks/."
     value: ${{ steps.checks.outputs.scripts }}
+  tracks:
+    description: A JSON array of the tracks whose own checks the change needs, '[]' for none.
+    value: ${{ steps.checks.outputs.tracks }}
 runs:
   using: composite
   steps:
@@ -26,28 +28,33 @@ runs:
     # the main it was tested against. A merge group can hold several pull requests, so its
     # base is the commit the whole group sits on. --no-renames lists a moved file under its
     # old path as well as its new one. If the diff fails, the step and the job fail: a
-    # required check never passes because its filter broke.
+    # required check never passes because its filter broke. Any other event (a push to
+    # main, a manual run) has no change to read and runs everything.
     - name: Work out which checks this change needs
       id: checks
-      if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
       shell: bash
       env:
+        EVENT: ${{ github.event_name }}
         MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
       run: |
-        if [[ -n "${MERGE_GROUP_BASE}" ]]; then
-          git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE}"
-          base="${MERGE_GROUP_BASE}"
+        if [[ "${EVENT}" != pull_request && "${EVENT}" != merge_group ]]; then
+          checks="$(./scripts/changed-checks.bash --all)"
         else
-          git rev-parse --verify --quiet 'HEAD^2' >/dev/null || {
-            echo "HEAD is not the pull request's merge commit, so its base is unknown."
-            exit 1
-          }
-          base="$(git rev-parse 'HEAD^1')"
+          if [[ -n "${MERGE_GROUP_BASE}" ]]; then
+            git fetch --no-tags --depth=1 origin "${MERGE_GROUP_BASE}"
+            base="${MERGE_GROUP_BASE}"
+          else
+            git rev-parse --verify --quiet 'HEAD^2' >/dev/null || {
+              echo "HEAD is not the pull request's merge commit, so its base is unknown."
+              exit 1
+            }
+            base="$(git rev-parse 'HEAD^1')"
+          fi
+          paths="$(git diff --name-only --no-renames "${base}" HEAD)"
+          checks="$(./scripts/changed-checks.bash <<<"${paths}")"
+          echo "Changed paths:"
+          echo "${paths}"
         fi
-        paths="$(git diff --name-only --no-renames "${base}" HEAD)"
-        checks="$(./scripts/changed-checks.bash <<<"${paths}")"
-        echo "Changed paths:"
-        echo "${paths}"
         echo "Checks:"
         echo "${checks}"
         echo "${checks}" >>"${GITHUB_OUTPUT}"

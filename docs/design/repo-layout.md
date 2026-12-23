@@ -295,10 +295,18 @@ needs it adds the line. Nothing in this repository's build reads `private/`; CI 
   `vitest.config.ts` projects; give both the engine's ESLint purity rule. The placeholder imports
   go in `apps/web/src/`.
 - **#94:** the path filters above. A track's check jobs run from its own folder, with its own
-  configs; `check` and `e2e` stay required on `main`.
+  configs; `check` and `e2e` stay required on `main`. CI runs two scripts from each track's
+  `package.json`: `check` (`make check/track TRACK=<name>`) and `e2e`
+  (`make test/e2e/track TRACK=<name>`). A track with no `check` or no `e2e` script fails CI.
 - **#95:** the "Importing a repository with its history" steps, the flack table, then the
-  `packages/game` table. Lands at `/git/`.
-- **#96:** the same steps and the beyond-the-glass table. Lands at `/operators/`, intact.
+  `packages/game` table. Lands at `/git/`. Its `check` script runs every check flack's `ci.yml`
+  did that the root's jobs don't already run over `tracks/git/`, and its `e2e` script runs its
+  Playwright suite; then `tracks/git/.github/` is deleted.
+- **#96:** the same steps and the beyond-the-glass table. Lands at `/operators/`, intact. Its
+  `check` script runs what its `verify` job did (`typecheck`, `lint`, `lint:content`,
+  `test:coverage`, `build`, then `scripts/check-bundle.mjs` against `budgets.json`), and its `e2e`
+  script runs `test:e2e` and Lighthouse. Its pull request says where `content-guard`, `container`,
+  `k8s` and `gate` go, or why each is dropped.
 
 ## Open questions for the maintainer
 

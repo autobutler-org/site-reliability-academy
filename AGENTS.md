@@ -191,8 +191,14 @@ link.**
 - **Path filters** — on a pull request and in the merge queue, each CI job skips the steps the
   changed paths cannot affect: a docs-only change runs formatting, spelling and the attribution
   check, and nothing else. `scripts/changed-checks.bash` holds the list of areas, and a path no area
-  claims runs everything. A new top-level folder, package or track gets a line there, and
-  `make test/changed-checks` gets a case for it. A push to `main` always runs everything.
+  claims runs everything. A new top-level folder gets a line there, and `make test/changed-checks`
+  gets a case for it; a new package or track needs no line. A push to `main` always runs everything.
+- **A track's own checks** — a folder under `tracks/` with a `package.json` is a track, and its
+  checks are the `check` and `e2e` scripts in that file, run from its folder with its own configs
+  (`make check/track TRACK=<name>`, `make test/e2e/track TRACK=<name>`). CI runs them in the
+  `check-tracks` and `e2e-tracks` jobs, once per track: a change under `tracks/<name>/` runs that
+  track alone, and a change under `packages/` runs the site and every track. The required `check`
+  and `e2e` jobs fail when a track's job does.
 - **Dependencies** — `make check/audit`: no known vulnerability in what the site ships. Dev
   tooling is kept current by Renovate.
 - **E2E** — the Playwright suites, with axe accessibility checks, in their own job.
