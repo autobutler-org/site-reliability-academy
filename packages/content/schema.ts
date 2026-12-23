@@ -1,4 +1,5 @@
 import { ActIdSchema, ExerciseIdSchema, LectureIdSchema, ModuleIdSchema } from '@sra/domain/ids'
+import { RunsInSchema } from '@sra/domain/scenario'
 import { z } from 'zod'
 
 const TextSchema = z.string().regex(/\S/, 'must not be blank')
@@ -34,8 +35,6 @@ export const LectureSchema = z
     exercise: PracticeExerciseSchema.readonly(),
   })
   .readonly()
-
-export const RunsInSchema = z.enum(['browser', 'cluster', 'both'])
 
 export const InterviewRoundSchema = z.enum([
   'reliability',

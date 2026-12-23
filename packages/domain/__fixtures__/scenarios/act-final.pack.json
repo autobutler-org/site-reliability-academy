@@ -1,0 +1,62 @@
+{
+  "exerciseId": "sample-act-final",
+  "runsIn": "cluster",
+  "runtime": { "memoryBudgetMb": 4096, "telemetry": "live" },
+  "slo": { "target": 0.995, "windowMs": 604800000 },
+  "variants": [
+    {
+      "id": "sample-act-final-a",
+      "sample": true,
+      "seed": 2063,
+      "fault": {
+        "kind": "connection-pool-exhaustion",
+        "target": "statefulset/orders-db",
+        "parameters": { "maxConnections": "20" }
+      }
+    }
+  ],
+  "timeline": [
+    { "kind": "traffic", "atMs": 0, "multiplier": 3 },
+    { "kind": "vendor", "atMs": 30000, "vendor": "sample-email-provider", "status": "degraded" },
+    {
+      "kind": "alert",
+      "atMs": 120000,
+      "alert": {
+        "id": "sample-orders-latency",
+        "name": "OrdersLatencyBurn",
+        "labels": { "alertname": "OrdersLatencyBurn", "service": "orders" },
+        "annotations": {
+          "summary": "OrdersLatencyBurn on orders",
+          "description": "The orders latency SLO is burning budget 14 times too fast."
+        },
+        "severity": "critical"
+      }
+    },
+    {
+      "kind": "alert",
+      "atMs": 150000,
+      "alert": {
+        "id": "sample-email-queue",
+        "name": "EmailQueueDepth",
+        "labels": { "alertname": "EmailQueueDepth", "service": "notifications" },
+        "annotations": {
+          "summary": "EmailQueueDepth on notifications",
+          "description": "More than 1000 emails are waiting to be sent."
+        },
+        "severity": "warning"
+      }
+    },
+    {
+      "kind": "stakeholder_message",
+      "atMs": 300000,
+      "sender": {
+        "kind": "stakeholder",
+        "id": "sample-product-owner",
+        "name": "Dana",
+        "role": "Product owner"
+      },
+      "body": "The sale started ten minutes ago. Do we need to pause it?"
+    }
+  ],
+  "hintLadder": []
+}

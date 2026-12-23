@@ -147,10 +147,14 @@ test/check/fast: node_modules ## Prove check/fast reads the index and names the 
 test/changed-checks: ## Prove CI's path filter skips only what a change cannot affect
 	./scripts/changed-checks-test.bash
 
+.PHONY: test/answer-keys
+test/answer-keys: node_modules ## Prove check/answer-keys fails on an answer key that is not a sample
+	./scripts/check-answer-keys-test.bash
+
 ##@ Code quality
 
 .PHONY: check
-check: check/format check/lint check/types check/content check/spelling check/audit check/licenses check/workflows test/coverage ## The whole gate except e2e
+check: check/format check/lint check/types check/content check/answer-keys check/spelling check/audit check/licenses check/workflows test/coverage ## The whole gate except e2e
 
 # The pre-commit hook runs this and stops. CI runs the pieces of `check` above;
 # this one only looks at what is staged. GIT_INDEX_FILE is unexported at the top
@@ -180,6 +184,12 @@ check/types: node_modules ## Type-check every project
 .PHONY: check/content
 check/content: node_modules ## Check the course outline in packages/content/outline parses and validates
 	npx vitest run --project content packages/content/outline.test.ts
+
+# Real answer keys live in the private sra-assessments repository (docs/design/repo-layout.md).
+# This reads every JSON file git tracks or would track, so a local copy in private/ passes.
+.PHONY: check/answer-keys
+check/answer-keys: node_modules ## Check no answer key is in the repository except the samples marked "sample": true
+	./scripts/check-answer-keys.mjs
 
 .PHONY: check/track
 check/track: node_modules ## Run one track's own checks, its "check" script (TRACK=name)

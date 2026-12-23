@@ -122,18 +122,18 @@ Use the existing targets to build, run, test and check the codebase rather than 
 shell commands. If an action needs to be repeatable, add a target rather than
 running raw commands. `make help` lists everything; these are the ones that matter day to day.
 
-| Target                   | What it does                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------- |
-| `make setup`             | `npm ci`, Playwright's Chromium, and the git hooks                                                |
-| `make check`             | the gate: format, lint, types, content, spelling, audit, licenses, workflows, `test/coverage`     |
-| `make check/fast`        | staged files only: prettier and cspell; what the pre-commit hook runs                             |
-| `make fix`               | ESLint autofix, then Prettier                                                                     |
-| `make test/unit`         | the Vitest projects (engine, domain, content, course, progress, lint in Node; UI in jsdom)        |
-| `make test/e2e`          | the Playwright suites against a production build                                                  |
-| `make serve`             | the Vite dev server                                                                               |
-| `make build`             | type-check and build both pages into `dist/`                                                      |
-| `make build/linux-image` | build the week 5 mission box and its `v86` snapshots (needs Docker; see `images/linux/README.md`) |
-| `make test/missions`     | the week 5 `linux` missions in the real box, under `v86` in Node; needs the snapshots             |
+| Target                   | What it does                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `make setup`             | `npm ci`, Playwright's Chromium, and the git hooks                                                  |
+| `make check`             | the gate: format, lint, types, content, answer keys, spelling, audit, licenses, workflows, coverage |
+| `make check/fast`        | staged files only: prettier and cspell; what the pre-commit hook runs                               |
+| `make fix`               | ESLint autofix, then Prettier                                                                       |
+| `make test/unit`         | the Vitest projects (engine, domain, content, course, progress, lint in Node; UI in jsdom)          |
+| `make test/e2e`          | the Playwright suites against a production build                                                    |
+| `make serve`             | the Vite dev server                                                                                 |
+| `make build`             | type-check and build both pages into `dist/`                                                        |
+| `make build/linux-image` | build the week 5 mission box and its `v86` snapshots (needs Docker; see `images/linux/README.md`)   |
+| `make test/missions`     | the week 5 `linux` missions in the real box, under `v86` in Node; needs the snapshots               |
 
 Every target that needs `node_modules` runs `npm ci` first when it is missing or older than the
 lockfile, so `make check` works as the first command in a fresh git worktree. The folders an
@@ -177,6 +177,11 @@ link.**
 - **Course content** — `make check/content` loads the acts-and-modules outline in
   `packages/content/outline/` through its schemas and fails with one line per problem, naming the
   file and the field.
+- **No real answer keys** — `make check/answer-keys` reads every JSON file git tracks or would
+  track and fails on a value, at any depth, that matches `AnswerKeySchema` without `"sample": true`.
+  Real answer keys and exam variants live in the private `sra-assessments` repository; a local
+  copy goes in `private/`, which `.gitignore` lists. The samples are in
+  `packages/domain/__fixtures__/scenarios/`. CI runs it on every change, docs included.
 - **Spelling** — `make check/spelling` runs cspell against `cspell.json`. A new proper noun, tool or
   acronym fails the build until it is added to `words` there. `ignoreWords` holds British spellings
   that are already in shipped code or saved-game keys (`versionBehaviour`); don't add to it.

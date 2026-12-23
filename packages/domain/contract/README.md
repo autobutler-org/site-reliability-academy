@@ -33,6 +33,31 @@ token as `Authorization: Bearer <token>`, and the token names the one attempt th
 
 Every non-2xx response is a `WireError`.
 
+## Scenarios
+
+`scenario.ts` holds what an exercise's scenario is made of. No endpoint returns these yet.
+
+- `ScenarioPack` is what an author writes and the API reads: where the exercise runs, what the
+  runtime must provide, the SLO, the pool of seeded variants with the fault each one injects, the
+  scripted timeline and the practice hint ladder. Times in a timeline are milliseconds from the
+  start of the attempt.
+- `LearnerScenarioBrief` is the part of a pack a learner may be sent. It is strict: a brief that
+  carries a fault, the variant pool or any other field is rejected, not trimmed.
+- `ErrorBudgetScore` is how an attempt spent its error budget.
+
+## The answer key
+
+`answerKey.ts` holds `AnswerKeySchema`: for one variant, the causal chain, the evidence a learner
+must find, the red herrings (the alerts that are noise among them), what counts as mitigated and
+the rubric. It is here so the API parses the private `sra-assessments` repository with the same
+schema the samples in this repository are tested against.
+
+- **`index.ts` does not export it,** and no learner-facing schema imports it, so a response type
+  built from the index cannot hold a key. The API imports `./answerKey` by name where it grades.
+- **Every key and every variant says whether it is a sample.** The only keys in this repository are
+  the samples under `packages/domain/__fixtures__/scenarios/`, marked `"sample": true`.
+  `make check/answer-keys` fails on any other.
+
 ## Rules the shapes hold
 
 - **An alert never says whether it is noise.** That lives in the private answer key. No learner-facing

@@ -1,0 +1,75 @@
+{
+  "exerciseId": "sample-module-outage",
+  "runsIn": "browser",
+  "runtime": { "memoryBudgetMb": 512, "telemetry": "simulated" },
+  "slo": { "target": 0.999, "windowMs": 2592000000 },
+  "variants": [
+    {
+      "id": "sample-module-outage-a",
+      "sample": true,
+      "seed": 1701,
+      "fault": {
+        "kind": "bad-config-rollout",
+        "target": "deployment/checkout",
+        "parameters": { "key": "PAYMENTS_TIMEOUT_MS", "value": "50" }
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "kind": "coworker_action",
+      "atMs": 0,
+      "coworker": {
+        "kind": "stakeholder",
+        "id": "sample-coworker",
+        "name": "Sam",
+        "role": "Backend engineer"
+      },
+      "action": "rollout-config",
+      "description": "Sam rolls out a config change to checkout and goes to lunch."
+    },
+    {
+      "kind": "alert",
+      "atMs": 60000,
+      "alert": {
+        "id": "sample-high-error-rate",
+        "name": "HighErrorRate",
+        "labels": { "alertname": "HighErrorRate", "service": "checkout" },
+        "annotations": {
+          "summary": "HighErrorRate on checkout",
+          "description": "More than 5% of checkout requests have failed for 1 minute."
+        },
+        "severity": "critical"
+      }
+    },
+    {
+      "kind": "alert",
+      "atMs": 90000,
+      "alert": {
+        "id": "sample-disk-pressure",
+        "name": "DiskPressure",
+        "labels": { "alertname": "DiskPressure", "node": "node-2" },
+        "annotations": {
+          "summary": "DiskPressure on node-2",
+          "description": "The log volume on node-2 is 85% full."
+        },
+        "severity": "warning"
+      }
+    },
+    {
+      "kind": "stakeholder_message",
+      "atMs": 180000,
+      "sender": {
+        "kind": "stakeholder",
+        "id": "sample-support-lead",
+        "name": "Priya",
+        "role": "Support lead"
+      },
+      "body": "Customers say checkout hangs and then fails. Is this known?"
+    }
+  ],
+  "hintLadder": [
+    { "id": "what-changed", "text": "What changed just before the first alert fired?" },
+    { "id": "compare-config", "text": "Compare the running checkout config with the last one." }
+  ]
+}
