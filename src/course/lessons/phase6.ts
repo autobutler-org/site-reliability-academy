@@ -1,8 +1,10 @@
 import type { RubricItem, SimulationLesson } from '../types'
 import DISTRIBUTED_SYSTEMS_BRIEF from './briefs/distributed-systems-failure-models.md?raw'
 import NON_ABSTRACT_SYSTEM_DESIGN_BRIEF from './briefs/non-abstract-system-design.md?raw'
+import PRODUCTION_READINESS_BRIEF from './briefs/production-readiness-and-engagement.md?raw'
 import DISTRIBUTED_SYSTEMS_NOTES from './notes/distributed-systems-failure-models.md?raw'
 import NON_ABSTRACT_SYSTEM_DESIGN_NOTES from './notes/non-abstract-system-design.md?raw'
+import PRODUCTION_READINESS_NOTES from './notes/production-readiness-and-engagement.md?raw'
 
 export const DISTRIBUTED_SYSTEMS_FAILURE_MODELS: SimulationLesson = {
   id: 'distributed-systems-failure-models',
@@ -195,4 +197,150 @@ export const NON_ABSTRACT_SYSTEM_DESIGN: SimulationLesson = {
   ],
 }
 
-export const PHASE_6_LESSONS = [DISTRIBUTED_SYSTEMS_FAILURE_MODELS, NON_ABSTRACT_SYSTEM_DESIGN]
+export const READINESS_REVIEW_RUBRIC: readonly RubricItem[] = [
+  {
+    id: 'service-and-scope',
+    check: 'Does the review name the service, its owners, its launch scope, and its target date?',
+    yesWhen:
+      'It states the exact service, owning engineering team, who receives traffic on day one, and the target launch window.',
+  },
+  {
+    id: 'nine-areas-checked',
+    check:
+      'Does it record concrete evidence across architecture, SLOs, observability, runbooks, capacity, dependencies, rollback, secrets/access, and backup/restore?',
+    yesWhen:
+      'All nine areas appear with specific observations, numbers, or test dates — not bare "OK" checkmarks or skipped sections.',
+  },
+  {
+    id: 'security-as-reliability',
+    check:
+      'Does it check security controls whose failure causes an outage or blocks recovery (certificate ownership/expiry, least-privilege credentials, and production change audit trails)?',
+    yesWhen:
+      'It explicitly verifies who owns and renews TLS/signing certificates, whether credentials are scoped and rotatable without downtime, and whether production changes leave an attributable audit trail.',
+  },
+  {
+    id: 'blockers-separated',
+    check:
+      'Does it separate launch-blocking findings from non-blocking follow-ups and say why each blocker cannot ship as-is?',
+    yesWhen:
+      'Launch blockers are listed apart from post-launch follow-ups, every blocker states the customer or recovery harm it would cause, and minor polish or already-healthy areas are not inflated into blockers.',
+  },
+  {
+    id: 'clear-verdict',
+    check:
+      'Does it state one explicit decision (Launch, Launch with conditions, or Not yet) that follows from the findings?',
+    yesWhen:
+      'One decision is stated plainly and matches the severity of the open blockers (never approving unconditional Launch while launch-blocking findings remain open).',
+  },
+  {
+    id: 'exit-criteria-owned',
+    check:
+      'Does every launch-blocking finding (or launch condition) name an owner and a concrete verification check that closes it?',
+    yesWhen:
+      'Each blocker names who will fix it and the exact proof needed to clear the gate (such as a timed restore log, a rotated scoped secret, or an automated renewal test), not vague promises like "fix later".',
+  },
+  {
+    id: 'engagement-and-pager',
+    check:
+      'Does it state who holds the pager on day one and what SRE engagement model applies (including conditions for handing the pager back)?',
+    yesWhen:
+      'It names the primary on-call rotation for launch, states the SRE engagement model (such as Consulting, Platform, Embedded, or Self-managed), and names the SLO/toil bar that governs ongoing SRE support.',
+  },
+]
+
+export const PRODUCTION_READINESS_AND_ENGAGEMENT: SimulationLesson = {
+  id: 'production-readiness-and-engagement',
+  title: 'Production readiness, security, and SRE engagement',
+  summary:
+    'Take the SRE lead’s seat across four competing requests — deciding where SRE capacity goes, when to hand an unowned pager back, and how to protect SRE team health — then run a production readiness review on Inkwell Gradebook Sync’s launch dossier before fall cutover. Leave with a written readiness review scored against a rubric, ready to repeat on the product you release in week 20.',
+  brief: PRODUCTION_READINESS_BRIEF,
+  notes: PRODUCTION_READINESS_NOTES,
+  do: {
+    kind: 'simulation',
+    tool: 'engagement',
+    scenario: 'inkwell-wider-job',
+    summary:
+      'Two parts in one workspace: first allocate 6 sustainable SRE capacity units across four Inkwell services (including an unowned legacy pager you can hand back) and watch Q1–Q2 team health play out; then review all nine sections of Inkwell Gradebook Sync’s launch dossier, separate blockers from follow-ups, and play the launch against your decision.',
+  },
+  check: [
+    {
+      id: 'why-expiring-cert-is-reliability',
+      text: 'Explain why an expiring TLS certificate with no owner is a reliability finding, not just a security paperwork item',
+      from: 'inkwell-wider-job/sec-expiring-cert',
+    },
+    {
+      id: 'why-shared-cred-and-audit-matter',
+      text: 'Explain why a shared admin credential and a missing production audit trail make incident recovery slower and riskier',
+      from: 'inkwell-wider-job/sec-shared-admin-cred',
+    },
+    {
+      id: 'when-to-hand-pager-back',
+      text: 'State the signals an SRE lead checks before taking a service on — SLOs, measured toil, pager load, and developer readiness — and explain why handing the pager back can be the right call',
+      from: 'inkwell-wider-job/legacy-exports',
+    },
+    {
+      id: 'why-overcommitting-burns-sre',
+      text: 'Explain why accepting every SRE engagement request hurts even the highest-priority services over two quarters',
+      from: 'inkwell-wider-job/team-health',
+    },
+    {
+      id: 'separate-blockers-from-followups',
+      text: 'Separate launch-blocking readiness gaps from non-blocking follow-ups, and justify when "Not yet" or "Launch with conditions" is defensible',
+      from: 'inkwell-wider-job/readiness-review',
+    },
+  ],
+  keep: {
+    title: 'A readiness review',
+    description:
+      'Away from this page, on paper or in a text file, write a production readiness review for Inkwell Gradebook Sync using the form in the notes above: concrete evidence across all nine areas, security-as-reliability findings, separated launch blockers with owners and exit checks, non-blocking follow-ups, your launch decision, and the day-one pager and engagement model. When you have released a product in week 20, run this same review on it. Score your review against the seven checks below. There is no pass mark: each "no" names what to add, and the review is finished when all seven are yes.',
+    rubric: READINESS_REVIEW_RUBRIC,
+  },
+  reading: [
+    {
+      title: 'Site Reliability Engineering, chapter 27: Reliable Product Launches at Scale',
+      href: 'https://sre.google/sre-book/reliable-product-launches/',
+      note: 'how launch coordination checklists and readiness gates keep new launches from failing on day one',
+    },
+    {
+      title: 'Site Reliability Engineering, chapter 32: The Evolving SRE Engagement Model',
+      href: 'https://sre.google/sre-book/evolving-sre-engagement-model/',
+      note: 'how PRRs, onboarding criteria, and shared frameworks scale SRE beyond dedicated embedded seats',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 18: SRE Engagement Model',
+      href: 'https://sre.google/workbook/engagement-model/',
+      note: 'the full lifecycle of an SRE engagement, from early design and PRR through handing operations back when needed',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 19: SRE: Reaching Beyond Your Walls',
+      href: 'https://sre.google/workbook/reaching-beyond/',
+      note: 'how SRE principles and reliability ownership spread across teams that do not have dedicated SREs',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 20: SRE Team Lifecycles',
+      href: 'https://sre.google/workbook/team-lifecycles/',
+      note: 'how SRE teams stay healthy, protect the 50% toil cap, and avoid burnout as service count grows',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 21: Organizational Change Management in SRE',
+      href: 'https://sre.google/workbook/organizational-change/',
+      note: 'how to introduce readiness reviews, error budgets, and engagement bars without turning SRE into a bottleneck',
+    },
+    {
+      title: 'Building Secure and Reliable Systems (Heather Adkins et al.)',
+      href: 'https://sre.google/books/building-secure-reliable-systems/',
+      note: 'why security controls — least privilege, secret rotation, audit trails, and recovery design — are inseparable from reliability',
+    },
+    {
+      title: 'Mozilla Hacks: Technical Details on the Recent Firefox Add-on Outage',
+      href: 'https://hacks.mozilla.org/2019/05/technical-details-on-the-recent-firefox-add-on-outage/',
+      note: 'the May 2019 expired intermediate signing certificate outage that disabled Firefox add-ons worldwide',
+    },
+  ],
+}
+
+export const PHASE_6_LESSONS = [
+  DISTRIBUTED_SYSTEMS_FAILURE_MODELS,
+  NON_ABSTRACT_SYSTEM_DESIGN,
+  PRODUCTION_READINESS_AND_ENGAGEMENT,
+]

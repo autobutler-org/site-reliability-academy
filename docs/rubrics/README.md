@@ -54,3 +54,4 @@ learner's diagram on paper would carry the same notes in the margin.
 | [Status updates and a handoff note](status-updates.md) | 16, Practitioner | INC-204 at Inkwell Notebooks (made up) |
 | [A postmortem](postmortem.md) | 17, Practitioner | A week 15 drill; until the local lab ships, INC-204 at Inkwell Notebooks (made up) |
 | [Design document](design-document.md) | 25, Practitioner | Inkwell Media: Distributed Image Server (made up) |
+| [Readiness review](readiness-review.md) | 26, Practitioner | Week 20 cloud release; until the local and cloud labs ship, Inkwell Gradebook Sync (made up) |
