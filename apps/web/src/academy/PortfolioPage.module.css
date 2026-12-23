@@ -1,0 +1,68 @@
+.page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.intro {
+  margin: 0;
+}
+
+.exportAction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.entries {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.meta {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.paragraph {
+  margin: var(--space-2) 0 0;
+}
+
+.facts {
+  margin: var(--space-2) 0 0;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.facts dt {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.entryLink {
+  margin: var(--space-3) 0 0;
+}
+
+@media print {
+  .exportAction {
+    display: none;
+  }
+
+  .entries > section {
+    break-inside: avoid;
+    border: 0;
+    border-bottom: 1px solid var(--border-strong);
+    border-radius: 0;
+    padding: var(--space-4) 0;
+  }
+
+  .entries a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

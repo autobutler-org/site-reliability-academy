@@ -64,7 +64,7 @@ export function LessonVideo({ lessonId, title, video, storage }: LessonVideoProp
 
       <details className={styles.transcript}>
         <summary>Transcript</summary>
-        <Markdown source={video.transcript} className="brief" />
+        <Markdown source={video.transcript} className={styles.brief} />
       </details>
     </div>
   )

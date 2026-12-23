@@ -7,6 +7,7 @@ import { ApiProvider, createMemoryApiClient, type ApiClient } from '../api'
 import { ProgressProvider } from '../progress/react'
 import type { ProgressStore } from '../progress/store'
 import { AppStateProvider, type StorageLike } from '../state'
+import styles from './App.module.css'
 import { Header } from './Header'
 import { ACADEMY_ROUTES, type AcademyRoute } from './routes'
 
@@ -62,7 +63,7 @@ export function App({ store, api, appStorage }: AppProps) {
             <ScrollToTop />
             <a
               href="#main"
-              className="skip-link"
+              className={styles.skipLink}
               onClick={(event) => {
                 event.preventDefault()
                 document.getElementById('main')?.focus()
@@ -71,7 +72,7 @@ export function App({ store, api, appStorage }: AppProps) {
               Skip to content
             </a>
             <Header />
-            <main id="main" tabIndex={-1} className="academy-main">
+            <main id="main" tabIndex={-1} className={styles.main}>
               <AcademyRoutes />
             </main>
           </HashRouter>

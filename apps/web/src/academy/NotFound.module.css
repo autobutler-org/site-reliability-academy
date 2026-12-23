@@ -1,0 +1,8 @@
+.page {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.message {
+  margin: 0;
+}

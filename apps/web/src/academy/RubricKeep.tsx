@@ -2,6 +2,8 @@ import { useId, useState } from 'react'
 
 import type { RubricItem } from '../course'
 import { Markdown } from '../features/shared/Markdown'
+import { Field } from '../ui'
+import styles from './RubricKeep.module.css'
 
 interface RubricKeepProps {
   readonly description: string
@@ -19,16 +21,17 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
   const missing = rubric.filter((item) => !yes.includes(item.id))
 
   return (
-    <div className="rubric-keep">
-      <p>{description}</p>
-      <fieldset className="rubric">
+    <div className={styles.root}>
+      <p className={styles.description}>{description}</p>
+      <fieldset className={styles.rubric}>
         <legend>Score your work: tick each check that is a yes</legend>
-        <ul className="checklist">
+        <ul className={styles.checklist}>
           {rubric.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className={styles.checkItem}>
               <input
                 id={`${id}-${item.id}`}
                 type="checkbox"
+                className={styles.checkbox}
                 checked={yes.includes(item.id)}
                 aria-describedby={`${id}-${item.id}-when`}
                 onChange={(event) =>
@@ -41,7 +44,7 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
               />
               <div>
                 <label htmlFor={`${id}-${item.id}`}>{item.check}</label>
-                <p id={`${id}-${item.id}-when`} className="hint">
+                <p id={`${id}-${item.id}-when`} className={styles.hint}>
                   Yes when: <Markdown inline source={item.yesWhen} />
                 </p>
               </div>
@@ -49,31 +52,28 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
           ))}
         </ul>
       </fieldset>
-      <p>
-        <label htmlFor={`${id}-where`}>Where your work is (optional: a link or a note)</label>
-        <br />
-        <input
-          id={`${id}-where`}
+      <div className={styles.whereWrap}>
+        <Field
+          label="Where your work is (optional: a link or a note)"
           type="text"
-          className="rubric-where"
           value={where}
           onChange={(event) => setWhere(event.target.value)}
         />
-      </p>
-      <div role="status">
+      </div>
+      <div role="status" className={styles.status}>
         {missing.length === 0 ? (
-          <p className="kept">
+          <p className={styles.kept}>
             All {rubric.length} are yes: your work is finished{where && ` (${where})`}.
           </p>
         ) : (
           <>
-            <p className="kept">
+            <p className={styles.kept}>
               {rubric.length - missing.length} of {rubric.length} are yes.
             </p>
             {yes.length > 0 && (
               <>
-                <p>Still to add:</p>
-                <ul>
+                <p className={styles.missingHeading}>Still to add:</p>
+                <ul className={styles.missingList}>
                   {missing.map((item) => (
                     <li key={item.id}>{item.check}</li>
                   ))}
@@ -83,7 +83,7 @@ export function RubricKeep({ description, rubric }: RubricKeepProps) {
           </>
         )}
       </div>
-      <p className="hint">
+      <p className={styles.hint}>
         This score is kept while the page is open and is not saved. Keep the work itself, and note
         your score on it.
       </p>

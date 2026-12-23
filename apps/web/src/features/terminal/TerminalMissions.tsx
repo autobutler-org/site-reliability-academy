@@ -13,6 +13,7 @@ import {
   type Seeded,
 } from '@sra/engine/terminal'
 import { characters } from '../../content/characters'
+import { Button } from '../../ui'
 import { Avatar } from '../shared/Avatar'
 import { Markdown } from '../shared/Markdown'
 import styles from './Terminal.module.css'
@@ -137,7 +138,7 @@ function MissionPlayer({
           <ul className={styles.goalParts}>
             {goal.map((part) => (
               <li key={part.id} className={styles.goalPart}>
-                <span className="visually-hidden">{part.met ? 'Done: ' : 'Not yet: '}</span>
+                <span className={styles.visuallyHidden}>{part.met ? 'Done: ' : 'Not yet: '}</span>
                 <span aria-hidden="true">{part.met ? '✓' : '○'}</span>{' '}
                 <Markdown inline source={part.text} />
               </li>
@@ -159,31 +160,26 @@ function MissionPlayer({
       )}
 
       <div className={styles.actions}>
-        {done && onNext && (
-          <button type="button" className="button" onClick={onNext}>
-            Next mission
-          </button>
-        )}
+        {done && onNext && <Button onClick={onNext}>Next mission</Button>}
         {hintsLeft ? (
-          <button type="button" className="button button-secondary" onClick={onHint}>
+          <Button variant="secondary" onClick={onHint}>
             Get a hint
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
-            className="button button-secondary"
+          <Button
+            variant="secondary"
             onClick={() => showMe() && onHint()}
             disabled={done || !observed}
           >
             Show me
-          </button>
+          </Button>
         )}
-        <button type="button" className="button button-secondary" onClick={() => void reset()}>
+        <Button variant="secondary" onClick={() => void reset()}>
           Reset this box
-        </button>
-        <button type="button" className="button button-secondary" onClick={onNewBox}>
+        </Button>
+        <Button variant="secondary" onClick={onNewBox}>
           Try a different box
-        </button>
+        </Button>
       </div>
       {record.hintsUsed > 0 && (
         <p className={styles.terminalHint}>

@@ -29,6 +29,7 @@ import {
 } from '@sra/engine/decision'
 import { characters } from '../../content/characters'
 import type { StorageLike } from '../../progress/store'
+import { Button } from '../../ui'
 import { Avatar } from '../shared/Avatar'
 import {
   count,
@@ -145,16 +146,10 @@ export function NinesGame({ scenario, storage, onKeep }: NinesGameProps) {
           <h3 id="nines-promise">Promise 100%?</h3>
           <Message line={scenario.lines.promiseWarning} />
           <p className={styles.actions}>
-            <button type="button" className="button" onClick={() => play({ type: 'promise100' })}>
-              Promise 100% anyway
-            </button>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => setConfirming100(false)}
-            >
+            <Button onClick={() => play({ type: 'promise100' })}>Promise 100% anyway</Button>
+            <Button variant="secondary" onClick={() => setConfirming100(false)}>
               Back to the choices
-            </button>
+            </Button>
           </p>
         </section>
       ) : (
@@ -348,14 +343,13 @@ function Choices({
             const id = `${descriptionId}-${card.type}`
             return (
               <li key={card.type} className={styles.choice}>
-                <button
-                  type="button"
-                  className={card.primary ? 'button' : 'button button-secondary'}
+                <Button
+                  variant={card.primary ? 'primary' : 'secondary'}
                   aria-describedby={id}
                   onClick={() => onChoose({ type: card.type })}
                 >
                   {card.title}
-                </button>
+                </Button>
                 <p id={id} className={styles.choiceDetail}>
                   {card.detail}
                 </p>
@@ -410,15 +404,14 @@ function Choices({
           const id = `${descriptionId}-${type}`
           return (
             <li key={type} className={styles.choice}>
-              <button
-                type="button"
-                className={type === 'hold' ? 'button' : 'button button-secondary'}
+              <Button
+                variant={type === 'hold' ? 'primary' : 'secondary'}
                 disabled={!enabled}
                 aria-describedby={id}
                 onClick={() => onChoose({ type })}
               >
                 {scenario.cards[type]?.title}
-              </button>
+              </Button>
               <p id={id} className={styles.choiceDetail}>
                 {!enabled && blocked && type !== 'promise100' ? blocked : details[type]}
               </p>
@@ -472,7 +465,7 @@ function ReportCard({
       <Message line={scenario.lines[report.reaction]} />
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <caption className="visually-hidden">
+          <caption className={styles.visuallyHidden}>
             {period.capitalized} {report.turn + 1}, and the run so far
           </caption>
           <thead>
@@ -771,7 +764,7 @@ function Review({
               </p>
               <div className={styles.tableWrap}>
                 <table className={styles.table}>
-                  <caption className="visually-hidden">What each nine cost and saved</caption>
+                  <caption className={styles.visuallyHidden}>What each nine cost and saved</caption>
                   <thead>
                     <tr>
                       <th scope="col">Nine</th>
@@ -808,7 +801,7 @@ function Review({
       </p>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
-          <caption className="visually-hidden">Your runs of this game</caption>
+          <caption className={styles.visuallyHidden}>Your runs of this game</caption>
           <thead>
             <tr>
               <th scope="col">Run</th>
@@ -854,20 +847,12 @@ function Review({
         </table>
       </div>
       <p className={styles.actions}>
-        <button
-          type="button"
-          className="button button-secondary"
-          onClick={() => onRestart(state.seed)}
-        >
+        <Button variant="secondary" onClick={() => onRestart(state.seed)}>
           Play again with the same luck
-        </button>
-        <button
-          type="button"
-          className="button button-secondary"
-          onClick={() => onRestart(state.seed + 1)}
-        >
+        </Button>
+        <Button variant="secondary" onClick={() => onRestart(state.seed + 1)}>
           Play again with new luck
-        </button>
+        </Button>
       </p>
 
       {keep && (
@@ -881,13 +866,9 @@ function Review({
           <ul className={styles.targets}>
             {keep.options.map((option) => (
               <li key={option.level}>
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => onChoose(option)}
-                >
+                <Button variant="secondary" onClick={() => onChoose(option)}>
                   {levelOf(scenario, option.level).label}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

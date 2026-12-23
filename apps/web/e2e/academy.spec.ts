@@ -50,6 +50,7 @@ test('academy pages have no axe violations', async ({ page }) => {
     '#/acts',
     '#/lesson/inkwell-first-page',
     '#/progress',
+    '#/portfolio',
   ]) {
     await page.goto(`./${route}`)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
