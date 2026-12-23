@@ -28,6 +28,7 @@ is the record.
 | `POST /runner/report`                           | `RunnerReportRequest`       | `RunnerReportResponse`       |
 | `POST /ingest/alertmanager`                     | `IngestAlertmanagerRequest` | `IngestAlertmanagerResponse` |
 | `GET /session`                                  |                             | `Session`                    |
+| `GET /auth/github` (proposed, see below)        |                             | a redirect to GitHub         |
 | `POST /auth/logout`                             | `LogoutRequest`             | `LogoutResponse`             |
 | `POST /auth/logout-all`                         | `LogoutRequest`             | `LogoutResponse`             |
 | `DELETE /me`                                    | `DeleteAccountRequest`      | `DeleteAccountResponse`      |
@@ -45,6 +46,11 @@ is the record.
 
 `POST /runner/report` and `POST /ingest/alertmanager` are called from the learner's lab, not the browser. They authenticate with the runner
 token as `Authorization: Bearer <token>`, and the token names the one attempt they act on.
+
+`GET /auth/github` is **proposed and not yet confirmed by `graupel-api`**. It is where the site's
+"Sign in with GitHub" link sends the browser, as a top-level navigation with no parameters: the site
+passes no return URL, and the API decides where the learner lands afterwards. The site holds the
+path in one constant, `SIGN_IN_PATH` in `apps/web/src/api/http.ts`.
 
 Every non-2xx response is a `WireError`.
 

@@ -49,6 +49,7 @@ describe('ACADEMY_ROUTES', () => {
       '/placement/:unitId',
       '/progress',
       '/portfolio',
+      '/account',
       '*',
     ])
     expect(ACADEMY_ROUTES.at(-1)).toMatchObject({ kind: 'page', path: '*' })

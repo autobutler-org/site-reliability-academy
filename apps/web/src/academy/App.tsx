@@ -3,7 +3,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { assertNever } from '@sra/domain/exhaustive'
 
-import { ApiProvider, createMemoryApiClient, type ApiClient } from '../api'
+import { ApiProvider, createApiConnection, parseApiConfig, type ApiConnection } from '../api'
 import { ProgressProvider } from '../progress/react'
 import type { ProgressStore } from '../progress/store'
 import { AppStateProvider, type StorageLike } from '../state'
@@ -13,7 +13,7 @@ import { ACADEMY_ROUTES, type AcademyRoute } from './routes'
 
 export type AppProps = {
   readonly store: ProgressStore
-  readonly api?: ApiClient
+  readonly connection?: ApiConnection
   readonly appStorage?: StorageLike
 }
 
@@ -50,14 +50,28 @@ export function AcademyRoutes() {
   )
 }
 
+function connectionFromEnv(env: unknown): ApiConnection {
+  const config = parseApiConfig(env)
+  if (config.kind === 'err') {
+    console.error(
+      'VITE_API_BASE_URL is not usable, so the academy is running without an API:',
+      config.error.map((issue) => issue.message).join('; ')
+    )
+  }
+  return createApiConnection(config.kind === 'ok' ? config.value : { mode: 'memory' }, {
+    fetch: (input, init) => fetch(input, init),
+    now: () => Date.now(),
+  })
+}
+
 /** The academy shell (index.html): landing, course map, lessons. The game lives on play.html. */
-export function App({ store, api, appStorage }: AppProps) {
-  const [defaultApi] = useState(() => createMemoryApiClient({ now: () => Date.now() }))
-  const client = api ?? defaultApi
+export function App({ store, connection, appStorage }: AppProps) {
+  const [configured] = useState(() => connectionFromEnv(import.meta.env))
+  const { client, signInUrl } = connection ?? configured
 
   return (
-    <ApiProvider client={client}>
-      <AppStateProvider storage={appStorage}>
+    <ApiProvider client={client} signInUrl={signInUrl}>
+      <AppStateProvider storage={appStorage} bootstrapSession={signInUrl !== undefined}>
         <ProgressProvider store={store}>
           <HashRouter>
             <ScrollToTop />

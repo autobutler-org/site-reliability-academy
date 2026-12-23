@@ -4,6 +4,7 @@ import { assertNever } from '@sra/domain/exhaustive'
 
 import { toPersistedState } from './persistence'
 import type {
+  AccountAction,
   AppEffect,
   AppEvent,
   AppState,
@@ -36,7 +37,7 @@ export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
 })
 
 export const initialAppState = (): AppState => ({
-  session: { status: 'idle' },
+  session: { status: 'anonymous' },
   grades: [],
   exercises: [],
   storage: { status: 'ok' },
@@ -156,23 +157,30 @@ const restoreAfterFailedRequest = (exercise: ExerciseState): ExerciseState['phas
   }
 }
 
+const requestAccountAction = (
+  state: AppState,
+  action: AccountAction,
+  effect: AppEffect
+): UpdateResult =>
+  state.session.status === 'signed_in' && state.session.action.status !== 'pending'
+    ? {
+        state: { ...state, session: { ...state.session, action: { status: 'pending', action } } },
+        effects: [effect],
+      }
+    : noEffects(state)
+
 export const update = (state: AppState, event: AppEvent): UpdateResult => {
   switch (event.type) {
     case 'session_requested': {
       switch (state.session.status) {
         case 'loading':
-        case 'refreshing':
+        case 'signed_in':
           return noEffects(state)
-        case 'idle':
+        case 'anonymous':
         case 'error':
           return {
             state: { ...state, session: { status: 'loading' } },
-            effects: [{ type: 'api_get_me' }],
-          }
-        case 'ready':
-          return {
-            state: { ...state, session: { status: 'refreshing', learner: state.session.learner } },
-            effects: [{ type: 'api_get_me' }],
+            effects: [{ type: 'api_load_session' }],
           }
         default:
           return assertNever(state.session)
@@ -182,9 +190,17 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
     case 'session_loaded':
       return withSave({
         ...state,
-        session: { status: 'ready', learner: event.response.learner },
-        grades: event.response.grades,
+        session: {
+          status: 'signed_in',
+          learner: event.learner,
+          github: event.github,
+          action: { status: 'idle' },
+        },
+        grades: event.grades,
       })
+
+    case 'session_absent':
+      return noEffects({ ...state, session: { status: 'anonymous' } })
 
     case 'session_failed':
       return noEffects({
@@ -194,8 +210,50 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
 
     case 'session_error_dismissed':
       return state.session.status === 'error'
-        ? noEffects({ ...state, session: { status: 'idle' } })
+        ? noEffects({ ...state, session: { status: 'anonymous' } })
         : noEffects(state)
+
+    case 'sign_out_requested':
+      return requestAccountAction(
+        state,
+        event.scope === 'all_devices' ? 'sign_out_all' : 'sign_out',
+        { type: 'api_sign_out', scope: event.scope }
+      )
+
+    case 'account_delete_requested':
+      return state.session.status === 'signed_in' &&
+        event.confirmLogin === state.session.github.login
+        ? requestAccountAction(state, 'delete_account', {
+            type: 'api_delete_account',
+            confirmLogin: event.confirmLogin,
+          })
+        : noEffects(state)
+
+    case 'account_action_failed':
+      return state.session.status === 'signed_in' && state.session.action.status === 'pending'
+        ? noEffects({
+            ...state,
+            session: {
+              ...state.session,
+              action: {
+                status: 'failed',
+                action: state.session.action.action,
+                error: event.error,
+              },
+            },
+          })
+        : noEffects(state)
+
+    case 'account_action_error_dismissed':
+      return state.session.status === 'signed_in' && state.session.action.status === 'failed'
+        ? noEffects({ ...state, session: { ...state.session, action: { status: 'idle' } } })
+        : noEffects(state)
+
+    case 'session_ended':
+      return {
+        state: { ...initialAppState(), storage: state.storage },
+        effects: [{ type: 'storage_clear' }],
+      }
 
     case 'attempt_start_requested': {
       const exercise = findOrCreateExercise(state, event.exerciseId)

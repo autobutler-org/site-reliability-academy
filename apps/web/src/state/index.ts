@@ -56,6 +56,8 @@ export {
   type StorageLike,
 } from './storage'
 export type {
+  AccountAction,
+  AccountActionState,
   AlertActionKind,
   AlertFilter,
   AlertSyncStatus,
@@ -73,6 +75,7 @@ export type {
   PersistedExercise,
   PersistenceError,
   SessionState,
+  SignOutScope,
   StorageStatus,
   UpdateResult,
 } from './types'

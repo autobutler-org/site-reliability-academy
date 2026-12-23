@@ -1,11 +1,12 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Lesson } from '../course'
 import { INKWELL_BOXES } from '../course/lessons/phase1'
 import { lessonStatus, PROGRESS_KEY } from '../progress/progress'
 import { createProgressStore, type StorageLike } from '../progress/store'
+import { createMemoryApiClient, type ApiConnection } from '../api'
 import { App } from './App'
 
 vi.mock('@xterm/xterm', () => ({
@@ -51,6 +52,109 @@ function withChecklist(lesson: Lesson, run: () => Promise<void>) {
     lesson.check = original
   })
 }
+
+describe('the account entry in the header', () => {
+  const SIGN_IN_URL = 'https://api.example.test/auth/github'
+
+  function renderWith(connection: ApiConnection | undefined, hash = '#/') {
+    window.location.hash = hash
+    const storage = memoryStorage()
+    render(<App store={createProgressStore(storage)} connection={connection} />)
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('shows no sign-in and logs nothing when no API is configured', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    renderWith(undefined, '#/account')
+
+    expect(await screen.findByText(/This copy of the academy has no accounts/)).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Site' })
+    expect(within(nav).queryByRole('link', { name: 'Sign in with GitHub' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: /^@/ })).not.toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Practitioner' })).toBeInTheDocument()
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  it('offers sign-in with GitHub to an anonymous visitor when an API is active', async () => {
+    const client = createMemoryApiClient()
+    await client.logout()
+    renderWith({ client, signInUrl: SIGN_IN_URL })
+
+    const nav = screen.getByRole('navigation', { name: 'Site' })
+    expect(await within(nav).findByRole('link', { name: 'Sign in with GitHub' })).toHaveAttribute(
+      'href',
+      SIGN_IN_URL
+    )
+    expect(screen.getByRole('link', { name: 'Start week 1' })).toBeInTheDocument()
+  })
+
+  it('shows the signed-in handle, linking to the account page', async () => {
+    const user = userEvent.setup()
+    renderWith({ client: createMemoryApiClient(), signInUrl: SIGN_IN_URL })
+
+    const nav = screen.getByRole('navigation', { name: 'Site' })
+    const handle = await within(nav).findByRole('link', { name: '@local-learner' })
+    expect(handle).toHaveAttribute('href', '#/account')
+    expect(within(nav).queryByRole('link', { name: 'Sign in with GitHub' })).not.toBeInTheDocument()
+
+    await user.click(handle)
+    expect(await screen.findByRole('heading', { name: 'GitHub identity' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(
+      await within(nav).findByRole('link', { name: 'Sign in with GitHub' })
+    ).toBeInTheDocument()
+  })
+
+  it('links to the account page when the session could not be loaded', async () => {
+    const memory = createMemoryApiClient()
+    renderWith({
+      client: {
+        ...memory,
+        getSession: async () => ({ kind: 'err', error: { code: 'network', message: 'offline' } }),
+      },
+      signInUrl: SIGN_IN_URL,
+    })
+
+    const nav = screen.getByRole('navigation', { name: 'Site' })
+    expect(await within(nav).findByRole('link', { name: 'Account' })).toHaveAttribute(
+      'href',
+      '#/account'
+    )
+  })
+
+  it('talks to the API named by VITE_API_BASE_URL, with the session cookie', async () => {
+    const calls: string[] = []
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.test/')
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${url} ${init?.credentials}`)
+      return new Response('{"code":"unauthorized","message":"Sign in required"}', { status: 401 })
+    })
+    renderWith(undefined)
+
+    const nav = screen.getByRole('navigation', { name: 'Site' })
+    expect(await within(nav).findByRole('link', { name: 'Sign in with GitHub' })).toHaveAttribute(
+      'href',
+      SIGN_IN_URL
+    )
+    expect(calls).toEqual(['GET https://api.example.test/session include'])
+  })
+
+  it('runs without an API, and says why, when VITE_API_BASE_URL is not usable', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubEnv('VITE_API_BASE_URL', 'http://api.example.test')
+    renderWith(undefined, '#/account')
+
+    expect(await screen.findByText(/This copy of the academy has no accounts/)).toBeInTheDocument()
+    expect(consoleError).toHaveBeenCalledTimes(1)
+    expect(consoleError.mock.calls[0]?.join(' ')).toContain('must use https, or http on localhost')
+  })
+})
 
 describe('the landing page', () => {
   it('states free-to-start details first, links to Acts, and starts either preserved track', () => {

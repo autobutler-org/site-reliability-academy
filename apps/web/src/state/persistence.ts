@@ -168,12 +168,11 @@ const persistedAttemptFromExercise = (
 
 const persistedLearnerFromSession = (session: SessionState): PersistedAppState['learner'] => {
   switch (session.status) {
-    case 'idle':
+    case 'anonymous':
     case 'loading':
     case 'error':
       return null
-    case 'ready':
-    case 'refreshing':
+    case 'signed_in':
       return session.learner
     default:
       return assertNever(session)
@@ -207,10 +206,7 @@ const normalizePauseForAttempt = (attempt: Attempt, pause: PauseState): PauseSta
 }
 
 export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
-  session:
-    persisted.learner === null
-      ? { status: 'idle' }
-      : { status: 'ready', learner: persisted.learner },
+  session: { status: 'anonymous' },
   grades: persisted.grades,
   exercises: persisted.exercises.map((entry): ExerciseState => ({
     exerciseId: entry.exerciseId,

@@ -46,6 +46,7 @@ describe('ApiProvider and useApi', () => {
   it('works identically when given an HTTP ApiClient', async () => {
     const client = createHttpApiClient({
       baseUrl: 'https://graupel-api.test',
+      now: () => 0,
       fetch: async () =>
         new Response(
           JSON.stringify({
