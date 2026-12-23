@@ -39,6 +39,7 @@ export const RUNTIME_LABELS: Readonly<Record<RuntimeKind, string>> = {
   'linux-shell': 'Linux shell (just-bash)',
   'v86-linux': 'Linux VM (v86)',
   'browser-k8s': 'Browser Kubernetes',
+  netpath: 'Follow the packet (request-path simulator)',
   'cluster-runner': 'Cluster lab runner',
 }
 

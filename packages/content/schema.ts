@@ -1,5 +1,13 @@
 import { ActIdSchema, ExerciseIdSchema, LectureIdSchema, ModuleIdSchema } from '@sra/domain/ids'
-import { RunsInSchema } from '@sra/domain/scenario'
+import {
+  LabRuntimeSpecSchema,
+  RuntimeModeSchema,
+  runtimeModeOf,
+  type RuntimeKind,
+  type RuntimeMode,
+} from '@sra/domain/runtime'
+import { FaultSchema } from '@sra/domain/contract/scenario'
+import { RunsInSchema, type RunsIn } from '@sra/domain/scenario'
 import { z } from 'zod'
 
 const TextSchema = z.string().regex(/\S/, 'must not be blank')
@@ -25,10 +33,64 @@ export const LectureQuizQuestionSchema = z
   })
   .readonly()
 
+export const LabBaselineSchema = z
+  .strictObject({
+    id: SlugSchema,
+    description: TextSchema,
+    parameters: z.record(z.string(), z.string()).readonly().optional(),
+  })
+  .readonly()
+
+type LabReference = {
+  readonly field: 'missionId' | 'scenarioId'
+  readonly runtime: RuntimeKind
+  readonly names: string
+}
+
+const LAB_REFERENCES: readonly LabReference[] = [
+  { field: 'missionId', runtime: 'linux-shell', names: 'the terminal mission' },
+  { field: 'scenarioId', runtime: 'netpath', names: 'the follow-the-packet scenario' },
+]
+
+export const ExerciseRuntimeSchema = z
+  .strictObject({
+    mode: RuntimeModeSchema,
+    ...LabRuntimeSpecSchema.unwrap().shape,
+    baseline: LabBaselineSchema,
+    fault: z.strictObject(FaultSchema.unwrap().shape).readonly(),
+    missionId: SlugSchema.optional(),
+    scenarioId: SlugSchema.optional(),
+  })
+  .superRefine((runtime, context) => {
+    runtime.fallbackOrder.forEach((kind, index) => {
+      if (runtimeModeOf(kind) !== runtime.mode) {
+        context.addIssue({
+          code: 'custom',
+          path: ['fallbackOrder', index],
+          message: `"${kind}" runs in ${runtimeModeOf(kind)} mode, but this exercise declares mode "${runtime.mode}"`,
+        })
+      }
+    })
+    LAB_REFERENCES.forEach(({ field, runtime: kind, names }) => {
+      const needed = runtime.fallbackOrder.includes(kind)
+      if (needed !== (runtime[field] !== undefined)) {
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: needed
+            ? `must name ${names} that "${kind}" runs`
+            : `is only for an exercise whose fallbackOrder lists "${kind}"`,
+        })
+      }
+    })
+  })
+  .readonly()
+
 export const PracticeExerciseSchema = z.strictObject({
   pressure: z.literal('practice'),
   id: ExerciseIdSchema,
   title: TextSchema,
+  runtime: ExerciseRuntimeSchema.optional(),
 })
 
 export const OutageSchema = z.strictObject({
@@ -36,12 +98,14 @@ export const OutageSchema = z.strictObject({
   id: ExerciseIdSchema,
   title: TextSchema,
   summary: TextSchema,
+  runtime: ExerciseRuntimeSchema.optional(),
 })
 
 export const ActFinalSchema = z.strictObject({
   pressure: z.literal('act_final'),
   id: ExerciseIdSchema,
   title: TextSchema,
+  runtime: ExerciseRuntimeSchema.optional(),
 })
 
 export const ExerciseSchema = z
@@ -75,6 +139,12 @@ export const InterviewRoundSchema = z.enum([
   'ai',
 ])
 
+const MODES_OF_RUNS_IN: Readonly<Record<RunsIn, readonly RuntimeMode[]>> = {
+  browser: ['browser'],
+  cluster: ['cluster'],
+  both: ['browser', 'cluster'],
+}
+
 export const ModuleSchema = z
   .strictObject({
     id: ModuleIdSchema,
@@ -84,6 +154,27 @@ export const ModuleSchema = z
     rounds: z.array(InterviewRoundSchema).min(1).readonly(),
     lectures: z.array(LectureSchema).readonly(),
     outage: OutageSchema.readonly(),
+  })
+  .superRefine((module, context) => {
+    const declared: readonly {
+      readonly path: readonly PropertyKey[]
+      readonly mode: RuntimeMode | undefined
+    }[] = [
+      ...module.lectures.map((lecture, index) => ({
+        path: ['lectures', index, 'exercise', 'runtime', 'mode'],
+        mode: lecture.exercise.runtime?.mode,
+      })),
+      { path: ['outage', 'runtime', 'mode'], mode: module.outage.runtime?.mode },
+    ]
+    declared.forEach(({ path, mode }) => {
+      if (mode !== undefined && !MODES_OF_RUNS_IN[module.runsIn].includes(mode)) {
+        context.addIssue({
+          code: 'custom',
+          path: [...path],
+          message: `mode "${mode}" does not fit a module that runs in "${module.runsIn}"`,
+        })
+      }
+    })
   })
   .readonly()
 
@@ -120,6 +211,7 @@ export const HumorBankSchema = z
 
 export type LectureQuizOption = z.infer<typeof LectureQuizOptionSchema>
 export type LectureQuizQuestion = z.infer<typeof LectureQuizQuestionSchema>
+export type ExerciseRuntime = z.infer<typeof ExerciseRuntimeSchema>
 export type Exercise = z.infer<typeof ExerciseSchema>
 export type Lecture = z.infer<typeof LectureSchema>
 export type InterviewRound = z.infer<typeof InterviewRoundSchema>

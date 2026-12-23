@@ -3,8 +3,10 @@ import { useId, useState, type FormEvent } from 'react'
 import type { Symptom } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 import { health, summary } from '@sra/engine/cluster'
+import type { PathAction } from '@sra/engine/netpath'
 import { situationOf } from '@sra/engine/terminal'
 
+import { CasePlayer } from '../features/netpath'
 import type { ShellResult } from '../features/terminal/shellRuntime'
 import { Badge, Button, Card, Heading, Table, type BadgeTone, type TableColumn } from '../ui'
 import {
@@ -21,6 +23,7 @@ import type { ClusterRunnerAdapter } from './clusterRunnerAdapter'
 import type { ExternalBrowserK8sAdapter } from './externalK8sAdapter'
 import type { FeauxbernetesAction, FeauxbernetesAdapter } from './feauxbernetesAdapter'
 import styles from './LabWorkspace.module.css'
+import type { NetpathAdapter } from './netpathAdapter'
 import type { ActiveLabAdapter } from './registry'
 import type { ShellMissionAdapter } from './terminalAdapter'
 import type { LabRuntimeController } from './useLabRuntime'
@@ -388,6 +391,33 @@ function ExternalK8sPanel({ adapter }: { readonly adapter: ExternalBrowserK8sAda
   )
 }
 
+function NetpathPanel({
+  adapter,
+  disabled,
+  onAction,
+}: {
+  readonly adapter: NetpathAdapter
+  readonly disabled: boolean
+  readonly onAction: (action: PathAction) => Promise<void>
+}) {
+  const scenario = adapter.getScenario()
+  const current = adapter.getCase()
+  if (!scenario || !current) return null
+
+  return (
+    <fieldset className={styles.plainFieldset} disabled={disabled}>
+      <legend className={styles.fieldLabel}>Follow the packet</legend>
+      <CasePlayer
+        model={adapter.model}
+        scenario={scenario}
+        number={1}
+        current={current}
+        act={(action) => void onAction(action)}
+      />
+    </fieldset>
+  )
+}
+
 function ActiveAdapterPanel({
   active,
   runGeneration,
@@ -429,6 +459,15 @@ function ActiveAdapterPanel({
       )
     case 'browser-k8s':
       return <ExternalK8sPanel key={runGeneration} adapter={active.adapter} />
+    case 'netpath':
+      return (
+        <NetpathPanel
+          key={runGeneration}
+          adapter={active.adapter}
+          disabled={disabled}
+          onAction={controller.runNetpathAction}
+        />
+      )
     case 'v86-linux':
       return (
         <p className={styles.hint}>

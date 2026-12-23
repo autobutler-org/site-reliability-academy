@@ -114,6 +114,69 @@ describe('LabWorkspace and useLabRuntime', () => {
     expect(await axeViolations()).toEqual([])
   })
 
+  it('plays a follow-the-packet scenario in the lab: a wrong hop, the right hop, the fault named, and a reset', async () => {
+    const user = userEvent.setup()
+    const api = createMemoryApiClient({
+      exercises: EXERCISES,
+      now: createDeterministicClock(1_000, 100),
+    })
+    const attempt = must(await api.startAttempt(EXERCISE_ID))
+    const packetProfile: ExerciseRuntimeProfile = {
+      spec: {
+        requiredCapabilities: [],
+        memoryBudgetMb: 256,
+        telemetry: 'simulated',
+        fallbackOrder: ['netpath'],
+      },
+      baseline: { id: 'baseline-path', description: 'The request path at its usual error rate' },
+      fault: { kind: 'service-refusing', target: 'hop/search', parameters: {} },
+      scenarioId: 'search-unavailable',
+    }
+
+    const { rerender } = render(<Harness profile={packetProfile} attempt={attempt} api={api} />)
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 3, name: '1. Search is unavailable' })
+      ).toBeVisible()
+    })
+    expect(screen.getByText('Follow the packet (request-path simulator)')).toBeVisible()
+    expect(screen.getByText('2 request-path checks are still pending.')).toBeVisible()
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('radio', { name: /^database:/ }))
+    await user.click(screen.getByRole('button', { name: 'Place it here' }))
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: 'Placements so far' })).toBeVisible()
+    })
+    expect(screen.getByText('2 request-path checks are still pending.')).toBeVisible()
+
+    await user.click(screen.getByRole('radio', { name: /^search:/ }))
+    await user.click(screen.getByRole('button', { name: 'Place it here' }))
+    await waitFor(() => {
+      expect(screen.getByText('1 request-path check is still pending.')).toBeVisible()
+    })
+
+    rerender(<Harness profile={packetProfile} attempt={attempt} api={api} paused />)
+    expect(screen.getByRole('button', { name: 'That is what failed' })).toBeDisabled()
+    rerender(<Harness profile={packetProfile} attempt={attempt} api={api} />)
+
+    await user.click(screen.getByRole('radio', { name: 'It is refusing connections' }))
+    await user.click(screen.getByRole('button', { name: 'That is what failed' }))
+    await waitFor(() => {
+      expect(
+        screen.getAllByText('Failure placed and named: Search is unavailable.').length
+      ).toBeGreaterThan(0)
+    })
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Reset lab' }))
+    await waitFor(() => {
+      expect(screen.getByText('2 request-path checks are still pending.')).toBeVisible()
+    })
+    expect(screen.getByRole('button', { name: 'Place it here' })).toBeVisible()
+  })
+
   it('supports cluster runner token rotation, symptom report updates via ApiClient, and paused lockouts', async () => {
     const user = userEvent.setup()
     const api = createMemoryApiClient({

@@ -1,11 +1,13 @@
+import { loadOutline } from '@sra/content/outline'
 import type { AttemptId, ExerciseId, Fault, Seed } from '@sra/domain/contract'
 import { parseAttemptId, parseExerciseId } from '@sra/domain/ids'
 import { seedFromKey } from '@sra/domain/random'
 import { err, isOk, ok, type Result } from '@sra/domain/result'
+import { selectRuntime } from '@sra/domain/runtime'
 import { DISK_FULL } from '@sra/engine/terminal/missions'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { ExerciseEntry } from '../academy/exerciseModel'
+import { findExerciseInCourse, type ExerciseEntry } from '../academy/exerciseModel'
 import { createMemoryApiClient, type MemoryExercise } from '../api'
 import type { LinuxBox, LinuxHost } from '../features/terminal/linuxRuntime'
 import {
@@ -14,6 +16,7 @@ import {
   createExternalBrowserK8sAdapter,
   createFeauxbernetesAdapter,
   createLabRuntimeAdapter,
+  createNetpathAdapter,
   createShellMissionAdapter,
   createUnsupportedBrowserK8sProvider,
   createV86LinuxAdapter,
@@ -24,6 +27,7 @@ import {
   formatSelectionError,
   resolveExerciseRuntimeProfile,
   toSymptomSlug,
+  type ActiveLabAdapter,
   type ExternalBrowserK8sProvider,
   type LabStartContext,
 } from './index'
@@ -486,8 +490,8 @@ describe('createExternalBrowserK8sAdapter and registry', () => {
     } as unknown as ExerciseEntry
 
     const linuxProfile = resolveExerciseRuntimeProfile(entry)
-    expect(linuxProfile.spec.fallbackOrder).toEqual(['v86-linux', 'linux-shell'])
-    expect(linuxProfile.terminalMissionId).toBe('config-hunt')
+    expect(linuxProfile.spec.fallbackOrder).toEqual(['linux-shell'])
+    expect(linuxProfile.terminalMissionId).toBe('config-bad-line')
 
     expect(createLabRuntimeAdapter('feauxbernetes', { api, profile: linuxProfile }).kind).toBe(
       'feauxbernetes'
@@ -501,8 +505,176 @@ describe('createExternalBrowserK8sAdapter and registry', () => {
     expect(createLabRuntimeAdapter('browser-k8s', { api, profile: linuxProfile }).kind).toBe(
       'browser-k8s'
     )
+    expect(createLabRuntimeAdapter('netpath', { api, profile: linuxProfile }).kind).toBe('netpath')
     expect(createLabRuntimeAdapter('cluster-runner', { api, profile: linuxProfile }).kind).toBe(
       'cluster-runner'
     )
   })
+})
+
+describe('createNetpathAdapter', () => {
+  it('runs a follow-the-packet scenario: a wrong placement, the right one, the fault named, then a reset', async () => {
+    const adapter = createNetpathAdapter({ scenarioId: 'search-unavailable' })
+    expect(adapter.capabilities).toEqual(['netpath', 'telemetry'])
+    expect(adapter.getCase()).toBeNull()
+    expect((await adapter.checkSymptom()).kind).toBe('err')
+    expect((await adapter.applyBaseline({ id: 'b', description: 'base' })).kind).toBe('err')
+    expect(
+      (
+        await adapter.injectFault({
+          kind: 'service-refusing',
+          target: 'hop/search',
+          parameters: {},
+        })
+      ).kind
+    ).toBe('err')
+    expect((await adapter.act({ type: 'place', hop: 'search' })).kind).toBe('err')
+    expect((await adapter.reset()).kind).toBe('err')
+
+    const started = must(await adapter.start(makeContext()))
+    expect(started).toMatchObject({ runtime: 'netpath', mode: 'browser', status: 'ready' })
+    expect(started.details).toContain('Scenario: Search is unavailable')
+    expect(must(await adapter.applyBaseline({ id: 'b', description: 'base' })).status).toBe(
+      'running'
+    )
+    expect(
+      must(
+        await adapter.injectFault({
+          kind: 'service-refusing',
+          target: 'hop/search',
+          parameters: {},
+        })
+      ).status
+    ).toBe('fault_injected')
+
+    expect(must(await adapter.checkSymptom())).toMatchObject({
+      symptoms: [
+        { id: 'failure-located', state: 'present' },
+        { id: 'failure-named', state: 'present' },
+      ],
+      summary: '2 request-path checks are still pending.',
+    })
+    expect(must(await adapter.checkSymptom('failure-named')).summary).toBe(
+      '1 request-path check is still pending.'
+    )
+    expect(must(await adapter.checkSymptom('no-such-check')).symptoms).toEqual([
+      { id: 'no-such-check', state: 'unknown' },
+    ])
+
+    const wrong = must(await adapter.act({ type: 'place', hop: 'database' }))
+    expect(wrong.details).toContain('Failure not placed yet')
+    const placed = must(await adapter.act({ type: 'place', hop: 'search' }))
+    expect(placed.details).toContain('Failure placed on search')
+    expect(must(await adapter.checkSymptom()).symptoms).toEqual([
+      { id: 'failure-located', state: 'absent' },
+      { id: 'failure-named', state: 'present' },
+    ])
+
+    const named = must(await adapter.act({ type: 'name', kind: 'refusing' }))
+    expect(named).toMatchObject({
+      status: 'running',
+      summary: 'Failure placed and named: Search is unavailable.',
+    })
+    expect(must(await adapter.checkSymptom())).toMatchObject({
+      symptoms: [
+        { id: 'failure-located', state: 'absent' },
+        { id: 'failure-named', state: 'absent' },
+      ],
+      summary: 'Failure placed and named: Search is unavailable.',
+    })
+
+    expect(must(await adapter.reset()).status).toBe('ready')
+    expect(adapter.getCase()?.stage).toBe('looking')
+    must(await adapter.dispose())
+    expect(adapter.getCase()).toBeNull()
+  })
+
+  it('refuses to start a scenario that does not exist', async () => {
+    const unknown = createNetpathAdapter({ scenarioId: 'no-such-scenario' })
+    expect(await unknown.start(makeContext())).toMatchObject({
+      kind: 'err',
+      error: {
+        code: 'invalid_config',
+        message: 'No follow-the-packet scenario named "no-such-scenario".',
+      },
+    })
+    expect(unknown.getScenario()).toBeNull()
+    expect((await createNetpathAdapter().start(makeContext())).kind).toBe('err')
+  })
+})
+
+async function clearSymptoms(active: ActiveLabAdapter): Promise<void> {
+  switch (active.kind) {
+    case 'feauxbernetes': {
+      const cluster = active.adapter.getClusterState()
+      if (!cluster) throw new Error('Expected a started cluster')
+      for (const box of cluster.boxes.filter((candidate) => !candidate.on)) {
+        must(await active.adapter.applyRemediation({ type: 'restore_box', boxId: box.id }))
+      }
+      for (const app of Object.keys(cluster.wishes)) {
+        must(await active.adapter.applyRemediation({ type: 'rollback', app }))
+      }
+      must(await active.adapter.applyRemediation({ type: 'reconcile' }))
+      return
+    }
+    case 'netpath': {
+      const scenario = active.adapter.getScenario()
+      if (!scenario) throw new Error('Expected a scenario')
+      must(await active.adapter.act({ type: 'place', hop: scenario.fault.hop }))
+      must(await active.adapter.act({ type: 'name', kind: scenario.fault.kind }))
+      return
+    }
+    case 'linux-shell':
+    case 'v86-linux':
+    case 'browser-k8s':
+    case 'cluster-runner':
+      return
+  }
+}
+
+describe('the labs Act I maps in the outline', () => {
+  const outline = must(loadOutline())
+  const act1 = outline.acts[0]
+  if (!act1) throw new Error('Expected Act I in the outline')
+  const exerciseIds = [
+    ...act1.modules.flatMap((module) => [
+      ...module.lectures.map((lecture) => lecture.exercise.id),
+      module.outage.id,
+    ]),
+    act1.final.id,
+  ]
+
+  it.each(exerciseIds)(
+    '%s selects a runtime this browser serves, starts with its fault showing, and can be cleared',
+    async (exerciseId) => {
+      const entry = findExerciseInCourse(outline, exerciseId)
+      if (!entry) throw new Error(`Expected ${exerciseId} in the outline`)
+      const profile = resolveExerciseRuntimeProfile(entry)
+      const selected = must(selectRuntime(profile.spec, detectBrowserCapabilities()))
+      expect(selected.mode).toBe('browser')
+      expect(selected.runtime).not.toBe('v86-linux')
+
+      const active = createLabRuntimeAdapter(selected.runtime, {
+        api: createMemoryApiClient(),
+        profile,
+      })
+      must(await active.adapter.start(makeContext({ exerciseId, spec: profile.spec })))
+      must(await active.adapter.applyBaseline(profile.baseline))
+      must(await active.adapter.injectFault(profile.fault))
+      const faulted = must(await active.adapter.checkSymptom())
+      expect(faulted.symptoms.some((symptom) => symptom.state === 'present')).toBe(true)
+
+      if (active.kind === 'linux-shell') {
+        expect(active.adapter.getMission()).toMatchObject({
+          id: profile.terminalMissionId,
+          runtime: 'shell',
+        })
+      } else {
+        await clearSymptoms(active)
+        const cleared = must(await active.adapter.checkSymptom())
+        expect(cleared.symptoms.filter((symptom) => symptom.state === 'present')).toEqual([])
+      }
+      must(await active.adapter.dispose())
+    }
+  )
 })

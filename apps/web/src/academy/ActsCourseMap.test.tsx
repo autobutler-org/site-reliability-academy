@@ -22,6 +22,7 @@ import { AppStateProvider } from '../state'
 import { axeViolations } from '../test/axe'
 import { ActsCourseMap, ActsCourseMapPage } from './ActsCourseMap'
 import { ExercisePage } from './ExercisePage'
+import { LecturePage } from './LecturePage'
 
 function must<T>(result: Result<T, unknown>): T {
   if (!isOk(result)) {
@@ -128,11 +129,16 @@ function moduleCard(module: Module): HTMLElement {
 }
 
 function renderInRouter(ui: ReactElement) {
-  const result = render(<MemoryRouter>{ui}</MemoryRouter>)
-  return {
-    ...result,
-    rerender: (next: ReactElement) => result.rerender(<MemoryRouter>{next}</MemoryRouter>),
-  }
+  const api = createMemoryApiClient()
+  const wrap = (page: ReactElement) => (
+    <ApiProvider client={api}>
+      <AppStateProvider>
+        <MemoryRouter>{page}</MemoryRouter>
+      </AppStateProvider>
+    </ApiProvider>
+  )
+  const result = render(wrap(ui))
+  return { ...result, rerender: (next: ReactElement) => result.rerender(wrap(next)) }
 }
 
 describe('ActsCourseMapPage', () => {
@@ -460,4 +466,124 @@ describe('ActsCourseMapPage with the in-memory ApiClient', () => {
     const me = must(await api.getMe())
     expect(me.grades).toEqual([{ exerciseId: firstOutage.id, outcome: 'passed' }])
   })
+
+  it('plays Module 1.1 straight through: lecture brief and quiz, practice, the outage with a restart, and Module 1.2 unlocks', async () => {
+    const user = userEvent.setup()
+    const outline = must(loadOutline())
+    const first = outline.acts[0]?.modules[0]
+    const second = outline.acts[0]?.modules[1]
+    const lecture = first?.lectures[0]
+    if (!first || !second || !lecture?.quiz) throw new Error('Expected Module 1.1 with a lecture')
+
+    let currentTime = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      now: () => {
+        currentTime += 1_000
+        return currentTime
+      },
+    })
+
+    render(
+      <ApiProvider client={api}>
+        <AppStateProvider>
+          <MemoryRouter initialEntries={['/acts']}>
+            <Routes>
+              <Route path="/acts" element={<ActsCourseMapPage />} />
+              <Route path="/lecture/:lectureId" element={<LecturePage />} />
+              <Route
+                path="/exercise/:exerciseId"
+                element={<ExercisePage now={() => currentTime} />}
+              />
+            </Routes>
+          </MemoryRouter>
+        </AppStateProvider>
+      </ApiProvider>
+    )
+
+    expect(within(screen.getByRole('note')).getByText('Preview')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: lecture.title }))
+    expect(screen.getByRole('heading', { level: 1, name: lecture.title })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText('Written brief')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/treats operations as an engineering problem/)).toBeInTheDocument()
+
+    for (const question of lecture.quiz) {
+      const correct = question.options.find((option) => option.id === question.correctOptionId)
+      if (!correct) throw new Error(`Expected a correct option for ${question.id}`)
+      await user.click(screen.getByRole('radio', { name: correct.label }))
+    }
+    await user.click(screen.getByRole('button', { name: 'Check answers' }))
+    await waitFor(() => {
+      expect(screen.getByText('Quiz passed')).toBeInTheDocument()
+    })
+
+    await user.click(
+      screen.getByRole('link', { name: `Start practice: ${lecture.exercise.title}` })
+    )
+    expect(
+      screen.getByRole('heading', { level: 1, name: lecture.exercise.title })
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(screen.getByText('1 simulated cluster symptom is still active.')).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Reconcile cluster' }))
+    await waitFor(() => {
+      expect(screen.getByText('All simulated cluster symptoms have cleared.')).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Attempt passed' })).toBeInTheDocument()
+    })
+
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', {
+        name: 'Course map',
+      })
+    )
+    expect(within(moduleCard(first)).getByText('Unlocked')).toBeInTheDocument()
+    expect(within(moduleCard(second)).getByText('Locked')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: first.outage.title }))
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Roll back web' })).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm restart' })
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Attempt history' })).toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Roll back web' })).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Roll back web' }))
+    await waitFor(() => {
+      expect(screen.getByText('All simulated cluster symptoms have cleared.')).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Attempt passed' })).toBeInTheDocument()
+    })
+
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('link', {
+        name: 'Course map',
+      })
+    )
+    expect(within(moduleCard(first)).getByText('Passed')).toBeInTheDocument()
+    expect(within(moduleCard(second)).getByText('Unlocked')).toBeInTheDocument()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    const me = must(await api.getMe())
+    expect(me.grades).toEqual([
+      { exerciseId: lecture.exercise.id, outcome: 'passed' },
+      { exerciseId: first.outage.id, outcome: 'passed' },
+    ])
+  }, 30_000)
 })

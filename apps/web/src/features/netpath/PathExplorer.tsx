@@ -145,7 +145,7 @@ interface CasePlayerProps {
   }
 }
 
-function CasePlayer({ model, scenario, number, current, act, aided }: CasePlayerProps) {
+export function CasePlayer({ model, scenario, number, current, act, aided }: CasePlayerProps) {
   const heading = useId()
   const observations = useMemo(
     () => current.opened.map((ref) => observe(model, scenario, current.seed, ref)),
