@@ -58,6 +58,7 @@ type SessionEvent =
   | { readonly type: 'selectScenario'; readonly index: number; readonly seed?: number }
   | { readonly type: 'pickRole'; readonly role: WheelRole }
   | { readonly type: 'start'; readonly seed?: number }
+  | { readonly type: 'startRole'; readonly role: WheelRole; readonly seed?: number }
   | { readonly type: 'backToBriefing' }
   | { readonly type: 'wheel'; readonly action: WheelAction }
 
@@ -122,6 +123,16 @@ function reduceSession(
         ...session,
         phase: 'active',
         run: startWheel(scenario, session.selectedRole, seed),
+      }
+    }
+    case 'startRole': {
+      if (!scenario.roles.includes(event.role)) return session
+      const seed = event.seed ?? session.run.seed
+      return {
+        ...session,
+        phase: 'active',
+        selectedRole: event.role,
+        run: startWheel(scenario, event.role, seed),
       }
     }
     case 'backToBriefing':
@@ -227,6 +238,13 @@ export function WheelPlayer({
   const solvedScenarios = new Set(
     session.completed.filter((entry) => entry.goalMet).map((entry) => entry.scenarioId)
   )
+  const solvedRolesForScenario = new Set(
+    session.completed
+      .filter((entry) => entry.scenarioId === scenario.id && entry.goalMet)
+      .map((entry) => entry.role)
+  )
+  const remainingRoles = scenario.roles.filter((role) => !solvedRolesForScenario.has(role))
+  const nextUnplayedRole = remainingRoles[0]
 
   function handleSelectScenario(index: number) {
     setSelectedChoiceId(undefined)
@@ -246,6 +264,15 @@ export function WheelPlayer({
     setAnnouncement(
       `Started ${scenario.title} as ${ROLE_META[session.selectedRole].label}. ${first.title}.`
     )
+  }
+
+  function handlePlayRole(role: WheelRole) {
+    const seed = run.seed
+    const started = startWheel(scenario, role, seed)
+    const first = currentNodeContent(scenario, started)
+    setSelectedChoiceId(undefined)
+    dispatch({ type: 'startRole', role, seed })
+    setAnnouncement(`Started ${scenario.title} as ${ROLE_META[role].label}. ${first.title}.`)
   }
 
   function handleTogglePause() {
@@ -359,9 +386,14 @@ export function WheelPlayer({
                     <span className={styles.optionBody}>
                       <span className={styles.optionHeader}>
                         <strong>{meta.label}</strong>
-                        <Badge tone={meta.seat === 'engineer' ? 'accent' : 'neutral'}>
-                          {meta.seat === 'engineer' ? 'Engineer seat' : 'Non-engineer seat'}
-                        </Badge>
+                        <span className={styles.metaRow}>
+                          <Badge tone={meta.seat === 'engineer' ? 'accent' : 'neutral'}>
+                            {meta.seat === 'engineer' ? 'Engineer seat' : 'Non-engineer seat'}
+                          </Badge>
+                          {solvedRolesForScenario.has(role) && (
+                            <Badge tone="success">Goal met</Badge>
+                          )}
+                        </span>
                       </span>
                       <span className={styles.optionDetail}>{meta.summary}</span>
                     </span>
@@ -532,6 +564,13 @@ export function WheelPlayer({
                       ? 'Goal met: mitigated and explained'
                       : 'Goal not yet met: mitigation needs an explanation'}
                   </Badge>
+                  {scenario.roles.length > 1 && solvedRolesForScenario.size > 0 && (
+                    <Badge tone={remainingRoles.length === 0 ? 'success' : 'accent'}>
+                      {remainingRoles.length === 0
+                        ? `All ${scenario.roles.length} roles complete`
+                        : `${solvedRolesForScenario.size} of ${scenario.roles.length} roles complete`}
+                    </Badge>
+                  )}
                 </div>
                 <Heading level={3}>{content.outcome.headline}</Heading>
                 <p className={styles.summary}>{content.outcome.summary}</p>
@@ -561,45 +600,47 @@ export function WheelPlayer({
                       ? `Your first run of this incident as ${ROLE_META[run.role].label}. Replay it and this table compares you only with your own earlier runs.`
                       : `Compared only with your own earlier runs of this incident as ${ROLE_META[run.role].label}.`}
                   </p>
-                  <table className={styles.scoreTable}>
-                    <thead>
-                      <tr>
-                        <th scope="col">Measure</th>
-                        <th scope="col">This run</th>
-                        {!firstRunForRole && <th scope="col">Your last run</th>}
-                        {!firstRunForRole && <th scope="col">Your best</th>}
-                        <th scope="col">What moves it</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {scoreRows.map((row) => (
-                        <tr key={row.metric}>
-                          <th scope="row">{row.label}</th>
-                          <td>
-                            {row.value === undefined
-                              ? 'Not reached'
-                              : formatScoreValue(row, row.value)}
-                            {trendLabel(row) && (
-                              <span className={styles.trendTag}>{trendLabel(row)}</span>
-                            )}
-                          </td>
-                          {!firstRunForRole && (
-                            <td>
-                              {row.previous === undefined
-                                ? '—'
-                                : formatScoreValue(row, row.previous)}
-                            </td>
-                          )}
-                          {!firstRunForRole && (
-                            <td>
-                              {row.best === undefined ? '—' : formatScoreValue(row, row.best)}
-                            </td>
-                          )}
-                          <td>{row.moves}</td>
+                  <div className={styles.tableWrap}>
+                    <table className={styles.scoreTable}>
+                      <thead>
+                        <tr>
+                          <th scope="col">Measure</th>
+                          <th scope="col">This run</th>
+                          {!firstRunForRole && <th scope="col">Your last run</th>}
+                          {!firstRunForRole && <th scope="col">Your best</th>}
+                          <th scope="col">What moves it</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {scoreRows.map((row) => (
+                          <tr key={row.metric}>
+                            <th scope="row">{row.label}</th>
+                            <td>
+                              {row.value === undefined
+                                ? 'Not reached'
+                                : formatScoreValue(row, row.value)}
+                              {trendLabel(row) && (
+                                <span className={styles.trendTag}>{trendLabel(row)}</span>
+                              )}
+                            </td>
+                            {!firstRunForRole && (
+                              <td>
+                                {row.previous === undefined
+                                  ? '—'
+                                  : formatScoreValue(row, row.previous)}
+                              </td>
+                            )}
+                            {!firstRunForRole && (
+                              <td>
+                                {row.best === undefined ? '—' : formatScoreValue(row, row.best)}
+                              </td>
+                            )}
+                            <td>{row.moves}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </section>
 
                 <section aria-label="Decision timeline" className={styles.panel}>
@@ -620,7 +661,17 @@ export function WheelPlayer({
                 </section>
 
                 <div className={styles.actions}>
-                  <Button onClick={() => handleStart(run.seed)}>Play again</Button>
+                  {isGoalMet(scenario, run) && nextUnplayedRole && (
+                    <Button onClick={() => handlePlayRole(nextUnplayedRole)}>
+                      Play as {ROLE_META[nextUnplayedRole].label}
+                    </Button>
+                  )}
+                  <Button
+                    variant={isGoalMet(scenario, run) && nextUnplayedRole ? 'secondary' : 'primary'}
+                    onClick={() => handleStart(run.seed)}
+                  >
+                    Play again
+                  </Button>
                   {newSeed && (
                     <Button variant="secondary" onClick={() => handleStart(newSeed())}>
                       Play with new order

@@ -166,6 +166,11 @@ describe('the course map', () => {
       '#/lesson/launch-or-fix?track=everyone'
     )
     expect(
+      screen.getByRole('link', {
+        name: 'In the incident room: severity, roles, and status updates',
+      })
+    ).toHaveAttribute('href', '#/lesson/in-the-incident-room?track=everyone')
+    expect(
       screen.getByRole('link', { name: 'Afterwards: blameless postmortems and follow-through' })
     ).toHaveAttribute('href', '#/lesson/blameless-postmortems?track=everyone')
     expect(
@@ -178,7 +183,7 @@ describe('the course map', () => {
         name: 'AI in the incident room: verifying summaries and setting agent boundaries',
       })
     ).toHaveAttribute('href', '#/lesson/ai-in-the-incident-room?track=everyone')
-    expect(screen.getAllByText('Coming soon').length).toBe(2)
+    expect(screen.getAllByText('Coming soon').length).toBe(1)
   })
 
   it('redirects an unknown track to the Practitioner map', () => {
@@ -371,7 +376,7 @@ describe('the progress page', () => {
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
     expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 7 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
-      '1 of 12 lessons'
+      '1 of 13 lessons'
     )
   })
 })
@@ -412,6 +417,31 @@ describe('Reliability for Everyone module 4 (#6)', () => {
     await user.click(screen.getByRole('button', { name: 'Replay full quarter' }))
     expect(screen.getByText(/Budget breached · Ran out on day 64/)).toBeVisible()
     expect(screen.getByText('Pause feature launches')).toBeVisible()
+  })
+})
+
+describe('Reliability for Everyone module 6 (#6)', () => {
+  it('plays the INC-204 wheel incident across both non-engineering roles on the lesson page', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/in-the-incident-room?track=everyone')
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'In the incident room: severity, roles, and status updates',
+      })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'The May 12 Notebooks export outage' })
+    ).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Start incident' }))
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: /Save errors flood Support while crash graphs stay green/,
+      })
+    ).toBeVisible()
   })
 })
 

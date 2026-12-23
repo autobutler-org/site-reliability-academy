@@ -10,6 +10,7 @@ import { findPathSet } from '@sra/engine/netpath/scenarios'
 import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
+import { findWheelScenario } from '@sra/engine/wheel/scenarios'
 import {
   COURSE,
   findLesson,
@@ -30,6 +31,7 @@ import { NinesGame } from '../features/nines'
 import { target } from '../features/nines/format'
 import { PostmortemPlayer } from '../features/postmortem'
 import { SloWorkbench } from '../features/slo'
+import { WheelPlayer } from '../features/wheel'
 import { Markdown } from '../features/shared/Markdown'
 import {
   lessonStatus,
@@ -312,6 +314,21 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
             <p>{summary}</p>
             {aiSummaryScenario && (
               <AiSummaryPlayer scenario={aiSummaryScenario} newSeed={randomSeed} />
+            )}
+          </>
+        )
+      }
+      case 'wheel': {
+        const wheelScenario = findWheelScenario(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {wheelScenario && (
+              <WheelPlayer
+                scenarios={[wheelScenario]}
+                initialRole={wheelScenario.roles[0]}
+                newSeed={randomSeed}
+              />
             )}
           </>
         )

@@ -24,8 +24,10 @@ export type CultureKind =
   | 'asked-for-help'
   | 'blameless-comms'
   | 'solo-heroics'
+  | 'interrupted-responder'
   | 'blameful-comms'
   | 'unverified-speculation'
+  | 'unhelpful-comms'
 
 export interface CultureSignal {
   readonly kind: CultureKind
@@ -123,8 +125,18 @@ export type RoleNodeContent =
       readonly outcome: WheelOutcome
     }
 
+export interface IncidentEvent {
+  readonly id: string
+  readonly timeLabel: string
+  readonly title: string
+  readonly facts: string
+  readonly customerImpact: string
+  readonly systemState: string
+}
+
 export interface WheelNode {
   readonly id: string
+  readonly eventId?: string
   readonly byRole: Readonly<Partial<Record<WheelRole, RoleNodeContent>>>
 }
 
@@ -138,6 +150,7 @@ export interface WheelScenario {
   readonly defaultSeed: number
   readonly roles: readonly WheelRole[]
   readonly startNodeId: string
+  readonly events?: readonly IncidentEvent[]
   readonly nodes: readonly WheelNode[]
 }
 

@@ -122,7 +122,11 @@ Every lesson page has the same four parts:
   incident (`inkwell-ai-incident-room/inc-301-checkout-timeouts`), a mistake kind
   (`inkwell-ai-incident-room/unsupported-cause`), `all-correct`, an agent action
   (`inkwell-ai-incident-room/delete-data`), a replay incident
-  (`inkwell-ai-incident-room/replay-db-saturation`), `summaries`, `policy`, or `goal`.
+  (`inkwell-ai-incident-room/replay-db-saturation`), `summaries`, `policy`, or `goal`;
+  `'wheel'` runs a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
+  (`docs/design/wheel-of-misfortune.md`, `docs/design/everyone-module-6.md`), whose `from` names a
+  role (`notebooks-export-outage/liaison`), a node ID, a choice ID
+  (`notebooks-export-outage/liaison-call-sev2`), an event ID, or `goal`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on

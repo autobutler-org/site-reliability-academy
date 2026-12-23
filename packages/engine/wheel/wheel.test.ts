@@ -26,6 +26,8 @@ import {
 import {
   BILLING_RENEWAL_FREEZE,
   findWheelScenario,
+  NOTEBOOKS_EXPORT_EVENTS,
+  NOTEBOOKS_EXPORT_OUTAGE,
   SEARCH_TIMEOUT_STORM,
   WHEEL_SCENARIOS,
 } from './scenarios'
@@ -48,9 +50,10 @@ function chooseAll(choiceIds: readonly string[]): readonly WheelAction[] {
 
 describe('wheel scenarios and graph validation', () => {
   it('validates every shipped scenario cleanly across all playable roles', () => {
-    expect(WHEEL_SCENARIOS).toHaveLength(2)
+    expect(WHEEL_SCENARIOS).toHaveLength(3)
     expect(findWheelScenario('search-timeout-storm')).toBe(SEARCH_TIMEOUT_STORM)
     expect(findWheelScenario('billing-renewal-freeze')).toBe(BILLING_RENEWAL_FREEZE)
+    expect(findWheelScenario('notebooks-export-outage')).toBe(NOTEBOOKS_EXPORT_OUTAGE)
     expect(findWheelScenario('missing')).toBeUndefined()
 
     const coveredRoles = new Set(WHEEL_SCENARIOS.flatMap((scenario) => scenario.roles))
@@ -220,6 +223,18 @@ describe('wheel scenarios and graph validation', () => {
     const emptyErrors = validateScenario(emptyRoles)
     expect(emptyErrors.some((e) => e.includes('at least one playable role'))).toBe(true)
     expect(emptyErrors.some((e) => e.includes('startNodeId "nope" does not exist'))).toBe(true)
+
+    const badEvents: WheelScenario = {
+      ...NOTEBOOKS_EXPORT_OUTAGE,
+      events: [NOTEBOOKS_EXPORT_EVENTS[0], NOTEBOOKS_EXPORT_EVENTS[0]],
+      nodes: [
+        { ...NOTEBOOKS_EXPORT_OUTAGE.nodes[0], eventId: 'missing-event' },
+        ...NOTEBOOKS_EXPORT_OUTAGE.nodes.slice(1),
+      ],
+    }
+    const eventErrors = validateScenario(badEvents)
+    expect(eventErrors.some((e) => e.includes('duplicate event id'))).toBe(true)
+    expect(eventErrors.some((e) => e.includes('unknown event id "missing-event"'))).toBe(true)
   })
 })
 
@@ -729,5 +744,282 @@ describe('culture-thread scoring and self-comparison', () => {
     expect(() =>
       reduceWheel(SEARCH_TIMEOUT_STORM, started, { type: 'choose', choiceId: 'does-not-exist' })
     ).toThrow(/Unknown choice/)
+  })
+})
+
+describe('notebooks-export-outage (INC-204, module 6)', () => {
+  it('keeps shared incident events separate from role choices across liaison and comms', () => {
+    expect(NOTEBOOKS_EXPORT_OUTAGE.roles).toEqual(['liaison', 'comms'])
+    expect(NOTEBOOKS_EXPORT_OUTAGE.events).toBe(NOTEBOOKS_EXPORT_EVENTS)
+    expect(NOTEBOOKS_EXPORT_EVENTS.map((event) => event.id)).toEqual([
+      'ev-onset',
+      'ev-coordination',
+      'ev-mitigation',
+      'ev-recovery',
+    ])
+    for (const node of NOTEBOOKS_EXPORT_OUTAGE.nodes) {
+      expect(node.eventId).toBeDefined()
+    }
+  })
+
+  it('plays deterministic golden paths for both roles on fixed seed 403', () => {
+    const liaisonA1 = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'liaison',
+      chooseAll([
+        'liaison-call-sev2',
+        'liaison-route-via-ic',
+        'liaison-guidance-tab-open',
+        'liaison-explain-blameless',
+      ]),
+      403
+    )
+    const liaisonA2 = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'liaison',
+      chooseAll([
+        'liaison-call-sev2',
+        'liaison-route-via-ic',
+        'liaison-guidance-tab-open',
+        'liaison-explain-blameless',
+      ]),
+      403
+    )
+    expect(liaisonA1).toEqual(liaisonA2)
+    expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, liaisonA1)).toBe(true)
+    const liaisonScoreA = scoreRun(NOTEBOOKS_EXPORT_OUTAGE, liaisonA1)
+    expect(liaisonScoreA.timeToDetectMs).toBe(2 * 60_000)
+    expect(liaisonScoreA.timeToMitigateMs).toBe(7 * 60_000)
+    expect(liaisonScoreA.timeToExplainMs).toBe(10 * 60_000)
+    expect(liaisonScoreA.cultureDelta).toBe(40)
+    expect(liaisonScoreA.total).toBe(BASE_SCORE - 10 + 40)
+
+    const liaisonB = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'liaison',
+      chooseAll([
+        'liaison-call-sev2',
+        'liaison-route-via-ic',
+        'liaison-pair-support-comms',
+        'liaison-explain-blameless',
+      ]),
+      403
+    )
+    expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, liaisonB)).toBe(true)
+    expect(scoreRun(NOTEBOOKS_EXPORT_OUTAGE, liaisonB).timeToMitigateMs).toBe(8 * 60_000)
+
+    const commsA1 = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'comms',
+      chooseAll([
+        'comms-align-sev2-via-ic',
+        'comms-exec-cadence',
+        'comms-status-helpful',
+        'comms-explain-blameless',
+      ]),
+      403
+    )
+    const commsA2 = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'comms',
+      chooseAll([
+        'comms-align-sev2-via-ic',
+        'comms-exec-cadence',
+        'comms-status-helpful',
+        'comms-explain-blameless',
+      ]),
+      403
+    )
+    expect(commsA1).toEqual(commsA2)
+    expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, commsA1)).toBe(true)
+    const commsScoreA = scoreRun(NOTEBOOKS_EXPORT_OUTAGE, commsA1)
+    expect(commsScoreA.timeToDetectMs).toBe(2 * 60_000)
+    expect(commsScoreA.timeToMitigateMs).toBe(7 * 60_000)
+    expect(commsScoreA.timeToExplainMs).toBe(10 * 60_000)
+    expect(commsScoreA.cultureDelta).toBe(40)
+    expect(commsScoreA.total).toBe(BASE_SCORE - 10 + 40)
+
+    const commsB = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'comms',
+      chooseAll([
+        'comms-align-sev2-via-ic',
+        'comms-exec-cadence',
+        'comms-status-and-support-sync',
+        'comms-explain-blameless',
+      ]),
+      403
+    )
+    expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, commsB)).toBe(true)
+    expect(scoreRun(NOTEBOOKS_EXPORT_OUTAGE, commsB).timeToMitigateMs).toBe(8 * 60_000)
+  })
+
+  it('penalizes a learner who interrupts the responder and promises an ETA in both roles, while letting them recover to goal', () => {
+    const liaisonGolden = scoreRun(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      play(
+        NOTEBOOKS_EXPORT_OUTAGE,
+        'liaison',
+        chooseAll([
+          'liaison-call-sev2',
+          'liaison-route-via-ic',
+          'liaison-guidance-tab-open',
+          'liaison-explain-blameless',
+        ]),
+        403
+      )
+    )
+    const liaisonInterruptedAndEta = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'liaison',
+      chooseAll([
+        'liaison-call-sev2',
+        'liaison-interrupt-responder',
+        'liaison-interrupt-also-eta',
+        'liaison-eta-recover',
+        'liaison-guidance-tab-open',
+        'liaison-explain-blameless',
+      ]),
+      403
+    )
+    expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, liaisonInterruptedAndEta)).toBe(true)
+    const liaisonBadScore = scoreRun(NOTEBOOKS_EXPORT_OUTAGE, liaisonInterruptedAndEta)
+    expect(liaisonBadScore.cultureBreakdown.map((signal) => signal.kind)).toContain(
+      'interrupted-responder'
+    )
+    expect(liaisonBadScore.cultureBreakdown.map((signal) => signal.kind)).toContain(
+      'unverified-speculation'
+    )
+    expect(liaisonBadScore.totalDurationMs).toBeGreaterThan(liaisonGolden.totalDurationMs)
+    expect(liaisonBadScore.total).toBeLessThan(liaisonGolden.total)
+
+    const commsGolden = scoreRun(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      play(
+        NOTEBOOKS_EXPORT_OUTAGE,
+        'comms',
+        chooseAll([
+          'comms-align-sev2-via-ic',
+          'comms-exec-cadence',
+          'comms-status-helpful',
+          'comms-explain-blameless',
+        ]),
+        403
+      )
+    )
+    const commsInterruptedAndEta = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'comms',
+      chooseAll([
+        'comms-dm-kai-directly',
+        'comms-interrupt-post-eta',
+        'comms-eta-recover',
+        'comms-status-helpful',
+        'comms-explain-blameless',
+      ]),
+      403
+    )
+    expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, commsInterruptedAndEta)).toBe(true)
+    const commsBadScore = scoreRun(NOTEBOOKS_EXPORT_OUTAGE, commsInterruptedAndEta)
+    expect(commsBadScore.cultureBreakdown.map((signal) => signal.kind)).toContain(
+      'interrupted-responder'
+    )
+    expect(commsBadScore.cultureBreakdown.map((signal) => signal.kind)).toContain(
+      'unverified-speculation'
+    )
+    expect(commsBadScore.totalDurationMs).toBeGreaterThan(commsGolden.totalDurationMs)
+    expect(commsBadScore.total).toBeLessThan(commsGolden.total)
+  })
+
+  it('penalizes graph-driven severity calls and every wrong status update kind (jargon, silence, blame, fake ETA)', () => {
+    const wrongRoutes: readonly {
+      readonly role: WheelRole
+      readonly choices: readonly string[]
+      readonly expectedCulture: string
+    }[] = [
+      {
+        role: 'liaison',
+        choices: [
+          'liaison-call-sev3-graphs',
+          'liaison-sev-recover',
+          'liaison-route-via-ic',
+          'liaison-send-jargon',
+          'liaison-detour-guidance',
+          'liaison-explain-blameless',
+        ],
+        expectedCulture: 'unhelpful-comms',
+      },
+      {
+        role: 'liaison',
+        choices: [
+          'liaison-call-sev1-graphs',
+          'liaison-sev-recover',
+          'liaison-promise-eta',
+          'liaison-eta-recover',
+          'liaison-stay-silent',
+          'liaison-detour-pair',
+          'liaison-explain-blameful',
+        ],
+        expectedCulture: 'blameful-comms',
+      },
+      {
+        role: 'comms',
+        choices: [
+          'comms-wait-for-crashes-sev3',
+          'comms-sev-recover',
+          'comms-promise-eta',
+          'comms-eta-recover',
+          'comms-status-jargon',
+          'comms-detour-publish-clear',
+          'comms-explain-blameless',
+        ],
+        expectedCulture: 'unhelpful-comms',
+      },
+      {
+        role: 'comms',
+        choices: [
+          'comms-align-sev2-via-ic',
+          'comms-pull-kai-exec',
+          'comms-exec-interrupt-recover',
+          'comms-status-silence',
+          'comms-detour-publish-and-sync',
+          'comms-explain-blameless',
+        ],
+        expectedCulture: 'interrupted-responder',
+      },
+      {
+        role: 'comms',
+        choices: [
+          'comms-align-sev2-via-ic',
+          'comms-exec-cadence',
+          'comms-status-blame',
+          'comms-detour-publish-clear',
+          'comms-explain-blameful',
+        ],
+        expectedCulture: 'blameful-comms',
+      },
+    ]
+
+    for (const route of wrongRoutes) {
+      const finished = play(NOTEBOOKS_EXPORT_OUTAGE, route.role, chooseAll(route.choices), 403)
+      expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, finished)).toBe(true)
+      const score = scoreRun(NOTEBOOKS_EXPORT_OUTAGE, finished)
+      expect(score.cultureBreakdown.map((signal) => signal.kind)).toContain(route.expectedCulture)
+      expect(score.total).toBeLessThan(BASE_SCORE - 10 + 40)
+    }
+
+    const mitigatedOnly = play(
+      NOTEBOOKS_EXPORT_OUTAGE,
+      'comms',
+      chooseAll([
+        'comms-align-sev2-via-ic',
+        'comms-exec-cadence',
+        'comms-status-helpful',
+        'comms-close-silent',
+      ]),
+      403
+    )
+    expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, mitigatedOnly)).toBe(false)
+    expect(summarizeRun(NOTEBOOKS_EXPORT_OUTAGE, mitigatedOnly).outcomeKind).toBe('mitigated-only')
   })
 })

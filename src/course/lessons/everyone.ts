@@ -3,6 +3,7 @@ import AI_IN_THE_INCIDENT_ROOM_BRIEF from './briefs/ai-in-the-incident-room.md?r
 import BLAMELESS_POSTMORTEMS_BRIEF from './briefs/blameless-postmortems.md?raw'
 import CUSTOMER_JOURNEYS_BRIEF from './briefs/customer-journeys-to-slis.md?raw'
 import HOW_RELIABLE_BRIEF from './briefs/how-reliable-is-enough.md?raw'
+import IN_THE_INCIDENT_ROOM_BRIEF from './briefs/in-the-incident-room.md?raw'
 import LAUNCH_OR_FIX_BRIEF from './briefs/launch-or-fix.md?raw'
 import SPENDING_THE_ERROR_BUDGET_BRIEF from './briefs/spending-the-error-budget.md?raw'
 import WORKING_WITH_SRE_BRIEF from './briefs/working-with-sre.md?raw'
@@ -233,6 +234,70 @@ export const LAUNCH_OR_FIX_LESSON: SimulationLesson = {
   ],
 }
 
+export const IN_THE_INCIDENT_ROOM: SimulationLesson = {
+  id: 'in-the-incident-room',
+  title: 'In the incident room: severity, roles, and status updates',
+  summary:
+    'Play Customer Liaison and Communications Lead during a live Inkwell Notebooks outage. Call severity from customer impact rather than graph colors, route questions through the Incident Commander, and choose status updates that actually help.',
+  brief: IN_THE_INCIDENT_ROOM_BRIEF,
+  do: {
+    kind: 'simulation',
+    tool: 'wheel',
+    scenario: 'notebooks-export-outage',
+    summary:
+      'Play the May 12 Inkwell Notebooks outage twice—first as Customer Liaison and then as Communications Lead (or start with either seat and switch once you reach the goal). Use Pause at any point to freeze the simulated clock while you read the cues.',
+  },
+  check: [
+    {
+      id: 'severity-from-customer-impact',
+      text: 'Explain why incident severity is called from concrete customer impact rather than from whether infrastructure graphs look calm or alarming',
+      from: 'notebooks-export-outage/liaison-call-sev2',
+    },
+    {
+      id: 'why-route-through-ic',
+      text: 'Explain why routing customer and executive questions through the Incident Commander instead of messaging the busy responder directly gets service back faster',
+      from: 'notebooks-export-outage/liaison-route-via-ic',
+    },
+    {
+      id: 'why-cadence-beats-eta',
+      text: 'Explain why promising a firm update cadence helps executives and customers more than promising a recovery ETA nobody can guarantee',
+      from: 'notebooks-export-outage/comms-exec-cadence',
+    },
+    {
+      id: 'spot-unhelpful-status-updates',
+      text: 'Name four ways a status update hurts during an outage (an ETA nobody can keep, unusable technical jargon, silence, and blame) and state what a helpful update includes instead',
+      from: 'notebooks-export-outage/comms-status-helpful',
+    },
+    {
+      id: 'why-close-with-explanation',
+      text: 'Explain why flipping a status page back to green with "All fixed!" is not done, and what a blameless closing summary gives customers and the postmortem',
+      from: 'notebooks-export-outage/comms-explain-blameless',
+    },
+  ],
+  reading: [
+    {
+      title: 'Site Reliability Engineering, chapter 14: Managing Incidents',
+      href: 'https://sre.google/sre-book/managing-incidents/',
+      note: 'how clear incident roles separate coordination, communication, and hands-on mitigation',
+    },
+    {
+      title: 'The Site Reliability Workbook, chapter 9: Incident Response',
+      href: 'https://sre.google/workbook/incident-response/',
+      note: 'practical patterns for calling severity, running an incident room, and writing helpful status updates',
+    },
+    {
+      title: 'PagerDuty Incident Response Documentation',
+      href: 'https://response.pagerduty.com/',
+      note: 'field-tested guidance on Customer Liaison, Communications Lead, and keeping stakeholders informed under pressure',
+    },
+    {
+      title: 'AWS: Summary of the Amazon S3 Service Disruption (February 28, 2017)',
+      href: 'https://aws.amazon.com/message/41926/',
+      note: 'a real public outage showing how a stuck green status dashboard compounds customer confusion',
+    },
+  ],
+}
+
 export const BLAMELESS_POSTMORTEMS: SimulationLesson = {
   id: 'blameless-postmortems',
   title: 'Afterwards: blameless postmortems and follow-through',
@@ -440,6 +505,7 @@ export const EVERYONE_LESSONS = [
   CUSTOMER_JOURNEYS_TO_SLIS,
   SPENDING_THE_ERROR_BUDGET,
   LAUNCH_OR_FIX_LESSON,
+  IN_THE_INCIDENT_ROOM,
   BLAMELESS_POSTMORTEMS,
   WORKING_WITH_SRE,
   AI_IN_THE_INCIDENT_ROOM,
