@@ -53,12 +53,16 @@ function withChecklist(lesson: Lesson, run: () => Promise<void>) {
 }
 
 describe('the landing page', () => {
-  it('states the cost first, and starts either track', () => {
+  it('states free-to-start details first, links to Acts, and starts either preserved track', () => {
     renderAt('#/')
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(headings[0]).toBe('What it costs')
-    expect(screen.getByText(/The course is free/)).toBeInTheDocument()
-    expect(screen.getByText(/academy never takes/)).toBeInTheDocument()
+    expect(headings[0]).toBe('Free to start')
+    expect(screen.getByText(/browser experience is free to start/i)).toBeInTheDocument()
+    expect(screen.queryByText(/academy never takes/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Explore Acts and Modules' })).toHaveAttribute(
+      'href',
+      '#/acts'
+    )
     expect(screen.getByRole('link', { name: 'Start week 1' })).toHaveAttribute(
       'href',
       '#/lesson/inkwell-boxes?track=practitioner'
@@ -73,14 +77,17 @@ describe('the landing page', () => {
 describe('the AI policy', () => {
   it('opens the Practitioner track and returns at Phase 4 and Phase 6', () => {
     renderAt('#/course/practitioner')
-    expect(
-      screen.getByRole('complementary', { name: 'Please do the exercises without AI assistants' })
-    ).toBeInTheDocument()
+    const policy = screen.getByRole('complementary', {
+      name: 'Bring your own AI for learning; off during outages',
+    })
+    expect(policy).toBeInTheDocument()
+    expect(within(policy).getByText(/Bring your own AI assistant/)).toBeInTheDocument()
+    expect(within(policy).queryByText(/weeks 1–26/)).not.toBeInTheDocument()
     expect(
       screen.getByRole('complementary', { name: 'A reminder before you take the pager' })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('complementary', { name: 'Weeks 27–28: AI on, deliberately' })
+      screen.getByRole('complementary', { name: 'Building and supervising an AI SRE agent' })
     ).toBeInTheDocument()
   })
 

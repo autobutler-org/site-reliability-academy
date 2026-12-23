@@ -18,28 +18,28 @@ const COURSE_PILLARS: readonly Pillar[] = [
     title: 'Acts of modules, each ending in an outage',
     badge: 'No AI on outages',
     tone: 'accent',
-    body: 'The course runs in acts of modules, from foundations and on-call triage through change, observability, resilience, and AI. Each module pairs lectures and practice exercises with an outage at the end that you diagnose and fix without an AI assistant, and each act closes with a final.',
+    body: 'The course runs across Acts I–VI and an Epilogue, from foundations and on-call triage through change, observability, resilience, and AI. Each module pairs lectures and hands-on practice exercises with an outage at the end that you diagnose and fix without an AI assistant—followed by a debrief and postmortem, a rematch from Act II onward, and prevention work from Act III onward—and each act closes with a final.',
   },
   {
     id: 'bring-your-ai',
     title: 'Bring your own AI assistant',
     badge: 'Your own tools',
     tone: 'neutral',
-    body: 'Connect your own AI assistant as you work through lectures and practice exercises. When a module outage begins, AI stays off so you build the habit of forming and testing your own hypotheses—the judgment you need when you build and supervise an on-call agent later in the course.',
+    body: 'Connect your own AI assistant while learning concepts and building through lectures and practice exercises. When a module outage or act final begins, AI stays off so you build the habit of forming and testing your own hypotheses—the judgment you need when you build and supervise an on-call agent in Act VI.',
   },
   {
     id: 'browser-then-cloud',
     title: 'The browser first, then the cloud',
-    badge: 'No setup to start',
+    badge: 'Free to start',
     tone: 'success',
-    body: 'Early modules run directly in your browser with a simulated cluster, terminal, dashboards, and incident tools. Once the fundamentals are yours, later modules move into a real cluster in the cloud.',
+    body: 'Early modules run free in your browser with a simulated cluster, terminal, dashboards, and incident tools. Once the fundamentals are yours, later modules move into real clusters coordinated by the web console.',
   },
 ]
 
 const TRACK_BADGES: Readonly<
   Record<TrackId, { readonly label: string; readonly tone: BadgeTone }>
 > = {
-  practitioner: { label: 'Browser, then cloud', tone: 'accent' },
+  practitioner: { label: 'Preserved track', tone: 'neutral' },
   everyone: { label: 'Browser only', tone: 'success' },
 }
 
@@ -49,35 +49,33 @@ export function Landing() {
       <header className={styles.hero}>
         <Heading level={1}>Learn Site Reliability Engineering by doing the job</Heading>
         <p className={styles.lede}>
-          A free, self-paced course built around real on-call work. Start in your browser at a
-          made-up company called Inkwell, move into real clusters in the cloud, and finish holding
-          the pager for a system you've learned to measure, fix and improve.
+          A self-paced course built around real on-call work. Start free in your browser at a
+          made-up company called Inkwell, move into real clusters as you advance, and finish holding
+          the pager for a system you have learned to measure, fix, and improve.
         </p>
       </header>
 
-      <Card as="section" aria-labelledby="cost-title">
-        <Heading level={2} id="cost-title">
-          What it costs
+      <Card as="section" aria-labelledby="start-free-title">
+        <Heading level={2} id="start-free-title">
+          Free to start
         </Heading>
         <ul className={styles.costList}>
           <li>
-            <strong>The course is free.</strong> Every lesson, game and lab. The academy never takes
-            payment.
+            <strong>The browser experience is free to start.</strong> Explore the Acts course map,
+            play the browser modules, and work through the preserved browser tracks with no setup or
+            sign-in required.
           </li>
           <li>
-            <strong>The only spend is your own cloud account</strong>, for the Practitioner labs in
-            weeks 20–28. Expect around <strong>$10</strong>. You'll stay <strong>under $100</strong>{' '}
-            as long as you tear down after each lab, and the course checks that you do.
+            <strong>Bring your own AI for learning and building.</strong> Use your own AI assistant
+            during lectures and practice exercises; AI stays turned off during module outages and
+            act finals.
           </li>
           <li>
-            <strong>You can finish without paying anything.</strong> Week 20, the one lab that needs
-            the cloud, also has a version that runs on your laptop.
+            <strong>Real clusters later in the course.</strong> Later modules move from your browser
+            into real clusters, and cloud-account labs put billing alerts and teardown checks first
+            to keep cloud spend low.
           </li>
         </ul>
-        <p className={styles.hint}>
-          The dollar figures are estimates and will be checked against the cloud provider's own
-          prices before the cloud weeks open.
-        </p>
       </Card>
 
       <section className={styles.section} aria-labelledby="how-title">
@@ -102,9 +100,29 @@ export function Landing() {
           Where to start
         </Heading>
         <p className={styles.sectionIntro}>
-          No sign-in required to read this page or explore the course map. Pick the seat that fits
-          what you do.
+          Explore the Acts course map or start a browser track with no sign-in required. Sign in
+          later when you are ready to track graded attempts.
         </p>
+
+        <Card as="section" aria-labelledby="acts-card">
+          <div className={styles.cardHeader}>
+            <Heading level={3} id="acts-card">
+              Acts and Modules
+            </Heading>
+            <Badge tone="accent">Acts I–VI + Epilogue</Badge>
+          </div>
+          <p className={styles.cardBody}>
+            Six acts and an epilogue covering foundations, on-call triage, change, observability,
+            resilience, and AI. Each module pairs lectures and hands-on practice with a no-AI outage
+            at the end.
+          </p>
+          <div className={styles.actions}>
+            <RouteLink to="/acts" appearance="primary">
+              Explore Acts and Modules
+            </RouteLink>
+          </div>
+        </Card>
+
         <div className={styles.trackCards}>
           {COURSE.tracks.map((track) => {
             const first = lessonsOf(track)[0]
@@ -143,20 +161,20 @@ export function Landing() {
           })}
         </div>
         <p className={styles.note}>
-          Both tracks start with the same first week at Inkwell and meet the same incidents from
-          different seats. A product owner and an engineer who both finish can sit in the same SLO
-          review and understand each other.
+          Both preserved tracks start with the same first week at Inkwell and meet the same
+          incidents from different seats. A product owner and an engineer who both finish can sit in
+          the same SLO review and understand each other.
         </p>
         <Card as="section" aria-labelledby="returning-card">
           <div className={styles.cardHeader}>
             <Heading level={3} id="returning-card">
               Already started?
             </Heading>
-            <Badge>No account needed</Badge>
+            <Badge>Saved in this browser</Badge>
           </div>
           <p className={styles.cardBody}>
-            Your progress is saved in this browser. Open your progress page to check what you have
-            finished or export a copy.
+            Progress on the preserved browser tracks is saved in this browser. Open your progress
+            page to check what you have finished or export a copy.
           </p>
           <div className={styles.actions}>
             <RouteLink to="/progress" appearance="secondary">
