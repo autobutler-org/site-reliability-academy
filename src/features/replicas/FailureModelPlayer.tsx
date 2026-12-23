@@ -352,9 +352,9 @@ export function FailureModelPlayer({
           </div>
           <div className={styles.badgeRow}>
             <Badge tone="neutral">{scenario.product}</Badge>
-            <Badge tone="accent">
+            <span className={styles.modePill}>
               {formatModeSummary(scenario.mode, scenario.replicas.length)}
-            </Badge>
+            </span>
           </div>
         </div>
 

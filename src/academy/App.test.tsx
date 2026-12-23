@@ -99,11 +99,11 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(19)
+    expect(screen.getAllByText('Coming soon').length).toBe(18)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
-  it('lists the lessons of weeks 11, 12 and 13 where they used to say coming soon', () => {
+  it('lists the lessons of weeks 11, 12, 13 and 24 where they used to say coming soon', () => {
     renderAt('#/course/practitioner')
     const week11 = screen.getByText('Week 11').closest('li')!
     expect(within(week11).queryByText('Coming soon')).not.toBeInTheDocument()
@@ -117,6 +117,12 @@ describe('the course map', () => {
     const week13 = screen.getByText('Week 13').closest('li')!
     expect(within(week13).queryByText('Coming soon')).not.toBeInTheDocument()
     expect(within(week13).getByRole('link', { name: 'Burn-rate alerting' })).toBeVisible()
+
+    const week24 = screen.getByText('Week 24').closest('li')!
+    expect(within(week24).queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(
+      within(week24).getByRole('link', { name: 'Replication, quorums, and failure domains' })
+    ).toBeVisible()
   })
 
   it('shows Phase 2 reading links on weeks 5–8', () => {
@@ -447,16 +453,41 @@ describe('week 13 (#9)', () => {
   })
 })
 
+describe('week 24 (#13)', () => {
+  it('plays the failure-models scenario set on the lesson page with no Keep section', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/distributed-systems-failure-models?track=practitioner')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Replication, quorums, and failure domains' })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Keep' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /GitHub's October 21 post-incident analysis/ })
+    ).toBeVisible()
+    const nav = screen.getByRole('navigation', { name: 'Failure model scenarios' })
+    expect(within(nav).getAllByRole('button')).toHaveLength(6)
+
+    await user.click(
+      screen.getByRole('radio', {
+        name: 'Majority side elects a new leader and keeps serving; minority side refuses writes',
+      })
+    )
+    await user.click(screen.getByRole('button', { name: 'Run simulation and compare' }))
+    expect(screen.getByText('Prediction matched')).toBeVisible()
+  })
+})
+
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 11 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 12 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 11 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 12 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 13 lessons'
     )

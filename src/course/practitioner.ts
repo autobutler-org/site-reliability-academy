@@ -12,6 +12,7 @@ import {
   SLI_TO_SLO_TARGET,
   SLIS_FROM_USER_JOURNEYS,
 } from './lessons/phase3'
+import { DISTRIBUTED_SYSTEMS_FAILURE_MODELS } from './lessons/phase6'
 import type { Track, Unit } from './types'
 
 /** Shorthand for a week from the spec's tables. */
@@ -330,7 +331,9 @@ export const PRACTITIONER: Track = {
           24,
           'Distributed systems for the working SRE',
           'Partition a cluster and predict what happens',
-          ['browser']
+          ['browser'],
+          undefined,
+          [DISTRIBUTED_SYSTEMS_FAILURE_MODELS]
         ),
         week(
           25,

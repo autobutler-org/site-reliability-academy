@@ -28,8 +28,7 @@ export const OUTCOME_LABELS: Readonly<Record<OutcomeClass, string>> = {
   'failover-write-lost':
     'A surviving follower is promoted to leader, but an acknowledged write is lost',
   'stale-read': 'The write succeeds on one side, and a read returns stale data',
-  'no-quorum-unavailable':
-    'Neither side has quorum: no new leader is elected and writes are refused on both sides',
+  'no-quorum-unavailable': 'No quorum remains: no new leader is elected and writes are refused',
   'quorum-blocks-stale-read':
     'The quorum write succeeds, and the minority read is refused rather than returning stale data',
   'split-brain': 'Split brain: both sides accept conflicting writes independently',
@@ -255,6 +254,38 @@ function reconcileSingleLeaderElections(
   }
 }
 
+function killReplicas(
+  state: ClusterState,
+  killedIds: ReadonlySet<ReplicaId>,
+  seed: number,
+  salt: string
+) {
+  const killedReplicas = state.replicas.map((replica) =>
+    killedIds.has(replica.id)
+      ? {
+          ...replica,
+          alive: false,
+          role: state.mode.kind === 'leaderless' ? ('peer' as const) : ('follower' as const),
+          leaderEpoch: 0,
+        }
+      : replica
+  )
+
+  const remainingPending = state.pendingReplications.filter(
+    (pending) => !killedIds.has(pending.fromLeaderId) && !killedIds.has(pending.toReplicaId)
+  )
+
+  return reconcileSingleLeaderElections(
+    {
+      ...state,
+      replicas: killedReplicas,
+      pendingReplications: remainingPending,
+    },
+    seed,
+    salt
+  )
+}
+
 export function applyFault(
   state: ClusterState,
   fault: Fault,
@@ -276,29 +307,12 @@ export function applyFault(
         }
       }
 
-      const killedReplicas = state.replicas.map((replica) =>
-        replica.id === fault.replicaId
-          ? {
-              ...replica,
-              alive: false,
-              role: state.mode.kind === 'leaderless' ? ('peer' as const) : ('follower' as const),
-              leaderEpoch: 0,
-            }
-          : replica
+      const reconciled = killReplicas(
+        state,
+        new Set([fault.replicaId]),
+        seed,
+        `kill:${fault.replicaId}`
       )
-
-      const remainingPending = state.pendingReplications.filter(
-        (pending) =>
-          pending.fromLeaderId !== fault.replicaId && pending.toReplicaId !== fault.replicaId
-      )
-
-      const afterKill: ClusterState = {
-        ...state,
-        replicas: killedReplicas,
-        pendingReplications: remainingPending,
-      }
-
-      const reconciled = reconcileSingleLeaderElections(afterKill, seed, `kill:${fault.replicaId}`)
       const electionNote =
         reconciled.elections.length > 0
           ? ` Elected ${reconciled.elections.map((entry) => entry.replicaId).join(', ')} as leader.`
@@ -315,6 +329,50 @@ export function applyFault(
         event: {
           fault,
           summary: `Killed ${fault.replicaId} (${target.zone}).${electionNote}${lostNote}`,
+          elections: reconciled.elections,
+          lostWrites: reconciled.lostWrites,
+          steppedDownLeaderIds: reconciled.steppedDownLeaderIds,
+        },
+      }
+    }
+
+    case 'outage': {
+      const targets = state.replicas.filter((replica) => replica.zone === fault.zone)
+      if (targets.length === 0) {
+        return {
+          state,
+          event: {
+            fault,
+            summary: `No replicas exist in ${fault.zone}.`,
+            elections: [],
+            lostWrites: [],
+            steppedDownLeaderIds: [],
+          },
+        }
+      }
+
+      const targetIds = targets.map((replica) => replica.id)
+      const reconciled = killReplicas(state, new Set(targetIds), seed, `outage:${fault.zone}`)
+      const stepDownNote =
+        reconciled.steppedDownLeaderIds.length > 0
+          ? ` ${reconciled.steppedDownLeaderIds.join(', ')} stepped down without quorum.`
+          : ''
+      const electionNote =
+        reconciled.elections.length > 0
+          ? ` Elected ${reconciled.elections.map((entry) => entry.replicaId).join(', ')} as leader.`
+          : state.mode.kind === 'single-leader'
+            ? ' No new leader could be elected.'
+            : ''
+      const lostNote =
+        reconciled.lostWrites.length > 0
+          ? ` ${reconciled.lostWrites.length} acknowledged write(s) lost on failover.`
+          : ''
+
+      return {
+        state: reconciled.state,
+        event: {
+          fault,
+          summary: `Outage in ${fault.zone}: ${targetIds.join(', ')} went down together.${stepDownNote}${electionNote}${lostNote}`,
           elections: reconciled.elections,
           lostWrites: reconciled.lostWrites,
           steppedDownLeaderIds: reconciled.steppedDownLeaderIds,

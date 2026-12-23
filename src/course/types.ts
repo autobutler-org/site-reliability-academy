@@ -32,7 +32,8 @@ export interface CheckItem {
    * for an engagement simulation, `<scenario id>/<incident id, mistake kind, "all-correct", action id, replay id, "summaries", "policy", or "goal">`
    * for an aisummary simulation, `<scenario id>/<role, node id, choice id, event id, or "goal">`
    * for a wheel simulation, `<scenario or set id>/<step id, incident id, noise reason, "goal", or "keep">`
-   * for a burn-rate simulation, `<mission id>/goal` for terminal missions. Tests check that it
+   * for a burn-rate simulation, `<set id>/<scenario id, outcome class, or "goal">` for a replicas
+   * simulation, `<mission id>/goal` for terminal missions. Tests check that it
    * exists.
    */
   from?: string
@@ -48,6 +49,7 @@ export type SimulationTool =
   | 'aisummary'
   | 'wheel'
   | 'burnrate'
+  | 'replicas'
 
 /** One yes-or-no check a learner scores their own Keep against. Its `id` is permanent. */
 export interface RubricItem {
@@ -74,9 +76,11 @@ export type LessonDo =
    * scenario from `@sra/engine/engagement/scenarios` (docs/design/everyone-module-8.md), an
    * AI-summary scenario from `@sra/engine/aisummary/scenarios` (docs/design/everyone-module-9.md),
    * a Paper Wheel of Misfortune incident from `@sra/engine/wheel/scenarios`
-   * (docs/design/wheel-of-misfortune.md, docs/design/everyone-module-6.md), or a burn-rate alert
+   * (docs/design/wheel-of-misfortune.md, docs/design/everyone-module-6.md), a burn-rate alert
    * scenario or progression set from `@sra/engine/burnrate/scenarios`
-   * (docs/design/burn-rate-simulator.md, docs/design/week-13-alerting.md).
+   * (docs/design/burn-rate-simulator.md, docs/design/week-13-alerting.md), or a failure-models
+   * scenario set from `@sra/engine/replicas/scenarios`
+   * (docs/design/failure-models.md, docs/design/week-24-distributed-systems.md).
    */
   | { kind: 'simulation'; tool: SimulationTool; scenario: string; summary: string }
   | { kind: 'terminal'; missions: string[]; summary: string }

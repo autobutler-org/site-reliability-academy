@@ -21,6 +21,7 @@ import {
   type ReplicaSpec,
 } from './index'
 import {
+  ADD_REPLICA_BREAKS_QUORUM,
   ASYNC_FAILOVER_DATA_LOSS,
   EVEN_SPLIT_NO_QUORUM,
   FAILURE_MODEL_SET,
@@ -29,6 +30,8 @@ import {
   findFailureScenarioSet,
   LEADERLESS_STALE_READ,
   MAJORITY_KEEPS_SERVING,
+  ON_CALL_FAILURE_MODELS,
+  SHARED_NODE_POOL_OUTAGE,
   STRICT_QUORUM_BLOCKS_STALE,
   UNQUORUMED_SPLIT_BRAIN,
 } from './scenarios'
@@ -71,7 +74,7 @@ describe('replicas engine: golden scenario outcomes', () => {
       'unquorumed-split-brain': 'split-brain',
     }
 
-    expect(FAILURE_SCENARIO_SETS).toHaveLength(1)
+    expect(FAILURE_SCENARIO_SETS).toContain(FAILURE_MODEL_SET)
     expect(findFailureScenarioSet(FAILURE_MODEL_SET.id)).toBe(FAILURE_MODEL_SET)
     expect(findFailureScenarioSet('unknown')).toBeUndefined()
     expect(findFailureScenario('unknown')).toBeUndefined()
@@ -661,5 +664,153 @@ describe('replicas engine: prediction session reducer', () => {
 
     const reset = reduceSession(FAILURE_MODEL_SET, state, { type: 'resetAll' })
     expect(completedScenarioCount(FAILURE_MODEL_SET, reset)).toBe(0)
+  })
+})
+
+describe('replicas engine: week 24 on-call failure models', () => {
+  it('registers ON_CALL_FAILURE_MODELS in progression order with valid outcomes and choices', () => {
+    expect(findFailureScenarioSet('on-call-failure-models')).toBe(ON_CALL_FAILURE_MODELS)
+    expect(ON_CALL_FAILURE_MODELS.requiredCorrect).toBe(5)
+    expect(ON_CALL_FAILURE_MODELS.scenarios.map((scenario) => scenario.id)).toEqual([
+      'majority-keeps-serving',
+      'async-failover-data-loss',
+      'leaderless-stale-read',
+      'even-split-no-quorum',
+      'add-replica-breaks-quorum',
+      'shared-node-pool-outage',
+    ])
+
+    const expected: Readonly<Record<string, OutcomeClass>> = {
+      'majority-keeps-serving': 'majority-failover-serves',
+      'async-failover-data-loss': 'failover-write-lost',
+      'leaderless-stale-read': 'stale-read',
+      'even-split-no-quorum': 'no-quorum-unavailable',
+      'add-replica-breaks-quorum': 'split-brain',
+      'shared-node-pool-outage': 'no-quorum-unavailable',
+    }
+
+    for (const scenario of ON_CALL_FAILURE_MODELS.scenarios) {
+      expect(findFailureScenario(scenario.id)).toBe(scenario)
+      const result = simulateScenario(scenario)
+      expect(result.outcome.classification).toBe(expected[scenario.id])
+      expect(scenario.choices).toContain(result.outcome.classification)
+      expect(scenario.explanation.length).toBeGreaterThan(20)
+    }
+  })
+
+  it('pins add-replica-breaks-quorum at seed 615: N=4, W=2, R=2 yields stale read and split brain', () => {
+    const first = simulateScenario(ADD_REPLICA_BREAKS_QUORUM, 615)
+    const second = simulateScenario(ADD_REPLICA_BREAKS_QUORUM, 615)
+    expect(first).toEqual(second)
+    expect(first.outcome).toMatchObject({
+      classification: 'split-brain',
+      writesAccepted: 2,
+      writesRefused: 0,
+      readsSucceeded: 1,
+      freshReads: 0,
+      staleReads: 1,
+      readsRefused: 0,
+      newLeaderElected: false,
+      acknowledgedWriteLost: false,
+      splitBrain: true,
+    })
+
+    const readStep = first.trace[2]
+    expect(readStep.kind).toBe('operation')
+    if (
+      readStep.kind === 'operation' &&
+      readStep.result.type === 'read' &&
+      readStep.result.succeeded
+    ) {
+      expect(readStep.result.value).toBe('free')
+      expect(readStep.result.stale).toBe(true)
+    }
+  })
+
+  it('pins shared-node-pool-outage at seed 616: losing one pool kills two of three replicas and quorum', () => {
+    const first = simulateScenario(SHARED_NODE_POOL_OUTAGE, 616)
+    const second = simulateScenario(SHARED_NODE_POOL_OUTAGE, 616)
+    expect(first).toEqual(second)
+    expect(first.outcome).toMatchObject({
+      classification: 'no-quorum-unavailable',
+      writesAccepted: 0,
+      writesRefused: 1,
+      readsSucceeded: 0,
+      freshReads: 0,
+      staleReads: 0,
+      readsRefused: 1,
+      newLeaderElected: false,
+      acknowledgedWriteLost: false,
+      splitBrain: false,
+    })
+
+    const faultStep = first.trace[0]
+    expect(faultStep.kind).toBe('fault')
+    if (faultStep.kind === 'fault') {
+      expect(faultStep.event.summary).toContain('Outage in pool-1 (zone-a): db-a, db-b')
+      expect(faultStep.event.summary).toContain('No new leader could be elected.')
+    }
+
+    expect(first.finalState.replicas.find((replica) => replica.id === 'db-a')?.alive).toBe(false)
+    expect(first.finalState.replicas.find((replica) => replica.id === 'db-b')?.alive).toBe(false)
+    expect(first.finalState.replicas.find((replica) => replica.id === 'db-c')).toMatchObject({
+      alive: true,
+      role: 'follower',
+    })
+  })
+
+  it('handles outage fault edge cases: unknown zone, failover with lost async write, leader step-down, and leaderless peers', () => {
+    const syncThree = createCluster(
+      THREE_LEADERS,
+      { kind: 'single-leader', sync: 'asynchronous', failover: 'quorum' },
+      { k: 'v1' }
+    )
+    const missingZone = applyFault(syncThree, { type: 'outage', zone: 'zone-missing' }, 1)
+    expect(missingZone.event.summary).toBe('No replicas exist in zone-missing.')
+    expect(missingZone.state).toBe(syncThree)
+
+    const afterWrite = applyOperation(
+      syncThree,
+      {
+        type: 'write',
+        id: 'w-async',
+        key: 'k',
+        value: 'v2',
+        targetReplicaId: 'db-a',
+        label: 'async write',
+      },
+      1
+    ).state
+    const leaderZoneOutage = applyFault(afterWrite, { type: 'outage', zone: 'zone-a' }, 1)
+    expect(leaderZoneOutage.event.elections).toHaveLength(1)
+    expect(leaderZoneOutage.event.lostWrites).toHaveLength(1)
+    expect(leaderZoneOutage.event.summary).toContain('Elected')
+    expect(leaderZoneOutage.event.summary).toContain('acknowledged write(s) lost on failover.')
+
+    const leaderInPool2 = createCluster(
+      [
+        { id: 'db-a', zone: 'pool-1', initialRole: 'follower' },
+        { id: 'db-b', zone: 'pool-1', initialRole: 'follower' },
+        { id: 'db-c', zone: 'pool-2', initialRole: 'leader' },
+      ],
+      { kind: 'single-leader', sync: 'synchronous', failover: 'quorum' },
+      { k: 'v1' }
+    )
+    const followersPoolOutage = applyFault(leaderInPool2, { type: 'outage', zone: 'pool-1' }, 2)
+    expect(followersPoolOutage.event.steppedDownLeaderIds).toEqual(['db-c'])
+    expect(followersPoolOutage.event.summary).toContain('db-c stepped down without quorum.')
+    expect(followersPoolOutage.state.replicas.find((replica) => replica.id === 'db-c')?.role).toBe(
+      'follower'
+    )
+
+    const leaderless = createCluster(
+      FOUR_PEERS,
+      { kind: 'leaderless', replicaCount: 4, writeQuorum: 2, readQuorum: 2 },
+      { k: 'v1' }
+    )
+    const peerZoneOutage = applyFault(leaderless, { type: 'outage', zone: 'zone-a' }, 3)
+    expect(peerZoneOutage.event.elections).toHaveLength(0)
+    expect(peerZoneOutage.event.summary).toBe('Outage in zone-a: r1, r2 went down together.')
+    expect(peerZoneOutage.state.replicas.filter((replica) => replica.alive)).toHaveLength(2)
   })
 })

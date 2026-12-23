@@ -95,6 +95,7 @@ export interface ClusterState {
 
 export type Fault =
   | { readonly type: 'kill'; readonly replicaId: ReplicaId }
+  | { readonly type: 'outage'; readonly zone: ZoneId }
   | { readonly type: 'partition'; readonly groups: readonly (readonly ReplicaId[])[] }
   | { readonly type: 'heal' }
 

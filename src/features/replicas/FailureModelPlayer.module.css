@@ -4,6 +4,10 @@
   min-width: 0;
 }
 
+.player > * {
+  min-width: 0;
+}
+
 .headerRow,
 .statusRow,
 .verdictHeader,
@@ -44,6 +48,20 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+  min-width: 0;
+}
+
+.modePill {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border: 1px solid currentcolor;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .scenarioList {
@@ -58,6 +76,8 @@
 .scenarioTab {
   font: inherit;
   font-size: var(--text-sm);
+  max-width: 100%;
+  text-align: left;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-control);
   border-radius: var(--radius);
@@ -113,11 +133,13 @@
   display: grid;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
+  min-width: 0;
 }
 
 .topologyBlock {
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .topologyText {
@@ -127,11 +149,12 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .zoneGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   gap: var(--space-3);
 }
 
@@ -143,6 +166,7 @@
   display: grid;
   gap: var(--space-2);
   align-content: start;
+  min-width: 0;
 }
 
 .zoneTitle {
@@ -233,6 +257,7 @@
   background: var(--paper);
   display: grid;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .verdictMatch {
@@ -277,6 +302,8 @@
   background: var(--surface);
   display: grid;
   gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .traceHeader {
