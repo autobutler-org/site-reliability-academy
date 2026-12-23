@@ -1,1 +1,1 @@
-export { PathExplorer } from './PathExplorer'
+export { PathExplorer, PathPlacement } from './PathExplorer'

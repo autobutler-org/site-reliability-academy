@@ -46,6 +46,7 @@ describe('ACADEMY_ROUTES', () => {
       '/acts',
       '/exercise/:exerciseId',
       '/lesson/:lessonId',
+      '/placement/:unitId',
       '/progress',
       '/portfolio',
       '*',

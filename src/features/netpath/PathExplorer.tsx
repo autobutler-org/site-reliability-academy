@@ -1,6 +1,7 @@
 import { useId, useMemo, useReducer, useState } from 'react'
 
 import {
+  act as step,
   allows,
   attemptOf,
   HINT_RUNGS,
@@ -9,8 +10,10 @@ import {
   observe,
   reduceSet,
   refKey,
+  startCase,
   startSet,
   titleOf,
+  unaidedOutcome,
   vantageOf,
   type Attempt,
   type CaseState,
@@ -92,13 +95,38 @@ export function PathExplorer({ model, set, newSeed }: PathExplorerProps) {
         scenario={scenario}
         number={state.current + 1}
         current={current}
-        attempts={state.attempts[scenario.id]}
         act={(action) => dispatch({ type: 'act', action })}
-        onAgain={() => dispatch({ type: 'again', seed: scenario.seed })}
-        onNewLuck={() => dispatch({ type: 'again', seed: newSeed() })}
-        onNext={hasNext ? () => dispatch({ type: 'select', index: state.current + 1 }) : undefined}
+        aided={{
+          attempts: state.attempts[scenario.id],
+          onAgain: () => dispatch({ type: 'again', seed: scenario.seed }),
+          onNewLuck: () => dispatch({ type: 'again', seed: newSeed() }),
+          onNext: hasNext
+            ? () => dispatch({ type: 'select', index: state.current + 1 })
+            : undefined,
+        }}
       />
     </div>
+  )
+}
+
+interface PathPlacementProps {
+  readonly model: PathModel
+  readonly scenario: PathScenario
+  readonly seed: number
+  readonly number: number
+  readonly onResult: (passed: boolean) => void
+}
+
+export function PathPlacement({ model, scenario, seed, number, onResult }: PathPlacementProps) {
+  const [current, setCurrent] = useState(() => startCase(scenario, seed))
+  const act = (action: PathAction) => {
+    const next = step(model, scenario, current, action)
+    const outcome = unaidedOutcome(next)
+    setCurrent(next)
+    if (outcome !== 'pending') onResult(outcome === 'passed')
+  }
+  return (
+    <CasePlayer model={model} scenario={scenario} number={number} current={current} act={act} />
   )
 }
 
@@ -107,24 +135,16 @@ interface CasePlayerProps {
   readonly scenario: PathScenario
   readonly number: number
   readonly current: CaseState
-  readonly attempts: readonly Attempt[]
   readonly act: (action: PathAction) => void
-  readonly onAgain: () => void
-  readonly onNewLuck: () => void
-  readonly onNext?: () => void
+  readonly aided?: {
+    readonly attempts: readonly Attempt[]
+    readonly onAgain: () => void
+    readonly onNewLuck: () => void
+    readonly onNext?: () => void
+  }
 }
 
-function CasePlayer({
-  model,
-  scenario,
-  number,
-  current,
-  attempts,
-  act,
-  onAgain,
-  onNewLuck,
-  onNext,
-}: CasePlayerProps) {
+function CasePlayer({ model, scenario, number, current, act, aided }: CasePlayerProps) {
   const heading = useId()
   const observations = useMemo(
     () => current.opened.map((ref) => observe(model, scenario, current.seed, ref)),
@@ -270,15 +290,15 @@ function CasePlayer({
         </>
       )}
 
-      {current.stage === 'solved' ? (
+      {!aided ? null : current.stage === 'solved' ? (
         <WrapUp
           model={model}
           scenario={scenario}
           current={current}
-          attempts={attempts}
-          onAgain={onAgain}
-          onNewLuck={onNewLuck}
-          onNext={onNext}
+          attempts={aided.attempts}
+          onAgain={aided.onAgain}
+          onNewLuck={aided.onNewLuck}
+          onNext={aided.onNext}
         />
       ) : (
         <div className={styles.actions}>

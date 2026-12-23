@@ -1,25 +1,20 @@
 import type { ReadingItem, Tier } from '../course'
-import type { LessonStatus } from '../progress/progress'
+import { statusLabel, type LessonStatus } from '../progress/progress'
 import { TIER_LABELS } from './links'
-
-const STATUS_LABELS: Record<LessonStatus, string> = {
-  'not-started': 'Not started',
-  'in-progress': 'In progress',
-  complete: 'Complete',
-}
 
 const STATUS_ICONS: Record<LessonStatus, string> = {
   'not-started': '○',
   'in-progress': '◐',
+  'placed-out': '◇',
   complete: '●',
 }
 
 /** A progress mark with a text label for screen readers (the icon alone is decorative). */
 export function StatusMark({ status }: { status: LessonStatus }) {
   return (
-    <span className={`status status-${status}`} title={STATUS_LABELS[status]}>
+    <span className={`status status-${status}`} title={statusLabel(status)}>
       <span aria-hidden="true">{STATUS_ICONS[status]}</span>
-      <span className="visually-hidden">{STATUS_LABELS[status]}</span>
+      <span className="visually-hidden">{statusLabel(status)}</span>
     </span>
   )
 }

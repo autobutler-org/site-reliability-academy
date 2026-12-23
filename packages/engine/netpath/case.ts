@@ -242,6 +242,13 @@ export function replay(
   return actions.reduce((state, a) => act(model, s, state, a), startCase(s, seed))
 }
 
+export function unaidedOutcome(state: CaseState): 'pending' | 'passed' | 'failed' {
+  const helped = state.shown || state.hintsUsed > 0
+  const wrong = [...state.placements, ...state.namings].some((answer) => !answer.correct)
+  if (helped || wrong) return 'failed'
+  return state.stage === 'solved' ? 'passed' : 'pending'
+}
+
 export function attemptOf(s: PathScenario, state: CaseState): Attempt {
   return {
     opened: state.opened.filter((ref) => !isOpen(s.given, ref)).length,

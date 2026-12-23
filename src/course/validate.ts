@@ -1,4 +1,5 @@
-import type { Course, Lesson, SimulationTool } from './types'
+import { placementItems } from './placement'
+import type { Course, Lesson, SimulationTool, Unit } from './types'
 import type { VideoManifest } from './videos'
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -11,7 +12,7 @@ const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
  * tool's registry (`@sra/engine/decision/scenarios`, `@sra/engine/netpath/scenarios`,
  * `@sra/engine/slo/scenarios`, `@sra/engine/journeys/scenarios`,
  * `@sra/engine/postmortem/scenarios`, `@sra/engine/engagement/scenarios`,
- * `@sra/engine/aisummary/scenarios`) and `missionIds` the terminal missions' (`@sra/engine/terminal/missions`), passed in so this stays a pure function of its
+ * `@sra/engine/aisummary/scenarios`) `missionIds` the terminal missions' (`@sra/engine/terminal/missions`) and `pathScenarioIds` the scenarios in each path set, passed in so this stays a pure function of its
  * inputs.
  */
 function scenarioListFor(
@@ -38,11 +39,72 @@ function scenarioListFor(
   }
 }
 
+function placementProblems(
+  unit: Unit,
+  knownMissions: ReadonlySet<string>,
+  pathScenarioIds: Readonly<Record<string, readonly string[]>>
+): readonly string[] {
+  const check = unit.placement
+  if (!check) return []
+  const what = `placement check for "${unit.id}"`
+  const ids = placementItems(check)
+  const shared = [
+    ...(unit.lessons.length ? [] : [`${what} has no lesson to place out of`]),
+    ...(ids.length ? [] : [`${what} lists nothing to play`]),
+    ...ids
+      .filter((id, index) => ids.indexOf(id) !== index)
+      .map((id) => `${what} lists "${id}" twice`),
+    ...(Number.isInteger(check.pass) && check.pass >= 1 && check.pass <= ids.length
+      ? []
+      : [`${what} asks for ${check.pass} passes out of ${ids.length}`]),
+  ]
+  switch (check.tool) {
+    case 'terminal': {
+      const taught = unit.lessons.flatMap((lesson) =>
+        lesson.do.kind === 'terminal' ? lesson.do.missions : []
+      )
+      return [
+        ...shared,
+        ...ids.flatMap((id) =>
+          !knownMissions.has(id)
+            ? [`${what} refers to unknown mission "${id}"`]
+            : taught.includes(id)
+              ? []
+              : [`${what} uses mission "${id}", which no lesson in the unit plays`]
+        ),
+      ]
+    }
+    case 'path': {
+      const scenarios = pathScenarioIds[check.set]
+      if (!scenarios)
+        return [...shared, `${what} refers to unknown path scenario set "${check.set}"`]
+      const played = unit.lessons.some(
+        (lesson) =>
+          lesson.do.kind === 'simulation' &&
+          lesson.do.tool === 'path' &&
+          lesson.do.scenario === check.set
+      )
+      return [
+        ...shared,
+        ...(played
+          ? []
+          : [`${what} uses scenario set "${check.set}", which no lesson in the unit plays`]),
+        ...ids
+          .filter((id) => !scenarios.includes(id))
+          .map((id) => `${what} refers to unknown path scenario "${check.set}/${id}"`),
+      ]
+    }
+    default:
+      return check satisfies never
+  }
+}
+
 export function validateCourse(
   course: Course,
   chapterIds: readonly string[],
   scenarioIds: Readonly<Record<SimulationTool, readonly string[]>>,
-  missionIds: readonly string[]
+  missionIds: readonly string[],
+  pathScenarioIds: Readonly<Record<string, readonly string[]>>
 ): string[] {
   const problems: string[] = []
   const lessonsById = new Map<string, Lesson>()
@@ -63,6 +125,7 @@ export function validateCourse(
       claim(phase.id, 'phase')
       for (const unit of phase.units) {
         claim(unit.id, 'unit')
+        problems.push(...placementProblems(unit, knownMissions, pathScenarioIds))
         for (const lesson of unit.lessons) {
           const seen = lessonsById.get(lesson.id)
           if (seen) {

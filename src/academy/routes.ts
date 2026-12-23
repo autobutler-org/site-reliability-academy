@@ -6,6 +6,7 @@ import { ExercisePage } from './ExercisePage'
 import { Landing } from './Landing'
 import { LessonPage } from './LessonPage'
 import { NotFound } from './NotFound'
+import { PlacementCheckPage } from './PlacementCheckPage'
 import { ProgressPage } from './ProgressPage'
 import { PortfolioPage } from './PortfolioPage'
 
@@ -28,6 +29,7 @@ export const ACADEMY_ROUTES: readonly AcademyRoute[] = [
   { kind: 'page', path: '/acts', component: ActsCourseMapPage },
   { kind: 'page', path: '/exercise/:exerciseId', component: ExercisePage },
   { kind: 'page', path: '/lesson/:lessonId', component: LessonPage },
+  { kind: 'page', path: '/placement/:unitId', component: PlacementCheckPage },
   { kind: 'page', path: '/progress', component: ProgressPage },
   { kind: 'page', path: '/portfolio', component: PortfolioPage },
   { kind: 'page', path: '*', component: NotFound },

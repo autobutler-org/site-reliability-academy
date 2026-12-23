@@ -130,6 +130,35 @@ Every lesson page has the same four parts:
   Four to six items. At least one should ask _why_.
 - **Keep:** the artifact, if the lesson makes one. These add up to the portfolio.
 
+## Declaring a placement check
+
+A placement check lets a learner who already knows a week skip it by doing a short piece of it
+(curriculum section 4). It is data on the unit, beside its lessons in `practitioner.ts`:
+
+```ts
+{
+  ...week(5, 'Linux for on-call, and Git beyond commit', '…', ['browser'], undefined, [LINUX_FILES_AND_LOGS]),
+  placement: { tool: 'terminal', missions: ['config-hunt', 'log-one-request'], pass: 2 },
+}
+```
+
+`tool` says which player runs it: `'terminal'` takes `missions`, and `'path'` takes a `set` and the
+`scenarios` to play from it. `pass` is how many must be passed. Everything it names must be
+something a lesson in the same unit already plays: a check reuses the week's material and has none
+of its own. The page at `#/placement/<unit id>`, the link to it from the course map and from the top
+of the unit's lessons, and the result all follow from that entry. Each item gets one attempt, with
+no hints and no Show me: a terminal mission is checked once, when the learner asks, and a path
+scenario fails on the first wrong hop or kind. Seeds come from `placementSeed`, a range `lessonSeed`
+never draws from, so the box or the numbers are ones the lesson did not show. For a terminal
+mission that changes the answer. For a path scenario it changes only the numbers, because a
+scenario's fault is written by hand, so pick scenarios with that in mind. Passing records
+`placedOutAt` on each of the unit's lessons and never a Keep: the week shows as "placed out", not
+complete, and its portfolio entry stays empty with the reason. Not passing saves nothing and sends
+the learner to the lesson. The course test fails on a check that names a mission, scenario or set
+that does not exist or that the unit does not play, that lists one twice, or whose `pass` it cannot
+reach. A new tool is a new member of `PlacementCheck` in `types.ts`, a case in the validator and a
+player in `src/academy/PlacementCheckPage.tsx`.
+
 ## Adding a game chapter
 
 Game chapters live in `src/content/chapters/` and are listed in `src/content/chapters/index.ts`.

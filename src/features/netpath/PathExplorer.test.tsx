@@ -1,10 +1,10 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { INKWELL_PATH } from '@sra/engine/netpath'
 import { FOLLOW_THE_PACKET } from '@sra/engine/netpath/scenarios'
-import { PathExplorer } from './PathExplorer'
+import { PathExplorer, PathPlacement } from './PathExplorer'
 
 const SCENARIOS = FOLLOW_THE_PACKET.scenarios
 
@@ -165,4 +165,57 @@ describe('PathExplorer', () => {
     }
     expect(screen.getByText(/^All 10 scenarios solved\./)).toBeVisible()
   }, 30_000)
+})
+
+describe('PathPlacement', () => {
+  const scenario = SCENARIOS.find((s) => s.id === 'no-healthy-upstream')!
+
+  function renderPlacement() {
+    const onResult = vi.fn()
+    render(
+      <PathPlacement
+        model={INKWELL_PATH}
+        scenario={scenario}
+        seed={2 ** 31 + 9}
+        number={2}
+        onResult={onResult}
+      />
+    )
+    return { user: userEvent.setup(), onResult }
+  }
+
+  it('plays the scenario with everything to look at, and no hints, Show me or replay', async () => {
+    const { user, onResult } = renderPlacement()
+    expect(screen.getByRole('heading', { level: 3, name: '2. A plain white 503' })).toBeVisible()
+    await user.click(within(hop('lb')).getByRole('button', { name: 'Targets' }))
+    expect(cards()).toContain('Load balancer targets')
+    expect(screen.queryByRole('button', { name: 'Get a hint' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show me' })).not.toBeInTheDocument()
+    expect(onResult).not.toHaveBeenCalled()
+  })
+
+  it('passes on the right hop and the right kind, first time', async () => {
+    const { user, onResult } = renderPlacement()
+    await place(user, 'lb')
+    expect(onResult).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('radio', { name: INKWELL_PATH.kinds.healthCheckWrong }))
+    await user.click(button('That is what failed'))
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(true)
+    expect(screen.queryByRole('region', { name: 'Wrap-up' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Play it/ })).not.toBeInTheDocument()
+  })
+
+  it('fails on one wrong hop', async () => {
+    const { user, onResult } = renderPlacement()
+    await place(user, 'web')
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('fails on the right hop with the wrong kind', async () => {
+    const { user, onResult } = renderPlacement()
+    await place(user, 'lb')
+    await user.click(screen.getByRole('radio', { name: INKWELL_PATH.kinds.timeoutTooShort }))
+    await user.click(button('That is what failed'))
+    expect(onResult).toHaveBeenCalledExactlyOnceWith(false)
+  })
 })

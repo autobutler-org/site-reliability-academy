@@ -17,6 +17,7 @@ import {
   standardObservations,
   startCase,
   startSet,
+  unaidedOutcome,
   type HopId,
   type Observation,
   type ObservationRef,
@@ -539,6 +540,39 @@ describe('a case', () => {
     expect(
       allows(MODEL, s, wrong(['web', 'edge', 'lb', 'tls', 'client']), { type: 'showMe' })
     ).toBe(true)
+  })
+})
+
+describe('an unaided case, as a placement check plays it', () => {
+  const s = scenario('site-fading-out')
+  const outcome = (actions: readonly PathAction[], seed = s.seed) =>
+    unaidedOutcome(replay(MODEL, s, seed, actions))
+  const place: PathAction = { type: 'place', hop: 'dns' }
+  const name: PathAction = { type: 'name', kind: 'wrongAddress' }
+
+  it('is pending until it is placed and named, whatever is opened', () => {
+    expect(outcome([])).toBe('pending')
+    expect(outcome(s.available.map((ref): PathAction => ({ type: 'inspect', ref })))).toBe(
+      'pending'
+    )
+    expect(outcome([place])).toBe('pending')
+  })
+
+  it('passes on the right hop and the right kind first time, on any seed', () => {
+    expect(outcome([place, name])).toBe('passed')
+    expect(outcome([place, name], 2 ** 31 + 5)).toBe('passed')
+  })
+
+  it('fails on one wrong placement or one wrong kind, even if the next is right', () => {
+    expect(outcome([{ type: 'place', hop: 'edge' }])).toBe('failed')
+    expect(outcome([{ type: 'place', hop: 'edge' }, place, name])).toBe('failed')
+    expect(outcome([place, { type: 'name', kind: 'recordMissing' }, name])).toBe('failed')
+  })
+
+  it('fails on a hint or on Show me', () => {
+    expect(outcome([{ type: 'hint' }, place, name])).toBe('failed')
+    const hints: readonly PathAction[] = [{ type: 'hint' }, { type: 'hint' }, { type: 'hint' }]
+    expect(outcome([...hints, { type: 'showMe' }])).toBe('failed')
   })
 })
 

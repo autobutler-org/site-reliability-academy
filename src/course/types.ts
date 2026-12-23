@@ -106,6 +106,15 @@ export type SimulationLesson = Lesson & { do: Extract<LessonDo, { kind: 'simulat
 
 export type TerminalLesson = Lesson & { do: Extract<LessonDo, { kind: 'terminal' }> }
 
+export type PlacementCheck =
+  | { readonly tool: 'terminal'; readonly missions: readonly string[]; readonly pass: number }
+  | {
+      readonly tool: 'path'
+      readonly set: string
+      readonly scenarios: readonly string[]
+      readonly pass: number
+    }
+
 /** A Practitioner week or a Reliability for Everyone module. */
 export interface Unit {
   /** Permanent, like lesson IDs. */
@@ -123,6 +132,7 @@ export interface Unit {
   reading?: ReadingItem[]
   /** Empty until the unit's content is written: shown as "coming soon". */
   lessons: Lesson[]
+  placement?: PlacementCheck
 }
 
 export interface Phase {

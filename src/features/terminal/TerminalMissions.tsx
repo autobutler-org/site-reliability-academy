@@ -10,6 +10,7 @@ import {
   type Mission,
   type MissionRecord,
   type MissionSender,
+  type Seeded,
 } from '@sra/engine/terminal'
 import { characters } from '../../content/characters'
 import { Avatar } from '../shared/Avatar'
@@ -23,6 +24,25 @@ const SENDERS: Readonly<Record<MissionSender, string>> = {
   Alex: 'alex',
   Taylor: 'taylor',
   PagerDoody: 'pagerdoody',
+}
+
+export function Situation({ mission, seeded }: { mission: Mission; seeded: Seeded }) {
+  return (
+    <ul className={styles.situation} aria-label="Messages">
+      {situationOf(mission, seeded).map((message) => {
+        const who = characters[SENDERS[message.from]]
+        return (
+          <li key={message.text} className={styles.message}>
+            <Avatar name={who.name} character={who} size={28} />
+            <div>
+              <strong>{who.name}</strong>
+              <Markdown inline source={message.text} className={styles.messageText} />
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
 }
 
 interface TerminalMissionsProps {
@@ -104,20 +124,7 @@ function MissionPlayer({
   return (
     <section className={styles.mission} aria-labelledby={`mission-${mission.id}`}>
       <h3 id={`mission-${mission.id}`}>{mission.title}</h3>
-      <ul className={styles.situation} aria-label="Messages">
-        {situationOf(mission, seeded).map((message) => {
-          const who = characters[SENDERS[message.from]]
-          return (
-            <li key={message.text} className={styles.message}>
-              <Avatar name={who.name} character={who} size={28} />
-              <div>
-                <strong>{who.name}</strong>
-                <Markdown inline source={message.text} className={styles.messageText} />
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      <Situation mission={mission} seeded={seeded} />
 
       <div ref={container} className={styles.terminal} aria-label="Terminal" role="region" />
       <p className={styles.terminalHint}>

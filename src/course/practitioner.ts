@@ -100,41 +100,52 @@ export const PRACTITIONER: Track = {
       summary: 'The systems fundamentals the rest of the course assumes.',
       culture: 'Curiosity over procedure.',
       units: [
-        week(
-          5,
-          'Linux for on-call, and Git beyond commit',
-          "Simulated shell missions: find what's eating the disk, who's holding the port",
-          ['browser'],
-          undefined,
-          [LINUX_FILES_AND_LOGS],
-          [
-            {
-              title: 'LinkedIn School of SRE: Linux Basics',
-              href: 'https://linkedin.github.io/school-of-sre/level101/linux_basics/intro/',
-              note: 'the shell, files, permissions and processes behind every on-call terminal session',
-            },
-            {
-              title: 'LinkedIn School of SRE: Git',
-              href: 'https://linkedin.github.io/school-of-sre/level101/git/git-basics/',
-              note: 'branches, history and recovery beyond everyday commits, for when a deploy goes sideways',
-            },
-          ]
-        ),
-        week(
-          6,
-          'Networking as a request sees it',
-          '"Follow the packet": place the failure on the path from a set of symptoms',
-          ['browser'],
-          'A request-path diagram',
-          [FOLLOW_THE_PACKET],
-          [
-            {
-              title: 'LinkedIn School of SRE: Linux Networking',
-              href: 'https://linkedin.github.io/school-of-sre/level101/linux_networking/intro/',
-              note: 'DNS, TCP, HTTP and routing in the order a user request actually hits them',
-            },
-          ]
-        ),
+        {
+          ...week(
+            5,
+            'Linux for on-call, and Git beyond commit',
+            "Simulated shell missions: find what's eating the disk, who's holding the port",
+            ['browser'],
+            undefined,
+            [LINUX_FILES_AND_LOGS],
+            [
+              {
+                title: 'LinkedIn School of SRE: Linux Basics',
+                href: 'https://linkedin.github.io/school-of-sre/level101/linux_basics/intro/',
+                note: 'the shell, files, permissions and processes behind every on-call terminal session',
+              },
+              {
+                title: 'LinkedIn School of SRE: Git',
+                href: 'https://linkedin.github.io/school-of-sre/level101/git/git-basics/',
+                note: 'branches, history and recovery beyond everyday commits, for when a deploy goes sideways',
+              },
+            ]
+          ),
+          placement: { tool: 'terminal', missions: ['config-hunt', 'log-one-request'], pass: 2 },
+        },
+        {
+          ...week(
+            6,
+            'Networking as a request sees it',
+            '"Follow the packet": place the failure on the path from a set of symptoms',
+            ['browser'],
+            'A request-path diagram',
+            [FOLLOW_THE_PACKET],
+            [
+              {
+                title: 'LinkedIn School of SRE: Linux Networking',
+                href: 'https://linkedin.github.io/school-of-sre/level101/linux_networking/intro/',
+                note: 'DNS, TCP, HTTP and routing in the order a user request actually hits them',
+              },
+            ]
+          ),
+          placement: {
+            tool: 'path',
+            set: 'follow-the-packet',
+            scenarios: ['no-healthy-upstream', 'old-price', 'checkout-spins'],
+            pass: 3,
+          },
+        },
         week(
           7,
           'Containers and Kubernetes at working depth',

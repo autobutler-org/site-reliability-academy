@@ -1,8 +1,38 @@
 import { Link } from 'react-router'
 
 import { COURSE } from '../course'
-import { buildPortfolio, portfolioMarkdown } from '../progress/portfolio'
+import {
+  buildPortfolio,
+  PLACED_OUT_REASON,
+  portfolioMarkdown,
+  type PortfolioEntry,
+} from '../progress/portfolio'
+import { statusLabel } from '../progress/progress'
 import { useProgress } from '../progress/react'
+
+function Artifact({ entry }: { entry: PortfolioEntry }) {
+  switch (entry.kind) {
+    case 'slo':
+      return (
+        <dl>
+          <dt>SLI</dt>
+          <dd>{entry.keep.sli}</dd>
+          <dt>Target</dt>
+          <dd>{entry.keep.target}</dd>
+          <dt>Window</dt>
+          <dd>{entry.keep.windowDays} days</dd>
+          <dt>Chosen</dt>
+          <dd>{entry.keep.chosenAt}</dd>
+        </dl>
+      )
+    case 'placed-out':
+      return <p>{PLACED_OUT_REASON}</p>
+    case 'external':
+      return <p>Artifact is made outside the site; its score is not saved yet.</p>
+    default:
+      return entry satisfies never
+  }
+}
 
 export function PortfolioPage() {
   const entries = buildPortfolio(COURSE, useProgress())
@@ -33,25 +63,12 @@ export function PortfolioPage() {
           <p>
             {entry.trackTitle} · {entry.phaseTitle} · {entry.unitTitle}
           </p>
-          <p>{entry.lesson.keep?.description}</p>
+          {entry.lesson.keep && <p>{entry.lesson.keep.description}</p>}
           <p>
-            Status: {entry.status}
+            Status: {statusLabel(entry.status)}
             {entry.completedAt ? ` (completed ${entry.completedAt})` : ''}
           </p>
-          {entry.kind === 'slo' ? (
-            <dl>
-              <dt>SLI</dt>
-              <dd>{entry.keep.sli}</dd>
-              <dt>Target</dt>
-              <dd>{entry.keep.target}</dd>
-              <dt>Window</dt>
-              <dd>{entry.keep.windowDays} days</dd>
-              <dt>Chosen</dt>
-              <dd>{entry.keep.chosenAt}</dd>
-            </dl>
-          ) : (
-            <p>Artifact is made outside the site; its score is not saved yet.</p>
-          )}
+          <Artifact entry={entry} />
           <Link to={`/lesson/${entry.lesson.id}?track=${entry.trackId}`}>
             Open {entry.lesson.title}
           </Link>
