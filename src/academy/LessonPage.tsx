@@ -10,7 +10,16 @@ import { findPathSet } from '@sra/engine/netpath/scenarios'
 import { findPostmortemScenario } from '@sra/engine/postmortem/scenarios'
 import { findSloScenario } from '@sra/engine/slo/scenarios'
 import { findMission } from '@sra/engine/terminal/missions'
-import { COURSE, findLesson, neighbors, placementFor, type Lesson, type TrackId } from '../course'
+import {
+  COURSE,
+  findLesson,
+  findVideo,
+  neighbors,
+  placementFor,
+  VIDEOS,
+  type Lesson,
+  type TrackId,
+} from '../course'
 import { AiSummaryPlayer } from '../features/aisummary'
 import { EngagementPlayer } from '../features/engagement'
 import { JourneysPlayer } from '../features/journeys'
@@ -33,6 +42,7 @@ import { NotFound } from './NotFound'
 import { ReadingList, TierBadges } from './parts'
 import { RubricKeep } from './RubricKeep'
 import { useProgress, useProgressStore } from '../progress/react'
+import { Watch } from './Watch'
 
 const TerminalMissions = lazy(() =>
   import('../features/terminal').then((module) => ({ default: module.TerminalMissions }))
@@ -86,7 +96,7 @@ export function LessonPage() {
 
       <section aria-labelledby="watch">
         <h2 id="watch">Watch</h2>
-        <Watch lesson={lesson} />
+        <Watch lesson={lesson} video={findVideo(VIDEOS, lesson.id)} storage={browserStorage()} />
       </section>
 
       <section aria-labelledby="do">
@@ -169,17 +179,6 @@ export function LessonPage() {
         )}
       </nav>
     </article>
-  )
-}
-
-function Watch({ lesson }: { lesson: Lesson }) {
-  // Videos arrive with the video epic (#2); until then the written brief stands in.
-  if (lesson.brief) return <Markdown source={lesson.brief} className="brief" />
-  return (
-    <p className="placeholder">
-      Video coming. Each lesson opens with about ten minutes on the idea, why it matters and one
-      real story. Until it's recorded, go straight to Do.
-    </p>
   )
 }
 
