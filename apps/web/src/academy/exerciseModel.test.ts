@@ -3,6 +3,7 @@ import type { Attempt } from '@sra/domain/contract'
 import type { Act, Course, RunsIn } from '@sra/domain/course'
 import {
   parseActId,
+  parseAlertId,
   parseAttemptId,
   parseExerciseId,
   parseLectureId,
@@ -258,6 +259,26 @@ describe('exerciseModel', () => {
         error: { reason: 'event_not_allowed', status: 'graded', event: 'submitted' },
       })
     ).toContain('graded')
+
+    const alertId = must(parseAlertId('alert-1'))
+    expect(
+      formatExerciseError({
+        source: 'transition',
+        error: { reason: 'alert_not_found', alertId },
+      })
+    ).toBe('Alert alert-1 was not found.')
+
+    expect(
+      formatExerciseError({
+        source: 'transition',
+        error: {
+          reason: 'alert_not_actionable',
+          alertId,
+          status: 'resolved',
+          event: 'alert_acknowledged',
+        },
+      })
+    ).toBe('Action alert_acknowledged is not allowed while the alert is resolved.')
   })
 
   it('explains what resets and what stays for every pressure level and clock preference', () => {

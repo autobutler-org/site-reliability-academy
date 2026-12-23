@@ -17,6 +17,7 @@ import { createProgressStore } from '../progress/store'
 import { STORAGE_KEY as GAME_STORAGE_KEY } from '../store/persistence'
 import {
   APP_STATE_KEY,
+  APP_STATE_MIGRATIONS,
   APP_STATE_VERSION,
   hydrateAppState,
   migratePersistedValue,
@@ -206,10 +207,130 @@ describe('application state persistence and migration', () => {
       }),
     })
 
-    const loaded = loadAppState(storage, { migrations: [migrateV0ToV1] })
+    const loaded = loadAppState(storage, { migrations: [migrateV0ToV1, ...APP_STATE_MIGRATIONS] })
     expect(loaded.status).toBe('loaded')
     expect(loaded.state.session).toEqual({ status: 'ready', learner: LEARNER })
     expect(loaded.state.grades).toEqual([{ exerciseId: PRACTICE_ID, outcome: 'passed' }])
+  })
+
+  it('loads a save written before alerts and room messages grew their wire shapes', () => {
+    const begun = {
+      exerciseId: PRACTICE_ID,
+      policy: { pressure: 'practice' },
+      variant: 'variant-a',
+      restarts: 0,
+      startedAt: 1_000,
+      alerts: [{ at: 1_100, name: 'HighErrorRate' }],
+      messages: [
+        { at: 1_200, body: 'looking at the ingress' },
+        { at: 1_300, body: 'rolled back' },
+      ],
+    }
+    const savedV1 = {
+      version: 1,
+      learner: LEARNER,
+      grades: [{ exerciseId: PRACTICE_ID, outcome: 'passed' }],
+      exercises: [
+        {
+          exerciseId: PRACTICE_ID,
+          attempt: { id: ATTEMPT_2_ID, state: { ...begun, status: 'running' } },
+          history: [
+            {
+              id: ATTEMPT_1_ID,
+              state: {
+                ...begun,
+                status: 'graded',
+                submittedAt: 2_000,
+                gradedAt: 3_000,
+                outcome: 'passed',
+              },
+            },
+          ],
+          draftNote: 'half a note',
+          clockPreference: 'untimed',
+          pause: { status: 'paused', pausedAt: 1_500, totalPausedMs: 0 },
+        },
+        {
+          exerciseId: OUTAGE_ID,
+          attempt: null,
+          history: [],
+          draftNote: '',
+          clockPreference: 'timed',
+          pause: { status: 'running', totalPausedMs: 0 },
+        },
+      ],
+    }
+    const storage = createFakeStorage({ [APP_STATE_KEY]: JSON.stringify(savedV1) })
+
+    const loaded = loadAppState(storage)
+    expect(loaded.status).toBe('loaded')
+    expect(loaded.state.grades).toEqual(savedV1.grades)
+
+    const upgraded = {
+      alerts: [
+        {
+          id: 'saved-alert-1',
+          name: 'HighErrorRate',
+          labels: { alertname: 'HighErrorRate' },
+          annotations: { summary: 'HighErrorRate', description: '' },
+          severity: 'warning',
+          status: 'firing',
+          source: 'scripted',
+          firedAt: 1_100,
+        },
+      ],
+      messages: [
+        {
+          id: 'saved-message-1',
+          at: 1_200,
+          sender: { kind: 'learner' },
+          body: 'looking at the ingress',
+        },
+        { id: 'saved-message-2', at: 1_300, sender: { kind: 'learner' }, body: 'rolled back' },
+      ],
+    }
+    const exercise = getExerciseState(loaded.state, PRACTICE_ID)
+    expect(exercise.draftNote).toBe('half a note')
+    expect(exercise.clockPreference).toBe('untimed')
+    expect(exercise.phase).toEqual({
+      status: 'active',
+      attempt: { id: ATTEMPT_2_ID, state: { ...begun, ...upgraded, status: 'running' } },
+      pause: { status: 'paused', pausedAt: 1_500, totalPausedMs: 0 },
+    })
+    expect(exercise.history).toEqual([
+      { id: ATTEMPT_1_ID, state: { ...savedV1.exercises[0]?.history[0]?.state, ...upgraded } },
+    ])
+    expect(getExerciseState(loaded.state, OUTAGE_ID).phase).toEqual({ status: 'idle' })
+
+    expect(toPersistedState(loaded.state).version).toBe(2)
+    expect(parseAppState(serializeAppState(toPersistedState(loaded.state)))).toEqual(
+      ok(toPersistedState(loaded.state))
+    )
+
+    const notStartedSave = {
+      ...savedV1,
+      exercises: [
+        {
+          ...savedV1.exercises[1],
+          attempt: {
+            id: ATTEMPT_1_ID,
+            state: {
+              exerciseId: OUTAGE_ID,
+              policy: { pressure: 'module_final' },
+              variant: 'variant-a',
+              restarts: 0,
+              status: 'not_started',
+            },
+          },
+        },
+      ],
+    }
+    expect(migratePersistedValue(notStartedSave).kind).toBe('ok')
+
+    const brokenV1 = { ...savedV1, exercises: [{ ...savedV1.exercises[0], history: 'none' }] }
+    const broken = migratePersistedValue(brokenV1)
+    expect(broken.kind).toBe('err')
+    if (broken.kind === 'err') expect(broken.error.reason).toBe('invalid_schema')
   })
 
   it('chains multi-step migrations and rejects invalid, failing, cyclic, or unsupported versions', () => {
@@ -283,7 +404,10 @@ describe('application state persistence and migration', () => {
       toVersion: 1,
       migrate: () => ok({ version: 1, learner: 'not-a-learner', grades: [], exercises: [] }),
     }
-    const invalidFinal = migratePersistedValue({ version: 0 }, [badOutputStep])
+    const invalidFinal = migratePersistedValue({ version: 0 }, [
+      badOutputStep,
+      ...APP_STATE_MIGRATIONS,
+    ])
     expect(invalidFinal.kind).toBe('err')
     if (invalidFinal.kind === 'err') {
       expect(invalidFinal.error.reason).toBe('invalid_schema')

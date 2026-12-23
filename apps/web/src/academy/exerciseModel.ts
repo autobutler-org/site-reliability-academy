@@ -214,6 +214,10 @@ export function formatExerciseError(error: ExerciseError): string {
           return `Restart requires a different variant than ${failure.variant}.`
         case 'event_not_allowed':
           return `Action ${failure.event} is not allowed while the attempt is ${failure.status}.`
+        case 'alert_not_found':
+          return `Alert ${failure.alertId} was not found.`
+        case 'alert_not_actionable':
+          return `Action ${failure.event} is not allowed while the alert is ${failure.status}.`
         default:
           return assertNever(failure)
       }

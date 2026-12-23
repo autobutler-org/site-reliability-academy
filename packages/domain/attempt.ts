@@ -1,6 +1,6 @@
 import type { Grade, Pressure } from './course'
 import { assertNever } from './exhaustive'
-import type { ExerciseId } from './ids'
+import type { AlertId, ExerciseId, MessageId, StakeholderId } from './ids'
 import { none, some, type Option } from './option'
 import { err, flatMap, ok, type Result } from './result'
 
@@ -9,9 +9,52 @@ export type RestartPolicy =
   | { readonly pressure: Extract<Pressure, 'module_final'> }
   | { readonly pressure: Extract<Pressure, 'act_final'>; readonly restartLimit: number }
 
-export type Alert = { readonly at: number; readonly name: string }
+export type AlertDetails = {
+  readonly id: AlertId
+  readonly name: string
+  readonly labels: Readonly<Record<string, string>>
+  readonly annotations: { readonly summary: string; readonly description: string }
+  readonly severity: 'info' | 'warning' | 'critical'
+  readonly source: 'scripted' | 'alertmanager'
+}
 
-export type Message = { readonly at: number; readonly body: string }
+type Fired = AlertDetails & { readonly firedAt: number }
+
+export type Alert =
+  | (Fired & { readonly status: 'firing' })
+  | (Fired & { readonly status: 'acknowledged'; readonly acknowledgedAt: number })
+  | (Fired & {
+      readonly status: 'silenced'
+      readonly silencedUntil: number
+      readonly acknowledgedAt?: number | undefined
+    })
+  | (Fired & {
+      readonly status: 'resolved'
+      readonly resolvedAt: number
+      readonly acknowledgedAt?: number | undefined
+    })
+
+export type Sender =
+  | {
+      readonly kind: 'stakeholder'
+      readonly id: StakeholderId
+      readonly name: string
+      readonly role: string
+    }
+  | { readonly kind: 'learner' }
+  | { readonly kind: 'system' }
+
+export type StatusPageUpdate = {
+  readonly status: 'investigating' | 'identified' | 'monitoring' | 'resolved'
+}
+
+export type Message = {
+  readonly id: MessageId
+  readonly at: number
+  readonly sender: Sender
+  readonly body: string
+  readonly statusUpdate?: StatusPageUpdate | undefined
+}
 
 type Assigned = {
   readonly exerciseId: ExerciseId
@@ -50,10 +93,27 @@ export type AttemptState = NotStarted | Running | Submitted | Graded | Abandoned
 export type AttemptEvent =
   | { readonly type: 'started'; readonly at: number }
   | { readonly type: 'restarted'; readonly at: number; readonly variant: string }
-  | { readonly type: 'alert_fired'; readonly at: number; readonly name: string }
-  | { readonly type: 'message_posted'; readonly at: number; readonly body: string }
+  | { readonly type: 'alert_fired'; readonly at: number; readonly alert: AlertDetails }
+  | { readonly type: 'alert_acknowledged'; readonly at: number; readonly alertId: AlertId }
+  | {
+      readonly type: 'alert_silenced'
+      readonly at: number
+      readonly alertId: AlertId
+      readonly until: number
+    }
+  | { readonly type: 'alert_resolved'; readonly at: number; readonly alertId: AlertId }
+  | { readonly type: 'message_posted'; readonly at: number; readonly message: PostedMessage }
   | { readonly type: 'submitted'; readonly at: number }
   | { readonly type: 'graded'; readonly at: number; readonly outcome: Grade['outcome'] }
+
+export type PostedMessage = Omit<Message, 'at'>
+
+type AlertFired = Extract<AttemptEvent, { readonly type: 'alert_fired' }>
+
+type AlertAction = Extract<
+  AttemptEvent,
+  { readonly type: 'alert_acknowledged' | 'alert_silenced' | 'alert_resolved' }
+>
 
 type Restarted = Extract<AttemptEvent, { readonly type: 'restarted' }>
 
@@ -65,6 +125,13 @@ export type InvalidTransition =
     }
   | { readonly reason: 'restart_needs_new_variant'; readonly variant: string }
   | { readonly reason: 'restart_limit_reached'; readonly restartLimit: number }
+  | { readonly reason: 'alert_not_found'; readonly alertId: AlertId }
+  | {
+      readonly reason: 'alert_not_actionable'
+      readonly alertId: AlertId
+      readonly status: Alert['status']
+      readonly event: AlertAction['type']
+    }
 
 export const notStarted = (
   exerciseId: ExerciseId,
@@ -101,6 +168,53 @@ const restart = (state: Running, event: Restarted): Result<AttemptState, Invalid
       })
 }
 
+const fire = (state: Running, event: AlertFired): Running => {
+  const fired: Alert = { ...event.alert, status: 'firing', firedAt: event.at }
+  const known = state.alerts.find((alert) => alert.id === fired.id)
+  if (known === undefined) return { ...state, alerts: [...state.alerts, fired] }
+  return known.status === 'resolved'
+    ? { ...state, alerts: state.alerts.map((alert) => (alert.id === fired.id ? fired : alert)) }
+    : state
+}
+
+type Unresolved = Exclude<Alert, { readonly status: 'resolved' }>
+
+const acknowledgment = (alert: Unresolved): { readonly acknowledgedAt?: number } =>
+  alert.status === 'firing' || alert.acknowledgedAt === undefined
+    ? {}
+    : { acknowledgedAt: alert.acknowledgedAt }
+
+const asFired = (alert: Alert): Fired => ({
+  id: alert.id,
+  name: alert.name,
+  labels: alert.labels,
+  annotations: alert.annotations,
+  severity: alert.severity,
+  source: alert.source,
+  firedAt: alert.firedAt,
+})
+
+const changeAlert = (
+  state: Running,
+  event: AlertAction,
+  change: (alert: Unresolved) => Option<Alert>
+): Result<AttemptState, InvalidTransition> => {
+  const current = state.alerts.find((alert) => alert.id === event.alertId)
+  if (current === undefined) return err({ reason: 'alert_not_found', alertId: event.alertId })
+  const changed = current.status === 'resolved' ? none : change(current)
+  return changed.kind === 'none'
+    ? err({
+        reason: 'alert_not_actionable',
+        alertId: current.id,
+        status: current.status,
+        event: event.type,
+      })
+    : ok({
+        ...state,
+        alerts: state.alerts.map((alert) => (alert.id === current.id ? changed.value : alert)),
+      })
+}
+
 export const transition = (
   state: AttemptState,
   event: AttemptEvent
@@ -118,12 +232,40 @@ export const transition = (
     case 'restarted':
       return state.status === 'running' ? restart(state, event) : notAllowed
     case 'alert_fired':
+      return state.status === 'running' ? ok(fire(state, event)) : notAllowed
+    case 'alert_acknowledged':
       return state.status === 'running'
-        ? ok({ ...state, alerts: [...state.alerts, { at: event.at, name: event.name }] })
+        ? changeAlert(state, event, (alert) =>
+            alert.status === 'firing'
+              ? some({ ...asFired(alert), status: 'acknowledged', acknowledgedAt: event.at })
+              : none
+          )
+        : notAllowed
+    case 'alert_silenced':
+      return state.status === 'running'
+        ? changeAlert(state, event, (alert) =>
+            some({
+              ...asFired(alert),
+              ...acknowledgment(alert),
+              status: 'silenced',
+              silencedUntil: event.until,
+            })
+          )
+        : notAllowed
+    case 'alert_resolved':
+      return state.status === 'running'
+        ? changeAlert(state, event, (alert) =>
+            some({
+              ...asFired(alert),
+              ...acknowledgment(alert),
+              status: 'resolved',
+              resolvedAt: event.at,
+            })
+          )
         : notAllowed
     case 'message_posted':
       return state.status === 'running'
-        ? ok({ ...state, messages: [...state.messages, { at: event.at, body: event.body }] })
+        ? ok({ ...state, messages: [...state.messages, { ...event.message, at: event.at }] })
         : notAllowed
     case 'submitted':
       return state.status === 'running'

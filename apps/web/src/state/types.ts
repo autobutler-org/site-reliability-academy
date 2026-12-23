@@ -86,7 +86,7 @@ export type PersistedExercise = {
 }
 
 export type PersistedAppState = {
-  readonly version: 1
+  readonly version: 2
   readonly learner: Learner | null
   readonly grades: readonly Grade[]
   readonly exercises: readonly PersistedExercise[]

@@ -124,6 +124,7 @@ describe('application effect interpreter and runtime', () => {
     const unknownAttempt = must(parseAttemptId('attempt-999'))
 
     const failingApi: ApiClient = {
+      ...createMemoryApiClient(),
       getMe: async () => err({ code: 'unauthorized', message: 'Sign in required' }),
       startAttempt: async () => err({ code: 'not_found', message: 'Exercise missing' }),
       getAttempt: async () => err({ code: 'not_found', message: 'Attempt missing' }),

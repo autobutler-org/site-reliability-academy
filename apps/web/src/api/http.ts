@@ -1,12 +1,29 @@
 import {
+  AlertListResponseSchema,
+  AlertSchema,
   AttemptSchema,
+  IngestAlertmanagerResponseSchema,
   MeResponseSchema,
+  MessageSchema,
+  RunnerReportResponseSchema,
+  RunnerTokenResponseSchema,
   WireErrorSchema,
+  type Alert,
+  type AlertId,
+  type AlertListResponse,
   type ApiError,
   type Attempt,
   type AttemptId,
   type ExerciseId,
+  type IngestAlertmanagerRequest,
+  type IngestAlertmanagerResponse,
   type MeResponse,
+  type Message,
+  type PostRoomMessageRequest,
+  type RunnerReportRequest,
+  type RunnerReportResponse,
+  type RunnerTokenResponse,
+  type SilenceAlertRequest,
   type StartAttemptRequest,
   type SubmitAttemptRequest,
 } from '@sra/domain/contract'
@@ -74,12 +91,14 @@ const requestJson = async <S extends z.ZodType>(
   method: 'GET' | 'POST',
   path: string,
   schema: S,
-  body?: unknown
+  body?: unknown,
+  bearerToken?: string
 ): Promise<Result<z.output<S>, ApiError>> => {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...config.headers,
+    ...(bearerToken !== undefined ? { Authorization: `Bearer ${bearerToken}` } : {}),
   }
   const init: RequestInit =
     body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) }
@@ -112,6 +131,11 @@ const requestJson = async <S extends z.ZodType>(
       })
 }
 
+const attemptPath = (attemptId: AttemptId): string => `/attempts/${encodeURIComponent(attemptId)}`
+
+const alertPath = (attemptId: AttemptId, alertId: AlertId): string =>
+  `${attemptPath(attemptId)}/alerts/${encodeURIComponent(alertId)}`
+
 export const createHttpApiClient = (options: HttpApiClientOptions): ApiClient => {
   const config: NormalizedHttpConfig = {
     baseUrl: normalizeBaseUrl(options.baseUrl),
@@ -134,17 +158,50 @@ export const createHttpApiClient = (options: HttpApiClientOptions): ApiClient =>
         request
       ),
     getAttempt: (attemptId: AttemptId): Promise<Result<Attempt, ApiError>> =>
-      requestJson(config, 'GET', `/attempts/${encodeURIComponent(attemptId)}`, AttemptSchema),
+      requestJson(config, 'GET', attemptPath(attemptId), AttemptSchema),
     submitAttempt: (
       attemptId: AttemptId,
       request: SubmitAttemptRequest = DEFAULT_SUBMIT_REQUEST
     ): Promise<Result<Attempt, ApiError>> =>
+      requestJson(config, 'POST', `${attemptPath(attemptId)}/submit`, AttemptSchema, request),
+    listAlerts: (attemptId: AttemptId): Promise<Result<AlertListResponse, ApiError>> =>
+      requestJson(config, 'GET', `${attemptPath(attemptId)}/alerts`, AlertListResponseSchema),
+    acknowledgeAlert: (attemptId: AttemptId, alertId: AlertId): Promise<Result<Alert, ApiError>> =>
+      requestJson(config, 'POST', `${alertPath(attemptId, alertId)}/ack`, AlertSchema),
+    silenceAlert: (
+      attemptId: AttemptId,
+      alertId: AlertId,
+      request: SilenceAlertRequest
+    ): Promise<Result<Alert, ApiError>> =>
+      requestJson(config, 'POST', `${alertPath(attemptId, alertId)}/silence`, AlertSchema, request),
+    postRoomMessage: (
+      attemptId: AttemptId,
+      request: PostRoomMessageRequest
+    ): Promise<Result<Message, ApiError>> =>
+      requestJson(config, 'POST', `${attemptPath(attemptId)}/room`, MessageSchema, request),
+    issueRunnerToken: (attemptId: AttemptId): Promise<Result<RunnerTokenResponse, ApiError>> =>
       requestJson(
         config,
         'POST',
-        `/attempts/${encodeURIComponent(attemptId)}/submit`,
-        AttemptSchema,
-        request
+        `${attemptPath(attemptId)}/runner-token`,
+        RunnerTokenResponseSchema
+      ),
+    reportRunner: (
+      token: string,
+      request: RunnerReportRequest
+    ): Promise<Result<RunnerReportResponse, ApiError>> =>
+      requestJson(config, 'POST', '/runner/report', RunnerReportResponseSchema, request, token),
+    ingestAlertmanager: (
+      token: string,
+      request: IngestAlertmanagerRequest
+    ): Promise<Result<IngestAlertmanagerResponse, ApiError>> =>
+      requestJson(
+        config,
+        'POST',
+        '/ingest/alertmanager',
+        IngestAlertmanagerResponseSchema,
+        request,
+        token
       ),
   }
 }

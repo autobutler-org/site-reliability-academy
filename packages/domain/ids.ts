@@ -1,31 +1,46 @@
 import { z } from 'zod'
 
 import {
+  AlertIdSchema,
   AttemptIdSchema,
   ExerciseIdSchema,
   LearnerIdSchema,
+  MessageIdSchema,
   SeedSchema,
+  StakeholderIdSchema,
+  type AlertId,
   type AttemptId,
   type ExerciseId,
   type LearnerId,
+  type MessageId,
   type Seed,
+  type StakeholderId,
 } from './contract/ids'
 import { parseWith } from './parse'
 
 export {
+  AlertIdSchema,
   AttemptIdSchema,
   ExerciseIdSchema,
   LearnerIdSchema,
+  MessageIdSchema,
   SeedSchema,
+  StakeholderIdSchema,
+  type AlertId,
   type AttemptId,
   type ExerciseId,
   type LearnerId,
+  type MessageId,
   type Seed,
+  type StakeholderId,
 }
 
 export const parseLearnerId = parseWith(LearnerIdSchema)
 export const parseExerciseId = parseWith(ExerciseIdSchema)
 export const parseAttemptId = parseWith(AttemptIdSchema)
+export const parseAlertId = parseWith(AlertIdSchema)
+export const parseMessageId = parseWith(MessageIdSchema)
+export const parseStakeholderId = parseWith(StakeholderIdSchema)
 export const parseSeed = parseWith(SeedSchema)
 
 export const ActIdSchema = z.string().min(1).brand<'ActId'>()
