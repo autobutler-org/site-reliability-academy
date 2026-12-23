@@ -1,35 +1,16 @@
-import { resolve } from 'node:path'
-
 import react from '@vitejs/plugin-react'
 import { configDefaults, defineConfig } from 'vitest/config'
 
-// Built (and previewed) for GitHub Pages at /site-reliability-academy/ by default; set BASE_PATH to
-// host it anywhere else. The dev server stays at /.
-//
-// Two pages: index.html is the academy (landing, course map, lessons) and play.html is the
-// feauxbernetes game, which keeps its own hash routes and save. See #43.
-export default defineConfig(({ command, isPreview }) => ({
-  base:
-    command === 'build' || isPreview
-      ? (process.env.BASE_PATH ?? '/site-reliability-academy/')
-      : '/',
+export default defineConfig({
   plugins: [react()],
-  build: {
-    rollupOptions: {
-      input: {
-        academy: resolve(import.meta.dirname, 'index.html'),
-        play: resolve(import.meta.dirname, 'play.html'),
-      },
-    },
-  },
   test: {
     // `make test/coverage` (CI) fails below these. They sit just under today's numbers, so new
     // code has to bring its tests with it. Raise them as coverage grows; never lower them to
     // get a PR through.
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'],
-      exclude: ['**/*.test.*', '**/__fixtures__/**', 'src/test/**', '**/*.d.ts'],
+      include: ['apps/web/src/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'],
+      exclude: ['**/*.test.*', '**/__fixtures__/**', 'apps/web/src/test/**', '**/*.d.ts'],
       reporter: ['text-summary', 'html'],
       thresholds: {
         statements: 92,
@@ -42,8 +23,8 @@ export default defineConfig(({ command, isPreview }) => ({
       },
     },
     // No test reaches the real network. The pure packages may not read the real clock or real
-    // randomness either: src/test/realWorld.ts fails a test that does.
-    setupFiles: ['./src/test/noRealNetwork.ts'],
+    // randomness either: apps/web/src/test/realWorld.ts fails a test that does.
+    setupFiles: ['./apps/web/src/test/noRealNetwork.ts'],
     projects: [
       {
         extends: true,
@@ -52,11 +33,11 @@ export default defineConfig(({ command, isPreview }) => ({
           environment: 'node',
           include: [
             'packages/engine/**/*.test.ts',
-            'src/api/**/*.test.ts',
-            'src/content/**/*.test.ts',
-            'src/course/**/*.test.ts',
-            'src/progress/**/*.test.ts',
-            'src/**/*.node.test.ts',
+            'apps/web/src/api/**/*.test.ts',
+            'apps/web/src/content/**/*.test.ts',
+            'apps/web/src/course/**/*.test.ts',
+            'apps/web/src/progress/**/*.test.ts',
+            'apps/web/src/**/*.node.test.ts',
           ],
         },
       },
@@ -65,7 +46,7 @@ export default defineConfig(({ command, isPreview }) => ({
         test: {
           name: 'domain',
           environment: 'node',
-          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
+          setupFiles: ['./apps/web/src/test/noRealClockOrRandomness.ts'],
           include: ['packages/domain/**/*.test.ts'],
         },
       },
@@ -74,7 +55,7 @@ export default defineConfig(({ command, isPreview }) => ({
         test: {
           name: 'content',
           environment: 'node',
-          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
+          setupFiles: ['./apps/web/src/test/noRealClockOrRandomness.ts'],
           include: ['packages/content/**/*.test.ts'],
         },
       },
@@ -83,8 +64,8 @@ export default defineConfig(({ command, isPreview }) => ({
         test: {
           name: 'state',
           environment: 'node',
-          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
-          include: ['src/state/**/*.test.ts'],
+          setupFiles: ['./apps/web/src/test/noRealClockOrRandomness.ts'],
+          include: ['apps/web/src/state/**/*.test.ts'],
         },
       },
       {
@@ -92,8 +73,8 @@ export default defineConfig(({ command, isPreview }) => ({
         test: {
           name: 'guard',
           environment: 'node',
-          setupFiles: ['./src/test/noRealClockOrRandomness.ts'],
-          include: ['src/test/**/*.test.ts'],
+          setupFiles: ['./apps/web/src/test/noRealClockOrRandomness.ts'],
+          include: ['apps/web/src/test/**/*.test.ts'],
         },
       },
       {
@@ -109,18 +90,18 @@ export default defineConfig(({ command, isPreview }) => ({
         test: {
           name: 'ui',
           environment: 'jsdom',
-          setupFiles: ['./src/test/setup.ts'],
+          setupFiles: ['./apps/web/src/test/setup.ts'],
           include: [
-            'src/{features,store,academy,play,ui}/**/*.test.{ts,tsx}',
-            'src/api/**/*.test.tsx',
-            'src/state/**/*.test.tsx',
+            'apps/web/src/{features,store,academy,play,ui}/**/*.test.{ts,tsx}',
+            'apps/web/src/api/**/*.test.tsx',
+            'apps/web/src/state/**/*.test.tsx',
           ],
-          // Vitest empties every stylesheet a test imports. src/ui/tokens.test.ts reads the tokens
-          // as text, so this one import keeps its content.
-          css: { include: [/src\/index\.css\?raw$/] },
+          // Vitest empties every stylesheet a test imports. apps/web/src/ui/tokens.test.ts reads
+          // the tokens as text, so this one import keeps its content.
+          css: { include: [/apps\/web\/src\/index\.css\?raw$/] },
           exclude: [...configDefaults.exclude, '**/*.node.test.ts'],
         },
       },
     ],
   },
-}))
+})

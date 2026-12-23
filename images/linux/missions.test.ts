@@ -20,9 +20,9 @@ import {
   createLinuxRuntime,
   type LinuxHost,
   type LinuxRuntime,
-} from '../../src/features/terminal/linuxRuntime'
-import type { TerminalLike } from '../../src/features/terminal/runtime'
-import { bootV86 } from '../../src/features/terminal/v86Box'
+} from '../../apps/web/src/features/terminal/linuxRuntime'
+import type { TerminalLike } from '../../apps/web/src/features/terminal/runtime'
+import { bootV86 } from '../../apps/web/src/features/terminal/v86Box'
 
 const SNAPSHOTS = resolve(import.meta.dirname, 'build/snapshots')
 const WASM = createRequire(import.meta.url).resolve('v86/build/v86.wasm')

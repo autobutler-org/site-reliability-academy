@@ -112,7 +112,7 @@ test/unit: node_modules ## Run the Vitest suites (engine, domain, content, cours
 	npm test
 
 .PHONY: test/coverage
-test/coverage: node_modules ## Run the unit tests with coverage; fails below the floor in vite.config.ts
+test/coverage: node_modules ## Run the unit tests with coverage; fails below the floor in vitest.config.ts
 	npx vitest run --coverage
 
 .PHONY: test/e2e

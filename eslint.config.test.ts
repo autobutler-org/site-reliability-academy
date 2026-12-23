@@ -11,10 +11,10 @@ const lint = async (file: string, code: string) => {
 const domain = 'packages/domain/__fixtures__/lint-target.ts'
 const content = 'packages/content/__fixtures__/lint-target.ts'
 const engine = 'packages/engine/bad.ts'
-const course = 'src/course/bad.ts'
-const progress = 'src/progress/progress.ts'
-const stateCore = 'src/state/reducer.ts'
-const page = 'src/academy/bad.ts'
+const course = 'apps/web/src/course/bad.ts'
+const progress = 'apps/web/src/progress/progress.ts'
+const stateCore = 'apps/web/src/state/reducer.ts'
+const page = 'apps/web/src/academy/bad.ts'
 
 const pure = [domain, content, engine, course, progress, stateCore]
 const core = [domain, content, stateCore]
@@ -22,7 +22,7 @@ const core = [domain, content, stateCore]
 const violations = [
   {
     rule: 'no classes',
-    files: [page, 'e2e/bad.ts', ...pure],
+    files: [page, 'apps/web/e2e/bad.ts', ...pure],
     code: 'export class Score {}\n',
     ruleId: 'no-restricted-syntax',
     message: 'No classes',
@@ -119,15 +119,15 @@ const violations = [
     message: name,
   })),
   {
-    rule: 'no import from src/',
+    rule: 'no import from apps/web/src/',
     files: [domain, content, engine],
-    code: "import { tracks } from '../../../src/course/course'\n\nexport const used = tracks\n",
+    code: "import { tracks } from '../../../apps/web/src/course/course'\n\nexport const used = tracks\n",
     ruleId: 'no-restricted-imports',
-    message: 'src/',
+    message: 'apps/web/src/',
   },
   {
-    rule: 'no zustand in src/state',
-    files: ['src/state/AppStateProvider.tsx'],
+    rule: 'no zustand in apps/web/src/state',
+    files: ['apps/web/src/state/AppStateProvider.tsx'],
     code: "import { create } from 'zustand'\n\nexport const used = create\n",
     ruleId: 'no-restricted-imports',
     message: 'zustand',

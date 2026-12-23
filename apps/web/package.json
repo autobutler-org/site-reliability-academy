@@ -1,0 +1,25 @@
+{
+  "name": "@sra/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Site Reliability Academy website: the academy pages (index.html) and the feauxbernetes game (play.html).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@sra/content": "*",
+    "@sra/domain": "*",
+    "@sra/engine": "*",
+    "@xterm/xterm": "^6.0.0",
+    "just-bash": "^3.6.5",
+    "marked": "^18.0.13",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-router": "^8.5.5",
+    "zod": "^4.6.7",
+    "zustand": "^5.0.15"
+  }
+}

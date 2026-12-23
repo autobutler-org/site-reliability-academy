@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 
 import { build } from 'vite'
 
@@ -9,6 +9,7 @@ const NODE_MODULES = `${sep}node_modules${sep}`
 
 const modules = new Set()
 await build({
+  configFile: resolve(import.meta.dirname, '../apps/web/vite.config.ts'),
   logLevel: 'silent',
   build: { write: false },
   plugins: [

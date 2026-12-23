@@ -55,19 +55,19 @@ Contributing: see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Coding agents read
 ## How the code is laid out
 
 ```
-src/course                     the course as data: tracks, phases, units, lessons
-src/progress                   course progress, in the browser, keyed by lesson ID
-src/academy                    the academy pages: landing, course map, lessons, progress
-src/play                       the game page's lesson bar and start logic
+apps/web/src/course            the course as data: tracks, phases, units, lessons
+apps/web/src/progress          course progress, in the browser, keyed by lesson ID
+apps/web/src/academy           the academy pages: landing, course map, lessons, progress
+apps/web/src/play              the game page's lesson bar and start logic
 packages/engine/{cluster,gitops,ci,telemetry,incident,story,testlab}
                                @sra/engine, the simulation: pure TypeScript, no React,
                                no DOM. Imported by subpath (@sra/engine/game)
-src/content                    the game world: chapters, characters, glossary, docs links
-src/store                      Zustand store, clock, persistence
-src/features/*                 the game's UI panels (Flack, GitNub, Argh CD, Ops Console, …)
-e2e/                           Playwright specs
+apps/web/src/content           the game world: chapters, characters, glossary, docs links
+apps/web/src/store             Zustand store, clock, persistence
+apps/web/src/features/*        the game's UI panels (Flack, GitNub, Argh CD, Ops Console, …)
+apps/web/e2e/                  Playwright specs
 ```
 
-`packages/engine` may not import React, Zustand or anything under `src/`. `src/content` may not
-import React, or anything from `src/features` or `src/store`. Lint rules enforce both, so the
+`packages/engine` may not import React, Zustand or anything under `apps/web/`. `apps/web/src/content` may not
+import React, or anything from `apps/web/src/features` or `apps/web/src/store`. Lint rules enforce both, so the
 simulation can be tested without a browser.

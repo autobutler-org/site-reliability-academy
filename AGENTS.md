@@ -13,22 +13,23 @@ Pages and keeps learner progress in the browser only.
 ### Repo map
 
 ```text
-src/course/          the course as data: tracks, phases, units, lessons, the AI policy
-src/progress/        learner progress, in localStorage, keyed by lesson ID
-src/academy/         the academy pages (index.html)
-src/play/            the game page's lesson bar and start logic (play.html)
-src/ui/              the base components and their styles (ADR 0003)
-src/features/        the game's UI, one directory per in-game tool
-src/content/         the game's chapters and world
-src/store/           the game's zustand store (the game's imperative shell)
-packages/domain/     pure domain types, reducers and shared API schemas
-packages/content/    course-content schemas and loaders
-packages/engine/     @sra/engine, the simulation: no React, no DOM (lint enforces it)
-e2e/                 Playwright suites
-images/linux/        the week 5 mission box: an Alpine image, its guest agent and the v86 snapshot build
-docs/                the spec (curriculum.md), the authoring guide, ADRs (decisions/), game notes
-scripts/             the commit-hook scripts and their test
-git/hooks/           the hooks `make setup/hooks` installs
+apps/web/                @sra/web, the website (index.html, play.html, vite.config.ts, playwright.config.ts)
+apps/web/src/course/     the course as data: tracks, phases, units, lessons, the AI policy
+apps/web/src/progress/   learner progress, in localStorage, keyed by lesson ID
+apps/web/src/academy/    the academy pages (apps/web/index.html)
+apps/web/src/play/       the game page's lesson bar and start logic (apps/web/play.html)
+apps/web/src/ui/         the base components and their styles (ADR 0003)
+apps/web/src/features/   the game's UI, one directory per in-game tool
+apps/web/src/content/    the game's chapters and world
+apps/web/src/store/      the game's zustand store (the game's imperative shell)
+apps/web/e2e/            Playwright suites
+packages/domain/         pure domain types, reducers and shared API schemas
+packages/content/        course-content schemas and loaders
+packages/engine/         @sra/engine, the simulation: no React, no DOM (lint enforces it)
+images/linux/            the week 5 mission box: an Alpine image, its guest agent and the v86 snapshot build
+docs/                    the spec (curriculum.md), the authoring guide, ADRs (decisions/), game notes
+scripts/                 the commit-hook scripts and their test
+git/hooks/               the hooks `make setup/hooks` installs
 ```
 
 ### Where to read next
@@ -37,9 +38,9 @@ git/hooks/           the hooks `make setup/hooks` installs
 - [`docs/authoring.md`](docs/authoring.md) — adding a lesson or a game chapter, and the licensing
   rules for outside material.
 - [`docs/decisions/`](docs/decisions/) — architecture decision records. 0001 fixes the stack and
-  the functional conventions new code follows. 0002 keeps the tracks in `src/course` beside the
-  acts and modules in `packages/domain`. 0003 fixes how the site is styled: CSS modules over the
-  tokens in `src/index.css`, and the base components in `src/ui/`.
+  the functional conventions new code follows. 0002 keeps the tracks in `apps/web/src/course` beside
+  the acts and modules in `packages/domain`. 0003 fixes how the site is styled: CSS modules over the
+  tokens in `apps/web/src/index.css`, and the base components in `apps/web/src/ui/`.
 - [`docs/feauxbernetes-planning.md`](docs/feauxbernetes-planning.md) — the game's world, characters
   and style. Code comments that say "planning.md" mean that file.
 
@@ -55,13 +56,13 @@ same rules to existing code when you touch it, without rewriting working modules
 - **`packages/domain`** — pure domain types, reducers and the wire-contract schemas copied by
   `graupel-api`. No React, no DOM, no side effects; Zod is its only runtime dependency.
 - **`packages/content`** — Zod schemas and loaders for course content. Pure; no React, no DOM and no
-  imports from `src/`.
+  imports from `apps/web/`.
 - **`packages/engine`** — `@sra/engine`, the game simulation
   (`reduce(config, state, action) => { state, effects }`). Every game rule lives here as an `Action`
   and stays pure and deterministic. Existing mutable interfaces and local `let`s stay as-is; prefer
   `readonly` in new engine code.
-- **The site (`src/`)** — the imperative shell: React pages, named hooks (`useApi`, `useProgress`),
-  `localStorage` adapters and the game UI. `src/store/` stays on zustand as a recorded exception for
+- **The site (`apps/web/src/`)** — the imperative shell: React pages, named hooks (`useApi`, `useProgress`),
+  `localStorage` adapters and the game UI. `apps/web/src/store/` stays on zustand as a recorded exception for
   game shell state only (timers, scheduled effects, pause, notices); never put game rules there and
   never add another zustand store. New non-game state lives in a `packages/domain` reducer wired up
   with `useReducer` or a small hook.
@@ -155,8 +156,8 @@ link.**
 - **Formatting** — `prettier --check`. `.prettierignore` leaves the long-form docs and the README
   alone.
 - **Lint** — ESLint, including the engine boundary: nothing under `packages/engine` may import
-  React, zustand or anything under `src/`, and `src/content`, `src/course` and
-  `src/progress/progress.ts` must stay pure. It also holds the functional conventions, as the table
+  React, zustand or anything under `apps/web/`, and `apps/web/src/content`, `apps/web/src/course` and
+  `apps/web/src/progress/progress.ts` must stay pure. It also holds the functional conventions, as the table
   in ADR 0001 scopes them: no `class` or `this` anywhere; no `let`, `throw`, throwing `.parse()`,
   non-`readonly` field or array, or non-exhaustive `switch` in `packages/domain` and
   `packages/content`; no parameter mutation there or in the engine; and no `fetch`, storage, DOM,
@@ -164,7 +165,7 @@ link.**
   `eslint.config.test.ts` lints a bad sample for each rule, and a new rule gets a case there.
   **Warnings fail too** (`--max-warnings 0`): fix the
   warning, or disable it on that line with a comment saying why.
-- **Types** — `tsc -b --noEmit` over every project, including `e2e/`.
+- **Types** — `tsc -b --noEmit` over every project, including `apps/web/e2e/`.
 - **Course content** — `make check/content` loads the acts-and-modules outline in
   `packages/content/outline/` through its schemas and fails with one line per problem, naming the
   file and the field.
@@ -172,14 +173,14 @@ link.**
   acronym fails the build until it is added to `words` there. `ignoreWords` holds British spellings
   that are already in shipped code or saved-game keys (`versionBehaviour`); don't add to it.
 - **Unit tests and a coverage floor** — `make test/coverage` fails when statements, branches,
-  functions or lines drop below the thresholds in `vite.config.ts`. They sit just under the
+  functions or lines drop below the thresholds in `vitest.config.ts`. They sit just under the
   current numbers: new code brings its tests. Raise them as coverage grows; never lower them to
   get a PR through. `packages/domain` has its own floor there, 100% on all four: pure code is cheap
   to test. The course validator fails on duplicate or malformed IDs and on a lesson that
   names a game chapter that doesn't exist.
-- **No real network, clock or randomness in tests** — `src/test/noRealNetwork.ts` runs before
+- **No real network, clock or randomness in tests** — `apps/web/src/test/noRealNetwork.ts` runs before
   every Vitest project and fails a test that calls `fetch` or opens an `XMLHttpRequest` or a
-  `WebSocket`. `src/test/noRealClockOrRandomness.ts` runs before the `domain` and `content` projects
+  `WebSocket`. `apps/web/src/test/noRealClockOrRandomness.ts` runs before the `domain` and `content` projects
   and fails a test that reads `Date.now()`, argument-less `new Date()`, `Math.random()` or
   `crypto`'s randomness. Pass the value in, or fake it with `vi.setSystemTime`, `vi.spyOn` or
   `vi.stubGlobal`. A bare `vi.useFakeTimers()` starts from the real clock, so call
@@ -195,7 +196,7 @@ link.**
 - **Dependencies** — `make check/audit`: no known vulnerability in what the site ships. Dev
   tooling is kept current by Renovate.
 - **E2E** — the Playwright suites, with axe accessibility checks, in their own job.
-  `e2e/phase1.spec.ts` plays weeks 1–4 from an empty browser through the real UI. On CI a test
+  `apps/web/e2e/phase1.spec.ts` plays weeks 1–4 from an empty browser through the real UI. On CI a test
   that only passes on its retry **fails the run** (`failOnFlakyTests`): a flaky test is a bug in
   the test or the app, so find it rather than re-running.
 - **After every deploy** — `make check/site` loads both live pages and every script and stylesheet
@@ -208,11 +209,11 @@ link.**
 
 Unit tests usually jump straight to a chapter (`?chapter=`, `startChapter`). That hides bugs that
 only appear when one chapter follows another: an overlay left open, a pipeline left over, a tab
-re-locked. Five of those reached `main` before `e2e/phase1.spec.ts` played the weeks in order
+re-locked. Five of those reached `main` before `apps/web/e2e/phase1.spec.ts` played the weeks in order
 (#64). So:
 
 - **A change to a chapter's `setup`, or to what carries over between chapters**, gets a case in
-  the "playing straight through" test in `src/content/chapters/chapters.test.ts`, not only a
+  the "playing straight through" test in `apps/web/src/content/chapters/chapters.test.ts`, not only a
   jump-to-chapter test.
 - **A new lesson or chapter in a phase with a playthrough** extends that playthrough. A step Show
   me can't complete on its own (the learner types or picks something first) goes in its

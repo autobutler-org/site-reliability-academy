@@ -22,7 +22,7 @@ for page in "" "play.html"; do
         continue
     fi
     if printf '%s' "${html}" | grep -qE 'src="[^"]*/src/[^"]*\.tsx?"'; then
-        echo "smoke: ${url} is the unbuilt source page (it loads src/*.tsx), not the build."
+        echo "smoke: ${url} is the unbuilt source page (it loads apps/web/src/*.tsx), not the build."
         echo "       Check Settings → Pages → Source is \"GitHub Actions\", not a branch."
         failed=1
         continue
