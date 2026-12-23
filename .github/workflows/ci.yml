@@ -146,6 +146,9 @@ jobs:
       - name: Audit the shipped dependencies
         if: steps.changes.outputs.audit != 'false'
         run: make check/audit
+      # Never skipped: an answer key is a leak in any folder, docs included.
+      - name: Check for answer keys that are not samples
+        run: make check/answer-keys
       - name: Check the shipped dependencies' licenses
         run: make check/licenses
       # A broken workflow fails silently or only on main (the deploy job never runs on a PR), so
@@ -159,6 +162,10 @@ jobs:
       - name: Test the path filter
         if: steps.changes.outputs.scripts != 'false'
         run: make test/changed-checks
+      # The guard is scripts/ code over the schemas in packages/domain, so either can break it.
+      - name: Test the answer-key guard
+        if: steps.changes.outputs.scripts != 'false' || steps.changes.outputs.code != 'false'
+        run: make test/answer-keys
       # Merge queue, push and manual runs have no pull request to read, so they skip this.
       - name: Check for AI attribution
         if: github.event_name == 'pull_request'

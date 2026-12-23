@@ -1,6 +1,7 @@
 import { pipe } from '@sra/domain/fn'
 import { parseWith, type ParseIssue } from '@sra/domain/parse'
 import { err, flatMap, mapErr, ok, type Result } from '@sra/domain/result'
+import { answerKeysIn } from '@sra/domain/scenario'
 
 import { ActSchema, CourseSchema, type Act, type Course } from './schema'
 
@@ -139,6 +140,18 @@ export const parseFiles = (
   ]
   return errors.length === 0 ? ok({ acts }) : err(errors)
 }
+
+export const unsampledAnswerKeys = (files: readonly ContentFile[]): readonly ContentFileError[] =>
+  files.flatMap(({ file, raw }) =>
+    answerKeysIn(raw)
+      .filter(({ sample }) => !sample)
+      .map(({ path }) => ({
+        file,
+        field: fieldOf(path),
+        message:
+          'an answer key that is not marked "sample": true; real answer keys belong in the private sra-assessments repository',
+      }))
+  )
 
 export const formatFileError = ({ file, field, message }: ContentFileError): string =>
   `${file}: ${field}: ${message}`

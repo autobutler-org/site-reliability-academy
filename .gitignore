@@ -26,3 +26,6 @@ test-results
 
 ## The mission box and its snapshots: `make build/linux-image` builds them
 images/linux/build
+
+## A local checkout of the private sra-assessments repository (docs/design/repo-layout.md)
+private/

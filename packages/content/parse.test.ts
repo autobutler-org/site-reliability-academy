@@ -1,10 +1,11 @@
 import type { Course as DomainCourse } from '@sra/domain/course'
 import { nextModule } from '@sra/domain/course'
+import { sampleScenarios } from '@sra/domain/__fixtures__/sampleScenarios'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import { sampleAct, sampleModule } from './__fixtures__/sampleAct'
-import { formatFileError, parse, parseFiles } from './parse'
-import { ExerciseSchema, type Course } from './schema'
+import { formatFileError, parse, parseFiles, unsampledAnswerKeys } from './parse'
+import { ExerciseSchema, ModuleSchema, type Course } from './schema'
 
 const errorsOf = <E>(result: { readonly kind: string; readonly error?: E }): E | undefined =>
   result.error
@@ -176,5 +177,53 @@ describe('parseFiles', () => {
       'copy.json: modules.1.outage.id: duplicate exercise id "outage-1-2"'
     )
     expect(errorsOf(result)?.every((error) => error.file === 'copy.json')).toBe(true)
+  })
+})
+
+describe('where a module runs', () => {
+  it('is one of the places a scenario pack can name', () => {
+    const module = sampleModule('1-1', 1)
+
+    expect(
+      sampleScenarios.map(
+        ({ pack }) => ModuleSchema.safeParse({ ...module, runsIn: pack.runsIn }).success
+      )
+    ).toEqual([true, true])
+    expect(ModuleSchema.safeParse({ ...module, runsIn: 'mainframe' }).success).toBe(false)
+  })
+})
+
+describe('unsampledAnswerKeys', () => {
+  const [sample] = sampleScenarios
+  const realKey = { ...sample?.key, sample: false }
+
+  it('passes the sample answer keys and files that hold no key', () => {
+    expect(
+      unsampledAnswerKeys([
+        ...sampleScenarios.map(({ keyFile, rawKey }) => ({ file: keyFile, raw: rawKey })),
+        ...sampleScenarios.map(({ file, rawPack }) => ({ file, raw: rawPack })),
+        { file: 'packages/content/outline/act-1.json', raw: sampleAct(1) },
+      ])
+    ).toEqual([])
+  })
+
+  it('rejects an answer key that is not a sample, outside __fixtures__', () => {
+    expect(
+      unsampledAnswerKeys([{ file: 'content/outage-1-1.json', raw: realKey }]).map(formatFileError)
+    ).toEqual([
+      'content/outage-1-1.json: (root): an answer key that is not marked "sample": true; real answer keys belong in the private sra-assessments repository',
+    ])
+  })
+
+  it('rejects one under __fixtures__ too, and one nested in a larger file', () => {
+    expect(
+      unsampledAnswerKeys([
+        { file: 'packages/domain/__fixtures__/scenarios/real.key.json', raw: realKey },
+        { file: 'bundle.json', raw: { keys: [sample?.rawKey, realKey] } },
+      ]).map(({ file, field }) => [file, field])
+    ).toEqual([
+      ['packages/domain/__fixtures__/scenarios/real.key.json', '(root)'],
+      ['bundle.json', 'keys.1'],
+    ])
   })
 })

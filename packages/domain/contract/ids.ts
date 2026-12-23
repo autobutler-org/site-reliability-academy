@@ -18,5 +18,8 @@ export type MessageId = z.infer<typeof MessageIdSchema>
 export const StakeholderIdSchema = z.string().min(1).brand<'StakeholderId'>()
 export type StakeholderId = z.infer<typeof StakeholderIdSchema>
 
+export const VariantIdSchema = z.string().min(1).brand<'VariantId'>()
+export type VariantId = z.infer<typeof VariantIdSchema>
+
 export const SeedSchema = z.uint32().brand<'Seed'>()
 export type Seed = z.infer<typeof SeedSchema>
