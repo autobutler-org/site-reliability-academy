@@ -9,12 +9,182 @@
       "title": "How this course works, what SRE is, what an SLO is, connecting your AI",
       "runsIn": "browser",
       "rounds": ["reliability"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-1-1",
+          "title": "How this course works, and what SRE is",
+          "brief": "Every module has the same rhythm: short lectures, one hands-on practice exercise for each lecture, and an outage that ends the module. Practice is untimed, can be paused, and can be restarted as often as you like. The outage is the module final: it runs against a clock unless you ask for none, a restart gives you a different variant, and passing it unlocks the next module.\n\nSite reliability engineering treats operations as an engineering problem. An SRE keeps a service as reliable as its users need, and no more reliable than that: by measuring what users experience, by responding when it breaks, and by changing the system so the same failure is less likely or costs less next time.\n\nThe platform at Inkwell works by declared state. You say what should be running: which app, which version, how many copies. A control loop compares that wish with what is actually running and closes the gap. When a copy disappears, nobody starts a replacement by hand; the loop does.\n\nIn the practice exercise one copy of `web` goes missing. Read the symptom checks, reconcile the cluster, and watch the count return to what was asked for.",
+          "quiz": [
+            {
+              "id": "what-unlocks",
+              "prompt": "What unlocks the next module?",
+              "options": [
+                {
+                  "id": "outage",
+                  "label": "Passing this module's outage"
+                },
+                {
+                  "id": "lectures",
+                  "label": "Opening every lecture"
+                },
+                {
+                  "id": "practice",
+                  "label": "Passing every practice exercise"
+                }
+              ],
+              "correctOptionId": "outage",
+              "explanation": "Passing a module's outage unlocks the next module in the act. Lectures and practice prepare you for it and gate nothing."
+            },
+            {
+              "id": "who-restarts",
+              "prompt": "A copy of web disappears on a platform that works by declared state. What brings it back?",
+              "options": [
+                {
+                  "id": "loop",
+                  "label": "The control loop, which compares what is running with what was asked for"
+                },
+                {
+                  "id": "engineer",
+                  "label": "An engineer, who starts a new copy by hand"
+                },
+                {
+                  "id": "deploy",
+                  "label": "Nothing, until the next deploy"
+                }
+              ],
+              "correctOptionId": "loop",
+              "explanation": "The declared wish did not change, so the loop sees fewer copies than were asked for and starts another."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-1-1",
+            "title": "Bring back a lost copy",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-web-v1",
+                "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+                "parameters": {
+                  "app": "web",
+                  "version": "1.2.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "pod-killed",
+                "target": "deployment/web",
+                "parameters": {}
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-1-1-2",
+          "title": "What an SLO is, and connecting your AI",
+          "brief": "A service level indicator (SLI) is a measurement of what users experience, such as the share of page loads that succeed. A service level objective (SLO) is the target for that measurement over a window: 99.9% of page loads succeed over 30 days.\n\nThe gap between the target and 100% is the error budget. At 99.9% over 30 days it is 0.1% of 43,200 minutes: about 43 minutes with every request failing, or a longer stretch with some failing. The budget is there to be spent, on releases, on experiments and on the failures nobody planned.\n\n100% is the wrong target. Each added nine costs more than the one before it, users cannot tell the difference once your service is more reliable than their own network, and a service with no budget left can never change.\n\nYou may connect your own AI assistant and use it in lectures and practice exercises: ask it to explain an output, a concept or a command. In every module outage and act final the AI is off, because those are where you show the work is yours.\n\nIn the practice exercise a whole box goes offline and takes its copies with it. Check which apps are short of copies, bring the box back, and confirm every symptom clears.",
+          "quiz": [
+            {
+              "id": "budget-minutes",
+              "prompt": "An SLO of 99.9% over 30 days leaves roughly how much time with every request failing?",
+              "options": [
+                {
+                  "id": "four",
+                  "label": "About 4 minutes"
+                },
+                {
+                  "id": "forty-three",
+                  "label": "About 43 minutes"
+                },
+                {
+                  "id": "seven-hours",
+                  "label": "About 7 hours"
+                }
+              ],
+              "correctOptionId": "forty-three",
+              "explanation": "30 days is 43,200 minutes, and 0.1% of that is 43.2 minutes. About 4 minutes is the budget at 99.99%, and about 7 hours is the budget at 99%."
+            },
+            {
+              "id": "ai-off",
+              "prompt": "When is your AI assistant turned off?",
+              "options": [
+                {
+                  "id": "lectures",
+                  "label": "During lectures"
+                },
+                {
+                  "id": "finals",
+                  "label": "During module outages and act finals"
+                },
+                {
+                  "id": "never",
+                  "label": "Never"
+                }
+              ],
+              "correctOptionId": "finals",
+              "explanation": "Bring your own AI to lectures and practice. Outages and finals are done without it."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-1-2",
+            "title": "Lose a box and bring it back",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-web-v1",
+                "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+                "parameters": {
+                  "app": "web",
+                  "version": "1.2.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "box-offline",
+                "target": "box-b",
+                "parameters": {}
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-1",
         "title": "Module 1.1 outage",
-        "summary": "A guided one: a pod that will not start"
+        "summary": "A guided one: a pod that will not start",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["feauxbernetes"],
+          "baseline": {
+            "id": "baseline-web-v1",
+            "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+            "parameters": {
+              "app": "web",
+              "version": "1.2.0",
+              "copies": "2"
+            }
+          },
+          "fault": {
+            "kind": "crash-loop",
+            "target": "deployment/web",
+            "parameters": {
+              "version": "1.2.1-bad-probe"
+            }
+          }
+        }
       }
     },
     {
@@ -23,12 +193,168 @@
       "title": "Linux: processes, memory, disk and signals",
       "runsIn": "browser",
       "rounds": ["fundamentals"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-2-1",
+          "title": "Processes, signals and the files they read",
+          "brief": "A process is a running program. It has a process ID, a parent, an owner, memory of its own and a table of open files. `ps` lists processes, and `/proc/<pid>` shows what the kernel knows about one of them.\n\nA signal is a short message the kernel delivers to a process. `SIGTERM` asks a process to stop and gives it the chance to clean up. `SIGKILL` cannot be caught, so the process gets no chance. By convention `SIGHUP` tells a long-running service to read its configuration again without stopping.\n\nA service reads its configuration from a file when it starts, so the file on disk and what the process is running with can differ. Before you change or hand over a config, find the file the service actually loads. Copies that look right (`.bak`, `.old`, a staging copy) are the usual trap.\n\nIn the practice exercise four files look like billing's config. Use `ls`, `cat` and `grep` to find the one the service loads, and copy that one to the handoff folder. The goal checks the file you leave behind, not the commands you typed.",
+          "quiz": [
+            {
+              "id": "sigkill",
+              "prompt": "Which signal can a process not catch or ignore?",
+              "options": [
+                {
+                  "id": "sigterm",
+                  "label": "SIGTERM"
+                },
+                {
+                  "id": "sighup",
+                  "label": "SIGHUP"
+                },
+                {
+                  "id": "sigkill",
+                  "label": "SIGKILL"
+                }
+              ],
+              "correctOptionId": "sigkill",
+              "explanation": "SIGKILL is handled by the kernel alone, so the process cannot clean up. That is why SIGTERM is tried first."
+            },
+            {
+              "id": "which-config",
+              "prompt": "Four files look like a service's config. Which one matters?",
+              "options": [
+                {
+                  "id": "newest",
+                  "label": "The most recently edited one"
+                },
+                {
+                  "id": "loaded",
+                  "label": "The one the service is set to load when it starts"
+                },
+                {
+                  "id": "etc",
+                  "label": "Whichever one is under /etc"
+                }
+              ],
+              "correctOptionId": "loaded",
+              "explanation": "Only the file the service loads affects it. The others are backups, old copies or another environment's config."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-2-1",
+            "title": "Find the config a service really loads",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "none",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-billing-configs",
+                "description": "An Inkwell host with billing's live config, two stale copies and a staging copy"
+              },
+              "fault": {
+                "kind": "config-location-unknown",
+                "target": "/home/user/handoff/billing.conf",
+                "parameters": {}
+              },
+              "missionId": "config-hunt"
+            }
+          }
+        },
+        {
+          "id": "lecture-1-2-2",
+          "title": "Memory, disk and the logs a failure leaves",
+          "brief": "Memory and disk are the two resources a Linux host most often runs out of. `free -m` shows memory; the number to read is what is available, because Linux deliberately uses spare memory as file cache. When memory truly runs out, the kernel's out-of-memory killer picks a process and kills it, and says so in the kernel log.\n\n`df -h` shows how full each filesystem is, and `du -sh` shows how much the files under a directory add up to. The two can disagree: a file that was deleted while a process still holds it open has no name for `du` to find, and its space is not freed until that process closes it or exits.\n\nA log is the record a process leaves behind. Logs rotate (`billing.log`, `billing.log.1`, `billing.log.2`), so the hour you care about may be in an older file. Reading logs is mostly filtering: `grep` for a time or a code, then `sort | uniq -c` to count. An error that has appeared all day is background; the one that starts when the complaints start is the lead.\n\nIn the practice exercise checkout failed for a while after two o'clock. Find the error that began then, tell it apart from the warning that has been there all day, and write its code in the incident notes.",
+          "quiz": [
+            {
+              "id": "df-du",
+              "prompt": "df says a filesystem is full, and du finds far less than that in its files. What is the likely cause?",
+              "options": [
+                {
+                  "id": "deleted-open",
+                  "label": "A deleted file that a process still holds open"
+                },
+                {
+                  "id": "cache",
+                  "label": "The file cache is using the space"
+                },
+                {
+                  "id": "clock",
+                  "label": "The host's clock is wrong"
+                }
+              ],
+              "correctOptionId": "deleted-open",
+              "explanation": "A deleted file has no name, so du cannot count it, and its blocks stay in use until the process holding it closes it."
+            },
+            {
+              "id": "all-day",
+              "prompt": "An error code appears in the log all day, including during the incident. What does that tell you?",
+              "options": [
+                {
+                  "id": "cause",
+                  "label": "It is the cause, because it is the most common"
+                },
+                {
+                  "id": "background",
+                  "label": "It is probably background: it does not explain what changed at two o'clock"
+                },
+                {
+                  "id": "ignore-logs",
+                  "label": "The logs cannot be trusted"
+                }
+              ],
+              "correctOptionId": "background",
+              "explanation": "Look for what is new at the time the symptom starts. Common is not the same as new."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-2-2",
+            "title": "Find what changed at two o'clock",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "none",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-billing-logs",
+                "description": "An Inkwell host with a day of rotated billing logs and an open incident's notes"
+              },
+              "fault": {
+                "kind": "checkout-errors-after-two",
+                "target": "/var/log/billing",
+                "parameters": {}
+              },
+              "missionId": "log-what-broke"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-2",
         "title": "Module 1.2 outage",
-        "summary": "A full disk that `df` says is not full"
+        "summary": "A full disk that `df` says is not full",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "none",
+          "fallbackOrder": ["linux-shell"],
+          "baseline": {
+            "id": "baseline-web-config",
+            "description": "An Inkwell host with last night's `web.conf` in the backup folder"
+          },
+          "fault": {
+            "kind": "bad-config-line",
+            "target": "/etc/inkwell/web.conf",
+            "parameters": {}
+          },
+          "missionId": "config-bad-line"
+        }
       }
     },
     {
@@ -37,12 +363,168 @@
       "title": "Networking: DNS, TCP, TLS and HTTP, or what happens when a page loads",
       "runsIn": "browser",
       "rounds": ["fundamentals", "security"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-3-1",
+          "title": "DNS and TCP: finding the server and reaching it",
+          "brief": "Loading a page starts with a name. The browser asks a resolver for the address behind `inkwell.example`, and the resolver answers from its cache or asks the authoritative servers. Every answer carries a time to live (TTL): how long a resolver may keep it. A wrong record therefore spreads as caches expire and is repaired just as slowly. `dig` shows the answer one resolver gives, and its remaining TTL.\n\nWith an address in hand, the client opens a TCP connection. The two failures look different. *Connection refused* means a host answered and nothing is listening on that port. *Connection timed out* means nothing answered at all: the packets were dropped on the way, often by a firewall or a network block.\n\nWho is affected is evidence. If everyone fails, look at what everyone shares. If only one office, one region or one resolver's users fail, the fault is in something only they use.\n\nIn the practice exercise more and more customers cannot load the site. Open the reports and run `dig` from more than one vantage point, place the failure on a hop of the request path, then say what failed there.",
+          "quiz": [
+            {
+              "id": "ttl",
+              "prompt": "A DNS record is changed to a wrong address. Why do reports arrive gradually instead of all at once?",
+              "options": [
+                {
+                  "id": "ttl",
+                  "label": "Each resolver keeps the old answer until its TTL runs out"
+                },
+                {
+                  "id": "tcp",
+                  "label": "TCP retries hide the failure for a while"
+                },
+                {
+                  "id": "browser",
+                  "label": "Browsers only look names up once a day"
+                }
+              ],
+              "correctOptionId": "ttl",
+              "explanation": "Resolvers cache an answer for its TTL, so each one picks up the new record at a different moment."
+            },
+            {
+              "id": "refused-timeout",
+              "prompt": "A connection attempt ends in connection timed out. What does that suggest?",
+              "options": [
+                {
+                  "id": "no-listener",
+                  "label": "A host answered, and nothing is listening on the port"
+                },
+                {
+                  "id": "dropped",
+                  "label": "Nothing answered: the packets were dropped on the way"
+                },
+                {
+                  "id": "cert",
+                  "label": "The certificate has expired"
+                }
+              ],
+              "correctOptionId": "dropped",
+              "explanation": "A refusal is an answer. A timeout is the absence of one, which points at a block or a host that is not there."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-3-1",
+            "title": "Trace a failure that spreads",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving every kind of request at its usual error rate"
+              },
+              "fault": {
+                "kind": "wrong-dns-record",
+                "target": "hop/dns",
+                "parameters": {}
+              },
+              "scenarioId": "site-fading-out"
+            }
+          }
+        },
+        {
+          "id": "lecture-1-3-2",
+          "title": "TLS and HTTP: trusting the server and reading the answer",
+          "brief": "Once the TCP connection is open, TLS proves the server is who it claims to be and encrypts the rest. The server presents a certificate. The client checks three things: that the name on it matches the name it asked for, that today falls inside its validity dates, and that it chains up to an authority the client already trusts. Failing any one of them stops the page with a warning before a single request is sent. `openssl s_client` shows the certificate a server presents.\n\nHTTP runs inside that connection: a request with a method and a path, and a response with a status code. The first digit says who to look at. 2xx is success, 3xx is a redirect, 4xx says the request was wrong, and 5xx says a server failed. Among the 5xx codes, 502 and 503 usually come from a proxy or load balancer that could not get an answer from the service behind it, and 504 means it waited and gave up. `curl -v` shows each step: the lookup, the connection, the handshake and the response.\n\nIn the practice exercise browsers say the connection is not private. Work out which of the three certificate checks is failing.",
+          "quiz": [
+            {
+              "id": "cert-checks",
+              "prompt": "Which of these does a client check on a server's certificate?",
+              "options": [
+                {
+                  "id": "name-dates-chain",
+                  "label": "The name matches, the dates are valid, and it chains to a trusted authority"
+                },
+                {
+                  "id": "ip",
+                  "label": "The server's IP address has not changed"
+                },
+                {
+                  "id": "speed",
+                  "label": "The server answered quickly enough"
+                }
+              ],
+              "correctOptionId": "name-dates-chain",
+              "explanation": "Name, validity dates and chain of trust. A failure in any one stops the connection."
+            },
+            {
+              "id": "status-503",
+              "prompt": "A load balancer returns 503. Where do you look first?",
+              "options": [
+                {
+                  "id": "client",
+                  "label": "At the request the client sent"
+                },
+                {
+                  "id": "behind",
+                  "label": "At whether the load balancer has a healthy service behind it"
+                },
+                {
+                  "id": "dns",
+                  "label": "At the DNS record"
+                }
+              ],
+              "correctOptionId": "behind",
+              "explanation": "5xx means a server failed, and a 503 from a load balancer usually means it has nothing healthy to send the request to."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-3-2",
+            "title": "Read a certificate warning",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving every kind of request at its usual error rate"
+              },
+              "fault": {
+                "kind": "certificate-expired",
+                "target": "hop/tls",
+                "parameters": {}
+              },
+              "scenarioId": "not-private"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-3",
         "title": "Module 1.3 outage",
-        "summary": "A service nothing can reach"
+        "summary": "A service nothing can reach",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["netpath"],
+          "baseline": {
+            "id": "baseline-inkwell-path",
+            "description": "Inkwell's request path serving every kind of request at its usual error rate"
+          },
+          "fault": {
+            "kind": "network-block",
+            "target": "hop/client",
+            "parameters": {}
+          },
+          "scenarioId": "one-district-down"
+        }
       }
     },
     {
@@ -51,12 +533,184 @@
       "title": "Containers and images",
       "runsIn": "browser",
       "rounds": ["fundamentals"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-4-1",
+          "title": "What a container is",
+          "brief": "A container is an ordinary Linux process that the kernel has been asked to isolate. Namespaces give it its own view of the process table, the network and the filesystem, and control groups (cgroups) cap the CPU and memory it may use. There is no second kernel and no virtual hardware, which is why a container starts in the time it takes to start a process.\n\nBecause it is a process, it fails like one. When its main process exits, the container has stopped, whatever the reason. A platform that was asked to keep it running starts it again, and a container that exits every time it starts is what a crash loop is.\n\nIn the practice exercise a copy of `billing` is killed. Confirm from the symptom checks which app is short, reconcile, and check that the platform has replaced it.",
+          "quiz": [
+            {
+              "id": "container-is",
+              "prompt": "What is a container?",
+              "options": [
+                {
+                  "id": "vm",
+                  "label": "A small virtual machine with its own kernel"
+                },
+                {
+                  "id": "process",
+                  "label": "A process the kernel isolates with namespaces and limits with cgroups"
+                },
+                {
+                  "id": "archive",
+                  "label": "A compressed archive of an application"
+                }
+              ],
+              "correctOptionId": "process",
+              "explanation": "A container shares the host's kernel. The archive is the image; the container is the running process."
+            },
+            {
+              "id": "main-exits",
+              "prompt": "A container's main process exits. What state is the container in?",
+              "options": [
+                {
+                  "id": "running",
+                  "label": "Still running"
+                },
+                {
+                  "id": "stopped",
+                  "label": "Stopped"
+                },
+                {
+                  "id": "paused",
+                  "label": "Paused"
+                }
+              ],
+              "correctOptionId": "stopped",
+              "explanation": "A container lives exactly as long as its main process."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-4-1",
+            "title": "Replace a killed container",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-billing-v2",
+                "description": "billing@2.0.0 running 2 healthy copies",
+                "parameters": {
+                  "app": "billing",
+                  "version": "2.0.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "pod-killed",
+                "target": "deployment/billing",
+                "parameters": {}
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-1-4-2",
+          "title": "Images, tags and registries",
+          "brief": "An image is the filesystem a container starts from, built as a stack of read-only layers, plus the command to run. Images live in a registry and are named `registry/repository:tag`.\n\nA tag is a movable label, so `web:latest` today may not be `web:latest` tomorrow. A digest (`sha256:...`) names exact content and never moves. A release should name a version you can point back to, which is what makes rolling back possible: the previous image is still in the registry, unchanged.\n\nA node has to pull an image before it can start a container from it. A pull fails when the tag does not exist, when the registry cannot be reached, or when the node's credentials are refused. The container never starts, so there are no application logs to read; the evidence is in the platform's events.\n\nIn the practice exercise `search` has been moved to a tag that does not run. Roll it back to the version that was running before.",
+          "quiz": [
+            {
+              "id": "tag-digest",
+              "prompt": "What is the difference between a tag and a digest?",
+              "options": [
+                {
+                  "id": "same",
+                  "label": "Nothing: they are two names for the same thing"
+                },
+                {
+                  "id": "movable",
+                  "label": "A tag can be moved to different content; a digest names exact content"
+                },
+                {
+                  "id": "size",
+                  "label": "A digest is a shorter form of a tag"
+                }
+              ],
+              "correctOptionId": "movable",
+              "explanation": "Tags are labels someone can move. A digest is computed from the content, so it cannot point anywhere else."
+            },
+            {
+              "id": "pull-evidence",
+              "prompt": "An image will not pull. Where is the evidence?",
+              "options": [
+                {
+                  "id": "app-logs",
+                  "label": "In the application's logs"
+                },
+                {
+                  "id": "events",
+                  "label": "In the platform's events, because the container never started"
+                },
+                {
+                  "id": "metrics",
+                  "label": "In the application's request metrics"
+                }
+              ],
+              "correctOptionId": "events",
+              "explanation": "No container started, so the application wrote nothing. The platform records the failed pull."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-4-2",
+            "title": "Roll back a bad tag",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-search-v1",
+                "description": "search@1.0.0 running 1 healthy copy",
+                "parameters": {
+                  "app": "search",
+                  "version": "1.0.0",
+                  "copies": "1"
+                }
+              },
+              "fault": {
+                "kind": "bad-image-tag",
+                "target": "deployment/search",
+                "parameters": {
+                  "version": "1.1.0-missing-tag"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-4",
         "title": "Module 1.4 outage",
-        "summary": "An image that will not pull"
+        "summary": "An image that will not pull",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["feauxbernetes"],
+          "baseline": {
+            "id": "baseline-web-v1",
+            "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+            "parameters": {
+              "app": "web",
+              "version": "1.2.0",
+              "copies": "2"
+            }
+          },
+          "fault": {
+            "kind": "image-pull-failure",
+            "target": "deployment/web",
+            "parameters": {
+              "version": "1.3.0-pull-denied"
+            }
+          }
+        }
       }
     },
     {
@@ -65,12 +719,182 @@
       "title": "Kubernetes core: pods, Deployments, Services",
       "runsIn": "browser",
       "rounds": ["kubernetes"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-5-1",
+          "title": "Pods and Deployments",
+          "brief": "A pod is the smallest thing Kubernetes runs: one or more containers that share a network address and are scheduled onto a node together. Pods are disposable. Nobody repairs one; it is replaced.\n\nA Deployment is the declaration: this image, this many replicas. Its controller keeps that many pods running, and when you change the image it rolls the change out by starting new pods and removing old ones a few at a time. The previous version is kept, so a rollout can be undone.\n\nThis is the same declared state and control loop from Module 1.1 under its real names: the wish is the Deployment's spec, the copies are pods, and the boxes are nodes.\n\nIn the practice exercise a pod of `web` is lost. Compare how many replicas the Deployment wants with how many it has, and reconcile.",
+          "quiz": [
+            {
+              "id": "pod-fix",
+              "prompt": "A pod is unhealthy. What does Kubernetes do with it?",
+              "options": [
+                {
+                  "id": "repair",
+                  "label": "Repairs it in place"
+                },
+                {
+                  "id": "replace",
+                  "label": "Replaces it with a new pod"
+                },
+                {
+                  "id": "wait",
+                  "label": "Waits for an engineer"
+                }
+              ],
+              "correctOptionId": "replace",
+              "explanation": "Pods are disposable. The controller keeps the count right by starting new ones."
+            },
+            {
+              "id": "deployment-does",
+              "prompt": "What does a Deployment's controller do?",
+              "options": [
+                {
+                  "id": "route",
+                  "label": "Routes traffic to pods"
+                },
+                {
+                  "id": "keep",
+                  "label": "Keeps the declared number of pods of the declared image running"
+                },
+                {
+                  "id": "store",
+                  "label": "Stores configuration for pods"
+                }
+              ],
+              "correctOptionId": "keep",
+              "explanation": "Routing is a Service's job and configuration is a ConfigMap's. The Deployment holds the desired pods."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-5-1",
+            "title": "Restore a Deployment's replica count",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-web-v1",
+                "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+                "parameters": {
+                  "app": "web",
+                  "version": "1.2.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "pod-killed",
+                "target": "deployment/web",
+                "parameters": {}
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-1-5-2",
+          "title": "Services",
+          "brief": "Pods come and go, and each new pod gets a new address. A Service gives a set of pods one stable name and address. It finds its pods by label selector, and it sends traffic only to the ones that report ready.\n\nThat makes two questions worth asking of any Service that is not answering. Does its selector match any pods at all? And are the pods it matches ready? A Service with no ready pods behind it has no endpoints, and every request to it fails, however healthy the Service object itself looks.\n\nSpreading replicas across nodes is what lets a Service keep answering when a node is lost: the pods on the other nodes are still ready.\n\nIn the practice exercise a node goes offline. See which apps lost pods, bring the node back, and confirm each app has what it asked for.",
+          "quiz": [
+            {
+              "id": "service-finds",
+              "prompt": "How does a Service find the pods to send traffic to?",
+              "options": [
+                {
+                  "id": "names",
+                  "label": "By a list of pod names"
+                },
+                {
+                  "id": "selector",
+                  "label": "By a label selector, and only pods that are ready"
+                },
+                {
+                  "id": "node",
+                  "label": "By the node they run on"
+                }
+              ],
+              "correctOptionId": "selector",
+              "explanation": "The selector picks the pods, and readiness decides which of them receive traffic."
+            },
+            {
+              "id": "no-endpoints",
+              "prompt": "A Service exists and its selector matches no ready pods. What do callers see?",
+              "options": [
+                {
+                  "id": "works",
+                  "label": "Requests succeed more slowly"
+                },
+                {
+                  "id": "fails",
+                  "label": "Every request fails, because the Service has no endpoints"
+                },
+                {
+                  "id": "queue",
+                  "label": "Requests wait until a pod is ready"
+                }
+              ],
+              "correctOptionId": "fails",
+              "explanation": "A Service does not queue. With no endpoints there is nowhere to send the request."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-5-2",
+            "title": "Recover from a lost node",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-billing-v2",
+                "description": "billing@2.0.0 running 2 healthy copies",
+                "parameters": {
+                  "app": "billing",
+                  "version": "2.0.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "box-offline",
+                "target": "box-a",
+                "parameters": {}
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-5",
         "title": "Module 1.5 outage",
-        "summary": "A crash loop from bad configuration"
+        "summary": "A crash loop from bad configuration",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 512,
+          "telemetry": "simulated",
+          "fallbackOrder": ["browser-k8s", "feauxbernetes"],
+          "baseline": {
+            "id": "baseline-billing-v2",
+            "description": "billing@2.0.0 running 2 healthy copies",
+            "parameters": {
+              "app": "billing",
+              "version": "2.0.0",
+              "copies": "2"
+            }
+          },
+          "fault": {
+            "kind": "bad-config-rollout",
+            "target": "deployment/billing",
+            "parameters": {
+              "version": "2.0.1-bad-config"
+            }
+          }
+        }
       }
     },
     {
@@ -79,12 +903,184 @@
       "title": "Configuration, secrets, resources and probes",
       "runsIn": "browser",
       "rounds": ["kubernetes"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-6-1",
+          "title": "ConfigMaps and Secrets",
+          "brief": "Configuration is kept out of the image so that one image can run in every environment. A ConfigMap holds ordinary settings and a Secret holds credentials. A pod receives either one as environment variables or as files mounted into the container.\n\nTwo things catch people out. A pod that refers to a ConfigMap or Secret that does not exist never starts. And environment variables are read once, when the container starts: changing a ConfigMap does not change a running pod, so a config change is a rollout like any other and can break production like any other.\n\nA Secret is encoded, not encrypted, in the manifest. Keeping it secret depends on who may read it and on never committing it to a repository.\n\nIn the practice exercise a rollout of `web` refers to a secret that is not there. Find the app that is not healthy and roll it back.",
+          "quiz": [
+            {
+              "id": "env-change",
+              "prompt": "You change a ConfigMap that a pod reads as environment variables. What happens to the running pod?",
+              "options": [
+                {
+                  "id": "updates",
+                  "label": "It picks up the new values at once"
+                },
+                {
+                  "id": "nothing",
+                  "label": "Nothing, until the pod is restarted"
+                },
+                {
+                  "id": "crashes",
+                  "label": "It crashes"
+                }
+              ],
+              "correctOptionId": "nothing",
+              "explanation": "Environment variables are set when the container starts, so the new values need a restart or a rollout."
+            },
+            {
+              "id": "missing-secret",
+              "prompt": "A pod refers to a Secret that does not exist. What happens?",
+              "options": [
+                {
+                  "id": "empty",
+                  "label": "It starts with empty values"
+                },
+                {
+                  "id": "never-starts",
+                  "label": "It does not start"
+                },
+                {
+                  "id": "default",
+                  "label": "Kubernetes creates the Secret"
+                }
+              ],
+              "correctOptionId": "never-starts",
+              "explanation": "The container cannot be created without what it refers to, and the pod's events say which reference is missing."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-6-1",
+            "title": "Roll back a missing secret",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-web-v1",
+                "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+                "parameters": {
+                  "app": "web",
+                  "version": "1.2.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "missing-secret",
+                "target": "deployment/web",
+                "parameters": {
+                  "version": "1.2.1-missing-secret"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-1-6-2",
+          "title": "Requests, limits and probes",
+          "brief": "A container's memory and CPU **request** is what the scheduler reserves for it on a node. A pod whose requests fit on no node is not scheduled, and stays Pending. The **limit** is the most it may use. A container that goes over its memory limit is killed (`OOMKilled`) and restarted; one that reaches its CPU limit is slowed down instead.\n\nProbes are how Kubernetes asks a container how it is. A **readiness** probe decides whether the pod receives traffic: failing it takes the pod out of its Service and leaves it running. A **liveness** probe decides whether the container is restarted. Confusing the two is a classic outage: a liveness probe that depends on a slow database restarts healthy pods exactly when the system is already struggling.\n\nIn the practice exercise `search` asks for more copies than the cluster has room for. See how many it wants and how many it has, and put the wish back to something that fits.",
+          "quiz": [
+            {
+              "id": "over-memory",
+              "prompt": "A container uses more memory than its limit. What happens?",
+              "options": [
+                {
+                  "id": "slowed",
+                  "label": "It is slowed down"
+                },
+                {
+                  "id": "killed",
+                  "label": "It is killed and restarted"
+                },
+                {
+                  "id": "moved",
+                  "label": "It is moved to a bigger node"
+                }
+              ],
+              "correctOptionId": "killed",
+              "explanation": "Memory cannot be throttled the way CPU can, so the kernel kills the container. The pod's status shows OOMKilled."
+            },
+            {
+              "id": "readiness-fails",
+              "prompt": "A pod fails its readiness probe. What does Kubernetes do?",
+              "options": [
+                {
+                  "id": "restart",
+                  "label": "Restarts the container"
+                },
+                {
+                  "id": "remove",
+                  "label": "Stops sending it traffic and leaves it running"
+                },
+                {
+                  "id": "delete",
+                  "label": "Deletes the pod"
+                }
+              ],
+              "correctOptionId": "remove",
+              "explanation": "Readiness controls traffic. Restarting is what a failing liveness probe does."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-6-2",
+            "title": "Fit a workload into the cluster",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-search-v1",
+                "description": "search@1.0.0 running 1 healthy copy",
+                "parameters": {
+                  "app": "search",
+                  "version": "1.0.0",
+                  "copies": "1"
+                }
+              },
+              "fault": {
+                "kind": "capacity-exhausted",
+                "target": "deployment/search",
+                "parameters": {}
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-6",
         "title": "Module 1.6 outage",
-        "summary": "Out-of-memory kills; a failing readiness probe"
+        "summary": "Out-of-memory kills; a failing readiness probe",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["feauxbernetes"],
+          "baseline": {
+            "id": "baseline-billing-v2",
+            "description": "billing@2.0.0 running 2 healthy copies",
+            "parameters": {
+              "app": "billing",
+              "version": "2.0.0",
+              "copies": "2"
+            }
+          },
+          "fault": {
+            "kind": "oom-kill",
+            "target": "deployment/billing",
+            "parameters": {
+              "version": "2.0.1-low-memory-limit"
+            }
+          }
+        }
       }
     },
     {
@@ -93,12 +1089,168 @@
       "title": "Kubernetes networking: Services, ingress and cluster DNS",
       "runsIn": "browser",
       "rounds": ["kubernetes"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-7-1",
+          "title": "Service types and cluster DNS",
+          "brief": "Inside a cluster, a Service has a virtual address that only works from inside (ClusterIP). A NodePort opens the same port on every node, and a LoadBalancer asks the cloud for an external load balancer in front of those nodes.\n\nCluster DNS gives every Service a name: `search.default.svc.cluster.local`, or just `search` from a pod in the same namespace. Callers use the name, so pods can be replaced freely behind it.\n\nWhen one service cannot reach another, work down in order. Does the name resolve? Does the Service have endpoints? Is something listening on the target port? A refused connection from a service that resolves means the name and the address are fine and nothing is accepting connections behind them.\n\nIn the practice exercise search is unavailable while the rest of the site works. Follow a search request along the path and find the hop that is refusing it.",
+          "quiz": [
+            {
+              "id": "cluster-ip",
+              "prompt": "From where can a ClusterIP Service be reached?",
+              "options": [
+                {
+                  "id": "anywhere",
+                  "label": "From anywhere on the internet"
+                },
+                {
+                  "id": "inside",
+                  "label": "Only from inside the cluster"
+                },
+                {
+                  "id": "node",
+                  "label": "Only from the node the pod runs on"
+                }
+              ],
+              "correctOptionId": "inside",
+              "explanation": "ClusterIP is a virtual address inside the cluster. Reaching it from outside takes a NodePort, a LoadBalancer or an ingress."
+            },
+            {
+              "id": "resolves-refused",
+              "prompt": "A Service name resolves and connections to it are refused. What does that rule out?",
+              "options": [
+                {
+                  "id": "dns",
+                  "label": "A DNS problem"
+                },
+                {
+                  "id": "app",
+                  "label": "A problem in the application"
+                },
+                {
+                  "id": "port",
+                  "label": "A wrong target port"
+                }
+              ],
+              "correctOptionId": "dns",
+              "explanation": "The name resolved, so DNS did its job. The problem is behind the address."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-7-1",
+            "title": "Find the service that refuses connections",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving every kind of request at its usual error rate"
+              },
+              "fault": {
+                "kind": "service-refusing",
+                "target": "hop/search",
+                "parameters": {}
+              },
+              "scenarioId": "search-unavailable"
+            }
+          }
+        },
+        {
+          "id": "lecture-1-7-2",
+          "title": "Ingress and load balancers",
+          "brief": "An ingress is the HTTP front door of a cluster. It terminates TLS and routes each request to a Service by host name and path. In front of it, or doing the same job, sits a load balancer that spreads requests over its targets.\n\nA load balancer sends traffic only to targets that pass its health check. That protects users from a broken target, and it has its own failure: when the health check itself is wrong (the wrong path, the wrong port, a timeout that is too short), healthy targets are marked unhealthy. With no target left, the load balancer answers 503 for every request while the application behind it is running perfectly well.\n\nThe load balancer's own timeout matters too. A request that takes longer than the load balancer will wait fails with a 504, even though the service would have finished it.\n\nIn the practice exercise only large exports fail, with a gateway timeout. Find which hop gives up on them, and why only those requests.",
+          "quiz": [
+            {
+              "id": "health-check-wrong",
+              "prompt": "A load balancer's health check is pointed at the wrong path. What do users see?",
+              "options": [
+                {
+                  "id": "slow",
+                  "label": "Slower responses"
+                },
+                {
+                  "id": "errors",
+                  "label": "503 errors, although the application is running"
+                },
+                {
+                  "id": "nothing",
+                  "label": "No difference"
+                }
+              ],
+              "correctOptionId": "errors",
+              "explanation": "Every target fails the check, so the load balancer has nowhere to send requests."
+            },
+            {
+              "id": "timeout-504",
+              "prompt": "Only the slowest requests fail, with a 504. What is the likely cause?",
+              "options": [
+                {
+                  "id": "crash",
+                  "label": "The application is crashing"
+                },
+                {
+                  "id": "timeout",
+                  "label": "A timeout in front of the service is shorter than those requests take"
+                },
+                {
+                  "id": "dns",
+                  "label": "DNS is returning the wrong address"
+                }
+              ],
+              "correctOptionId": "timeout",
+              "explanation": "A failure that depends on how long a request takes points at a timeout, not at the application."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-7-2",
+            "title": "Find the hop that gives up",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving every kind of request at its usual error rate"
+              },
+              "fault": {
+                "kind": "timeout-too-short",
+                "target": "hop/lb",
+                "parameters": {}
+              },
+              "scenarioId": "big-exports-fail"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-7",
         "title": "Module 1.7 outage",
-        "summary": "Traffic reaches the cluster and no pod"
+        "summary": "Traffic reaches the cluster and no pod",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["netpath"],
+          "baseline": {
+            "id": "baseline-inkwell-path",
+            "description": "Inkwell's request path serving every kind of request at its usual error rate"
+          },
+          "fault": {
+            "kind": "health-check-wrong",
+            "target": "hop/lb",
+            "parameters": {}
+          },
+          "scenarioId": "no-healthy-upstream"
+        }
       }
     },
     {
@@ -107,18 +1259,211 @@
       "title": "Reading a cluster: events, logs and a triage order",
       "runsIn": "browser",
       "rounds": ["troubleshooting"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-1-8-1",
+          "title": "Events and logs",
+          "brief": "A cluster tells you what it did, in two places. **Events** are the platform's own account: scheduled, pulled, started, killed, failed a probe, could not be scheduled. **Logs** are the application's account, and they exist only once a container has started.\n\nThat split tells you where to look. A pod that is Pending or cannot pull its image has no logs; the reason is in its events. A pod that starts and then crashes has both, and its last lines before the exit usually name the cause. Read the logs of the *previous* container, since the current one has only just started.\n\nRead status words for what they mean. `Pending` means not scheduled yet. `ImagePullBackOff` means the image cannot be fetched. `CrashLoopBackOff` means the container starts and exits, repeatedly. `OOMKilled` means it went over its memory limit.\n\nIn the practice exercise a new version of `billing` starts and exits. Read which app is failing and on which version before you act, then roll it back.",
+          "quiz": [
+            {
+              "id": "pending-where",
+              "prompt": "A pod is Pending. Where is the reason?",
+              "options": [
+                {
+                  "id": "logs",
+                  "label": "In the container's logs"
+                },
+                {
+                  "id": "events",
+                  "label": "In the pod's events"
+                },
+                {
+                  "id": "metrics",
+                  "label": "In the application's metrics"
+                }
+              ],
+              "correctOptionId": "events",
+              "explanation": "A Pending pod has not started a container, so it has no logs. The scheduler's events say why it does not fit."
+            },
+            {
+              "id": "previous-logs",
+              "prompt": "A container is in a crash loop. Which logs show why it exited?",
+              "options": [
+                {
+                  "id": "current",
+                  "label": "The current container's"
+                },
+                {
+                  "id": "previous",
+                  "label": "The previous container's"
+                },
+                {
+                  "id": "node",
+                  "label": "The node's"
+                }
+              ],
+              "correctOptionId": "previous",
+              "explanation": "The current container has only just started. The one before it holds the lines written before the exit."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-8-1",
+            "title": "Read a crash before you fix it",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-billing-v2",
+                "description": "billing@2.0.0 running 2 healthy copies",
+                "parameters": {
+                  "app": "billing",
+                  "version": "2.0.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "crash-loop",
+                "target": "deployment/billing",
+                "parameters": {
+                  "version": "2.0.1-exits-on-start"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-1-8-2",
+          "title": "A triage order",
+          "brief": "Under pressure, a fixed order beats intuition. Start with what users see: what is failing, for whom, and since when. Then ask what changed at that time, because most outages follow a change. Then go from the outside in: is the Service answering, do its pods exist, are they ready, are the nodes healthy?\n\nMitigate before you explain. If a rollout lines up with the start of the symptom, rolling back is cheaper than understanding the bug, and the explanation can wait until users are no longer hurting.\n\nExpect a misleading clue. A cluster always has something slightly wrong with it: a warning that has been there for weeks, a restart count on an unrelated pod. Ask of each clue whether it started when the symptom did and whether it is on the path of the failing request. If neither, write it down and move on.\n\nIn the practice exercise a node is lost while everything else is quiet. Work in order: what is affected, what changed, what to restore.",
+          "quiz": [
+            {
+              "id": "first-question",
+              "prompt": "What is the first thing to establish in triage?",
+              "options": [
+                {
+                  "id": "root-cause",
+                  "label": "The root cause"
+                },
+                {
+                  "id": "user-impact",
+                  "label": "What users see: what is failing, for whom, since when"
+                },
+                {
+                  "id": "blame",
+                  "label": "Who made the last change"
+                }
+              ],
+              "correctOptionId": "user-impact",
+              "explanation": "The symptom sets the scope of everything after it. The cause comes later, and blame not at all."
+            },
+            {
+              "id": "misleading-clue",
+              "prompt": "You find a warning that has been firing for weeks. How do you treat it?",
+              "options": [
+                {
+                  "id": "chase",
+                  "label": "Investigate it first"
+                },
+                {
+                  "id": "note",
+                  "label": "Note it, and check whether it started with the symptom or sits on the failing path"
+                },
+                {
+                  "id": "silence",
+                  "label": "Delete the alert"
+                }
+              ],
+              "correctOptionId": "note",
+              "explanation": "A clue that did not start with the symptom and is not on the failing path is probably background."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-1-8-2",
+            "title": "Triage a lost node in order",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-web-v1",
+                "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+                "parameters": {
+                  "app": "web",
+                  "version": "1.2.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "zone-failure",
+                "target": "box-a",
+                "parameters": {}
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-1-8",
         "title": "Module 1.8 outage",
-        "summary": "Pods stuck pending, with one misleading clue"
+        "summary": "Pods stuck pending, with one misleading clue",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 512,
+          "telemetry": "simulated",
+          "fallbackOrder": ["browser-k8s", "feauxbernetes"],
+          "baseline": {
+            "id": "baseline-search-v1",
+            "description": "search@1.0.0 running 1 healthy copy",
+            "parameters": {
+              "app": "search",
+              "version": "1.0.0",
+              "copies": "1"
+            }
+          },
+          "fault": {
+            "kind": "pending-pods",
+            "target": "deployment/search",
+            "parameters": {}
+          }
+        }
       }
     }
   ],
   "final": {
     "pressure": "act_final",
     "id": "final-1",
-    "title": "Act I final"
+    "title": "Act I final",
+    "runtime": {
+      "mode": "browser",
+      "requiredCapabilities": [],
+      "memoryBudgetMb": 512,
+      "telemetry": "simulated",
+      "fallbackOrder": ["feauxbernetes"],
+      "baseline": {
+        "id": "baseline-billing-v2",
+        "description": "billing@2.0.0 running 2 healthy copies",
+        "parameters": {
+          "app": "billing",
+          "version": "2.0.0",
+          "copies": "2"
+        }
+      },
+      "fault": {
+        "kind": "bad-config-rollout",
+        "target": "deployment/billing",
+        "parameters": {
+          "version": "2.1.0-act-final"
+        }
+      }
+    }
   }
 }

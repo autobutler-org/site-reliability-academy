@@ -14,6 +14,8 @@ import {
   type SelectedRuntime,
 } from '@sra/domain/runtime'
 
+import type { PathAction } from '@sra/engine/netpath'
+
 import type { ApiClient } from '../api'
 import type { ShellResult } from '../features/terminal/shellRuntime'
 import type { ExternalBrowserK8sProvider } from './externalK8sAdapter'
@@ -76,6 +78,7 @@ export type LabRuntimeController = {
   readonly resetLab: () => Promise<void>
   readonly runFeauxbernetesAction: (action: FeauxbernetesAction) => Promise<void>
   readonly runShellCommand: (command: string) => Promise<ShellResult | null>
+  readonly runNetpathAction: (action: PathAction) => Promise<void>
   readonly rotateRunnerToken: () => Promise<void>
   readonly reportRunnerSymptoms: (symptoms: readonly Symptom[]) => Promise<void>
 }
@@ -315,6 +318,24 @@ export function useLabRuntime({
     [updateReady]
   )
 
+  const runNetpathAction = useCallback(
+    async (action: PathAction) => {
+      const active = adapterRef.current
+      if (!active || active.kind !== 'netpath') return
+      const applied = await active.adapter.act(action)
+      const checked = await active.adapter.checkSymptom()
+      updateReady(active, (current) =>
+        applied.kind === 'ok' && checked.kind === 'ok'
+          ? { ...current, snapshot: applied.value, symptoms: checked.value, actionError: null }
+          : {
+              ...current,
+              actionError: applied.kind === 'err' ? applied.error : current.actionError,
+            }
+      )
+    },
+    [updateReady]
+  )
+
   const rotateRunnerToken = useCallback(async () => {
     const active = adapterRef.current
     if (!active || active.kind !== 'cluster-runner') return
@@ -353,6 +374,7 @@ export function useLabRuntime({
     resetLab,
     runFeauxbernetesAction,
     runShellCommand,
+    runNetpathAction,
     rotateRunnerToken,
     reportRunnerSymptoms,
   }

@@ -47,6 +47,11 @@ export {
 } from './feauxbernetesAdapter'
 export { LabWorkspace, type LabWorkspaceProps } from './LabWorkspace'
 export {
+  createNetpathAdapter,
+  type NetpathAdapter,
+  type NetpathAdapterOptions,
+} from './netpathAdapter'
+export {
   createLabRuntimeAdapter,
   detectBrowserCapabilities,
   resolveExerciseRuntimeProfile,

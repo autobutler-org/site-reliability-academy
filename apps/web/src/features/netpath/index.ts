@@ -1,1 +1,1 @@
-export { PathExplorer, PathPlacement } from './PathExplorer'
+export { CasePlayer, PathExplorer, PathPlacement } from './PathExplorer'

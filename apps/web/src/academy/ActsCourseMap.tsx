@@ -16,6 +16,7 @@ import { assertNever } from '@sra/domain/exhaustive'
 import { pipe } from '@sra/domain/fn'
 import { match, type Result } from '@sra/domain/result'
 
+import { useAppState, type AppState } from '../state'
 import { Badge, Card, Heading, type BadgeTone } from '../ui'
 import styles from './ActsCourseMap.module.css'
 import { exerciseHref, lectureHref } from './links'
@@ -245,10 +246,19 @@ export function ActsCourseMap({ course, learner = SIGNED_OUT }: ActsCourseMapPro
   )
 }
 
+function learnerOf(state: AppState): CourseMapLearner {
+  return state.session.status === 'signed_in' || state.grades.length > 0
+    ? { status: 'signed_in', grades: state.grades }
+    : SIGNED_OUT
+}
+
 export function ActsCourseMapPage({
   outline = DEFAULT_OUTLINE,
-  learner = SIGNED_OUT,
+  learner: givenLearner,
 }: ActsCourseMapPageProps = {}) {
+  const state = useAppState()
+  const learner = givenLearner ?? learnerOf(state)
+
   return pipe(
     outline,
     match({

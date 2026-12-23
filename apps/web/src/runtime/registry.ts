@@ -1,3 +1,5 @@
+import { loadOutline } from '@sra/content/outline'
+import type { Act, Exercise, ExerciseRuntime } from '@sra/content/schema'
 import type { Fault } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 import {
@@ -17,6 +19,7 @@ import {
   type ExternalBrowserK8sProvider,
 } from './externalK8sAdapter'
 import { createFeauxbernetesAdapter, type FeauxbernetesAdapter } from './feauxbernetesAdapter'
+import { createNetpathAdapter, type NetpathAdapter } from './netpathAdapter'
 import {
   createShellMissionAdapter,
   createV86LinuxAdapter,
@@ -29,6 +32,7 @@ export type ExerciseRuntimeProfile = {
   readonly baseline: LabBaseline
   readonly fault: Fault
   readonly terminalMissionId?: string
+  readonly scenarioId?: string
 }
 
 export type ActiveLabAdapter =
@@ -36,6 +40,7 @@ export type ActiveLabAdapter =
   | { readonly kind: 'linux-shell'; readonly adapter: ShellMissionAdapter }
   | { readonly kind: 'v86-linux'; readonly adapter: LabRuntimeAdapter }
   | { readonly kind: 'browser-k8s'; readonly adapter: ExternalBrowserK8sAdapter }
+  | { readonly kind: 'netpath'; readonly adapter: NetpathAdapter }
   | { readonly kind: 'cluster-runner'; readonly adapter: ClusterRunnerAdapter }
 
 export type BrowserCapabilityOptions = {
@@ -49,6 +54,7 @@ export function detectBrowserCapabilities(
   const base: readonly RuntimeCapability[] = [
     'feauxbernetes',
     'linux-shell',
+    'netpath',
     'telemetry',
     ...(options.includeClusterRunner === false ? [] : (['cluster-runner'] as const)),
   ]
@@ -56,78 +62,6 @@ export function detectBrowserCapabilities(
 }
 
 const OUTLINE_PROFILES: Readonly<Record<string, ExerciseRuntimeProfile>> = {
-  'outage-1-1': {
-    spec: {
-      requiredCapabilities: [],
-      memoryBudgetMb: 256,
-      telemetry: 'simulated',
-      fallbackOrder: ['feauxbernetes'],
-    },
-    baseline: {
-      id: 'baseline-web-v1',
-      description: 'web@1.2.0 running 2 healthy copies across Box A and Box B',
-      parameters: { app: 'web', version: '1.2.0', copies: '2' },
-    },
-    fault: {
-      kind: 'crash-loop',
-      target: 'deployment/web',
-      parameters: { version: '1.2.1-bad-probe' },
-    },
-  },
-  'outage-1-2': {
-    spec: {
-      requiredCapabilities: [],
-      memoryBudgetMb: 256,
-      telemetry: 'none',
-      fallbackOrder: ['v86-linux', 'linux-shell'],
-    },
-    baseline: {
-      id: 'baseline-linux-shell',
-      description: 'Inkwell service host with live and decoy config files',
-    },
-    fault: {
-      kind: 'missing-handoff-config',
-      target: '/home/user/handoff/billing.conf',
-      parameters: {},
-    },
-    terminalMissionId: 'config-hunt',
-  },
-  'outage-1-5': {
-    spec: {
-      requiredCapabilities: [],
-      memoryBudgetMb: 512,
-      telemetry: 'simulated',
-      fallbackOrder: ['browser-k8s', 'feauxbernetes'],
-    },
-    baseline: {
-      id: 'baseline-billing-v2',
-      description: 'billing@2.0.0 running 2 healthy copies',
-      parameters: { app: 'billing', version: '2.0.0', copies: '2' },
-    },
-    fault: {
-      kind: 'bad-config-rollout',
-      target: 'deployment/billing',
-      parameters: { version: '2.0.1-bad-config' },
-    },
-  },
-  'outage-1-8': {
-    spec: {
-      requiredCapabilities: [],
-      memoryBudgetMb: 512,
-      telemetry: 'simulated',
-      fallbackOrder: ['browser-k8s', 'feauxbernetes'],
-    },
-    baseline: {
-      id: 'baseline-search-v1',
-      description: 'search@1.0.0 running 1 healthy copy',
-      parameters: { app: 'search', version: '1.0.0', copies: '1' },
-    },
-    fault: {
-      kind: 'pending-pods',
-      target: 'deployment/search',
-      parameters: {},
-    },
-  },
   'outage-2-6': {
     spec: {
       requiredCapabilities: [],
@@ -148,8 +82,43 @@ const OUTLINE_PROFILES: Readonly<Record<string, ExerciseRuntimeProfile>> = {
   },
 }
 
+const profileOf = (runtime: ExerciseRuntime): ExerciseRuntimeProfile => ({
+  spec: {
+    requiredCapabilities: runtime.requiredCapabilities,
+    memoryBudgetMb: runtime.memoryBudgetMb,
+    telemetry: runtime.telemetry,
+    fallbackOrder: runtime.fallbackOrder,
+  },
+  baseline: runtime.baseline,
+  fault: runtime.fault,
+  ...(runtime.missionId === undefined ? {} : { terminalMissionId: runtime.missionId }),
+  ...(runtime.scenarioId === undefined ? {} : { scenarioId: runtime.scenarioId }),
+})
+
+const exercisesOf = (act: Act): readonly Exercise[] => [
+  ...act.modules.flatMap((module) => [
+    ...module.lectures.map((lecture) => lecture.exercise),
+    module.outage,
+  ]),
+  act.final,
+]
+
+const outlineProfiles = (): ReadonlyMap<string, ExerciseRuntimeProfile> => {
+  const outline = loadOutline()
+  return new Map(
+    (outline.kind === 'ok' ? outline.value.acts : [])
+      .flatMap(exercisesOf)
+      .flatMap((exercise) =>
+        exercise.runtime === undefined ? [] : [[exercise.id, profileOf(exercise.runtime)] as const]
+      )
+  )
+}
+
+const OUTLINE_RUNTIME_PROFILES = outlineProfiles()
+
 export function resolveExerciseRuntimeProfile(entry: ExerciseEntry): ExerciseRuntimeProfile {
-  const known = OUTLINE_PROFILES[entry.exercise.id]
+  const known =
+    OUTLINE_RUNTIME_PROFILES.get(entry.exercise.id) ?? OUTLINE_PROFILES[entry.exercise.id]
   if (known) return known
 
   const requirements =
@@ -210,6 +179,11 @@ export function createLabRuntimeAdapter(
           provider: deps.externalK8sProvider,
           now: deps.now,
         }),
+      }
+    case 'netpath':
+      return {
+        kind: 'netpath',
+        adapter: createNetpathAdapter({ scenarioId: deps.profile.scenarioId, now: deps.now }),
       }
     case 'cluster-runner':
       return {

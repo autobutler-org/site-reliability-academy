@@ -22,6 +22,7 @@ export const RuntimeCapabilitySchema = z.enum([
   'linux-shell',
   'v86-linux',
   'browser-k8s',
+  'netpath',
   'cluster-runner',
   'telemetry',
 ])
@@ -32,6 +33,7 @@ export const RuntimeKindSchema = z.enum([
   'linux-shell',
   'v86-linux',
   'browser-k8s',
+  'netpath',
   'cluster-runner',
 ])
 export type RuntimeKind = z.infer<typeof RuntimeKindSchema>
@@ -136,6 +138,7 @@ export const runtimeModeOf = (runtime: RuntimeKind): RuntimeMode => {
     case 'linux-shell':
     case 'v86-linux':
     case 'browser-k8s':
+    case 'netpath':
       return 'browser'
     case 'cluster-runner':
       return 'cluster'
@@ -154,6 +157,8 @@ export const capabilityForRuntime = (runtime: RuntimeKind): RuntimeCapability =>
       return 'v86-linux'
     case 'browser-k8s':
       return 'browser-k8s'
+    case 'netpath':
+      return 'netpath'
     case 'cluster-runner':
       return 'cluster-runner'
     default:

@@ -27,6 +27,7 @@ describe('runtime schemas and parsers', () => {
       'linux-shell',
       'v86-linux',
       'browser-k8s',
+      'netpath',
       'cluster-runner',
       'telemetry',
     ])
@@ -35,6 +36,7 @@ describe('runtime schemas and parsers', () => {
       'linux-shell',
       'v86-linux',
       'browser-k8s',
+      'netpath',
       'cluster-runner',
     ])
 
@@ -70,6 +72,7 @@ describe('runtimeModeOf and capabilityForRuntime', () => {
     ['linux-shell', 'browser', 'linux-shell'],
     ['v86-linux', 'browser', 'v86-linux'],
     ['browser-k8s', 'browser', 'browser-k8s'],
+    ['netpath', 'browser', 'netpath'],
     ['cluster-runner', 'cluster', 'cluster-runner'],
   ])('maps %s to mode %s and capability %s', (kind, expectedMode, expectedCapability) => {
     expect(runtimeModeOf(kind)).toBe(expectedMode)
