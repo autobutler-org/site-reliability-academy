@@ -3,6 +3,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 
 import { findAiSummaryScenario } from '@sra/engine/aisummary/scenarios'
 import { findBurnRateScenario, findBurnRateScenarioSet } from '@sra/engine/burnrate/scenarios'
+import { findCapacityExercise, findCapacityWorkshop } from '@sra/engine/capacity/scenarios'
 import { findScenario } from '@sra/engine/decision/scenarios'
 import { findEngagementScenario } from '@sra/engine/engagement/scenarios'
 import { findJourneyScenario, findSliSpecScenario } from '@sra/engine/journeys/scenarios'
@@ -27,6 +28,7 @@ import {
 } from '../course'
 import { AiSummaryPlayer } from '../features/aisummary'
 import { BurnRateProgression, BurnRateSimulator } from '../features/burnrate'
+import { CapacityCalculator, CapacityWorkshopPlayer } from '../features/capacity'
 import { EngagementPlayer } from '../features/engagement'
 import { JourneysPlayer, SliSpecPlayer } from '../features/journeys'
 import { PathExplorer } from '../features/netpath'
@@ -358,6 +360,21 @@ function DoPart({ lesson, trackId }: { lesson: Lesson; trackId: TrackId }) {
           <>
             <p>{summary}</p>
             {replicaSet && <FailureModelPlayer set={replicaSet} newSeed={randomSeed} />}
+          </>
+        )
+      }
+      case 'capacity': {
+        const capacityWorkshop = findCapacityWorkshop(scenarioId)
+        const capacityExercise = findCapacityExercise(scenarioId)
+        return (
+          <>
+            <p>{summary}</p>
+            {capacityWorkshop && (
+              <CapacityWorkshopPlayer workshop={capacityWorkshop} newSeed={randomSeed} />
+            )}
+            {capacityExercise && (
+              <CapacityCalculator exercise={capacityExercise} newSeed={randomSeed} />
+            )}
           </>
         )
       }

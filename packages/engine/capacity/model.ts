@@ -5,10 +5,12 @@ import type {
   CheckEvaluation,
   DetectedMistake,
   ExerciseGivens,
+  FailureDomainPolicy,
   GivenItem,
   HeadroomPolicy,
   IntermediateValues,
   LearnerAnswer,
+  MistakeKind,
   PartialLearnerAnswers,
   QuantityCheckResult,
   QuantityId,
@@ -32,6 +34,25 @@ import {
 export const SECONDS_PER_DAY = 86_400
 export const DEFAULT_TOLERANCE = 0.3
 
+export const QUANTITY_IDS: readonly QuantityId[] = [
+  'peak-rps',
+  'peak-bandwidth',
+  'storage',
+  'instances',
+]
+
+export const MISTAKE_KINDS: readonly MistakeKind[] = [
+  'unit-slip-1000x',
+  'bits-vs-bytes',
+  'average-instead-of-peak',
+  'headroom-forgotten',
+  'replication-forgotten',
+  'retention-forgotten',
+  'fan-out-forgotten',
+  'fan-out-applied-to-storage',
+  'reads-used-for-storage',
+]
+
 const BOUNDARY_EPSILON = 1e-9
 
 function pickOption(options: readonly number[], key: string): number {
@@ -39,14 +60,39 @@ function pickOption(options: readonly number[], key: string): number {
   return options[Math.min(options.length - 1, index)]
 }
 
-function headroomLabel(headroom: HeadroomPolicy): string {
+export function formatHeadroomPolicy(
+  headroom: HeadroomPolicy,
+  failureDomain?: FailureDomainPolicy
+): string {
+  if (failureDomain) return `${failureDomain.zones}-zone (lose 1)`
   return `N+${headroom.extra}`
+}
+
+function totalInstancesWithHeadroom(
+  rawInstances: number,
+  headroom: HeadroomPolicy,
+  failureDomain?: FailureDomainPolicy
+): number {
+  if (failureDomain) {
+    const perZone = Math.ceil(rawInstances / (failureDomain.zones - 1))
+    return perZone * failureDomain.zones
+  }
+  return rawInstances + headroom.extra
+}
+
+function headroomAssumption(headroom: HeadroomPolicy, failureDomain?: FailureDomainPolicy): string {
+  if (failureDomain) {
+    return `Spread evenly across ${failureDomain.zones} availability zones so losing one entire zone leaves the remaining ${failureDomain.zones - 1} zones carrying 100% of peak traffic.`
+  }
+  return headroom.extra === 1
+    ? 'Tolerate one lost instance during peak without overloading the fleet.'
+    : 'Tolerate one planned maintenance drain plus one unexpected failure at peak.'
 }
 
 function selectInstanceCapacity(exercise: CapacityExercise, seed: number, peakRps: number): number {
   const candidates = exercise.givens.instanceCapacityCandidates
   const minRaw = 2
-  const maxRaw = exercise.headroom.extra === 1 ? 2 : 4
+  const maxRaw = exercise.failureDomain ? 6 : exercise.headroom.extra === 1 ? 2 : 4
   const qualifying = candidates.filter((capacity) => {
     const raw = Math.ceil(peakRps / capacity)
     return raw >= minRaw && raw <= maxRaw
@@ -151,11 +197,8 @@ function buildGivenItems(
     {
       id: 'headroom',
       label: 'Required fleet headroom',
-      value: headroomLabel(values.headroom),
-      assumption:
-        values.headroom.extra === 1
-          ? 'Tolerate one lost instance during peak without overloading the fleet.'
-          : 'Tolerate one planned maintenance drain plus one unexpected failure at peak.',
+      value: formatHeadroomPolicy(values.headroom, values.failureDomain),
+      assumption: headroomAssumption(values.headroom, values.failureDomain),
     },
   ]
   return baseItems
@@ -208,6 +251,7 @@ export function generateVariant(
     retentionDays,
     instanceThroughputRps,
     headroom: exercise.headroom,
+    ...(exercise.failureDomain ? { failureDomain: exercise.failureDomain } : {}),
   }
 
   return {
@@ -318,15 +362,37 @@ function buildInstancesSteps(
   givens: ExerciseGivens,
   intermediate: IntermediateValues
 ): readonly WorkedStep[] {
-  const totalInstances = intermediate.rawInstances + givens.headroom.extra
+  const totalInstances = totalInstancesWithHeadroom(
+    intermediate.rawInstances,
+    givens.headroom,
+    givens.failureDomain
+  )
+  const baseStep: WorkedStep = {
+    label: 'Minimum instances at peak (N)',
+    formula: `ceil(${formatSignificant(intermediate.peakRps)} req/s ÷ ${formatSignificant(givens.instanceThroughputRps)} req/s)`,
+    result: `${intermediate.rawInstances} ${intermediate.rawInstances === 1 ? 'instance' : 'instances'}`,
+  }
+  if (givens.failureDomain) {
+    const survivingZones = givens.failureDomain.zones - 1
+    const perZone = Math.ceil(intermediate.rawInstances / survivingZones)
+    return [
+      baseStep,
+      {
+        label: `Instances per zone so ${survivingZones} surviving zones carry peak`,
+        formula: `ceil(${intermediate.rawInstances} ÷ ${survivingZones})`,
+        result: `${perZone} ${perZone === 1 ? 'instance' : 'instances'} / zone`,
+      },
+      {
+        label: `Total fleet across ${givens.failureDomain.zones} availability zones`,
+        formula: `${perZone} × ${givens.failureDomain.zones}`,
+        result: `${totalInstances} instances`,
+      },
+    ]
+  }
   return [
+    baseStep,
     {
-      label: 'Minimum instances at peak (N)',
-      formula: `ceil(${formatSignificant(intermediate.peakRps)} req/s ÷ ${formatSignificant(givens.instanceThroughputRps)} req/s)`,
-      result: `${intermediate.rawInstances} ${intermediate.rawInstances === 1 ? 'instance' : 'instances'}`,
-    },
-    {
-      label: `Add ${headroomLabel(givens.headroom)} headroom`,
+      label: `Add ${formatHeadroomPolicy(givens.headroom)} headroom`,
       formula: `${intermediate.rawInstances} + ${givens.headroom.extra}`,
       result: `${totalInstances} instances`,
     },
@@ -382,7 +448,11 @@ export function computeReferenceSolution(
 
   const rawInstances = Math.ceil(peakRps / givens.instanceThroughputRps)
   const avgInstances = Math.ceil(avgEffectiveRps / givens.instanceThroughputRps)
-  const totalInstances = rawInstances + givens.headroom.extra
+  const totalInstances = totalInstancesWithHeadroom(
+    rawInstances,
+    givens.headroom,
+    givens.failureDomain
+  )
 
   const intermediate: IntermediateValues = {
     avgBaseRps,
@@ -565,27 +635,48 @@ function detectMistake(
           explanation: `The broker stores each published event once (replicated ${givens.replicationFactor}×), not once per subscriber — do not multiply log storage by the ${formatSignificant(givens.fanOut)}× fan-out.`,
         })
       }
+      if (exercise.modelKind === 'image-server' && givens.writesPerUserPerDay !== null) {
+        const readBasedStorage =
+          givens.dailyUsers *
+          givens.requestsPerUserPerDay *
+          givens.payloadBytes *
+          givens.retentionDays *
+          givens.replicationFactor
+        consider(readBasedStorage, {
+          kind: 'reads-used-for-storage',
+          title: 'Image views used instead of uploads',
+          explanation:
+            'Storage grows from new image uploads, not from read views. Multiply daily uploads by stored upload size, retention days, and replication.',
+        })
+      }
       break
     }
 
     case 'instances': {
+      const headroomDetail = givens.failureDomain
+        ? `This matches the raw peak count (${intermediate.rawInstances}) without failure-domain headroom — spread across ${givens.failureDomain.zones} zones with ceil(${intermediate.rawInstances} ÷ ${givens.failureDomain.zones - 1}) per zone so losing one zone still serves full peak.`
+        : `This matches the exact peak count (${intermediate.rawInstances}) without ${formatHeadroomPolicy(givens.headroom)} headroom — add ${givens.headroom.extra} ${givens.headroom.extra === 1 ? 'instance' : 'instances'} for failover capacity.`
       consider(
         intermediate.rawInstances,
         {
           kind: 'headroom-forgotten',
           title: 'Headroom forgotten',
-          explanation: `This matches the exact peak count (${intermediate.rawInstances}) without ${headroomLabel(givens.headroom)} headroom — add ${givens.headroom.extra} ${givens.headroom.extra === 1 ? 'instance' : 'instances'} for failover capacity.`,
+          explanation: headroomDetail,
         },
         0.2
       )
-      const avgWithHeadroom = intermediate.avgInstances + givens.headroom.extra
+      const avgWithHeadroom = totalInstancesWithHeadroom(
+        intermediate.avgInstances,
+        givens.headroom,
+        givens.failureDomain
+      )
       if (avgWithHeadroom !== intermediate.rawInstances) {
         consider(
           avgWithHeadroom,
           {
             kind: 'average-instead-of-peak',
             title: 'Average used instead of peak',
-            explanation: `This looks sized for average load rather than peak — size instances against peak RPS (${givens.peakToAverage}× average) before adding ${headroomLabel(givens.headroom)} headroom.`,
+            explanation: `This looks sized for average load rather than peak — size instances against peak RPS (${givens.peakToAverage}× average) before adding ${formatHeadroomPolicy(givens.headroom, givens.failureDomain)} headroom.`,
           },
           0.2
         )
@@ -662,6 +753,16 @@ function checkSingleQuantity(
     ...(mistake ? { mistake } : {}),
     message,
   }
+}
+
+export function checkQuantity(
+  exercise: CapacityExercise,
+  quantityId: QuantityId,
+  answer: LearnerAnswer | undefined,
+  seed: number = exercise.seed
+): QuantityCheckResult {
+  const solution = computeReferenceSolution(exercise, seed)
+  return checkSingleQuantity(exercise, solution, solution.quantities[quantityId], answer)
 }
 
 export function checkAnswers(

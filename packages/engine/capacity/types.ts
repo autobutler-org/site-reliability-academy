@@ -17,6 +17,10 @@ export interface HeadroomPolicy {
   readonly extra: 1 | 2
 }
 
+export interface FailureDomainPolicy {
+  readonly zones: 3
+}
+
 export interface VariantPool {
   readonly options: readonly number[]
   readonly assumption: string
@@ -54,6 +58,7 @@ export interface CapacityExercise {
   readonly seed: number
   readonly tolerance: number
   readonly headroom: HeadroomPolicy
+  readonly failureDomain?: FailureDomainPolicy
   readonly givens: CapacityExerciseGivensSpec
   readonly quantities: readonly QuantitySpec[]
 }
@@ -77,6 +82,7 @@ export interface ExerciseGivens {
   readonly retentionDays: number
   readonly instanceThroughputRps: number
   readonly headroom: HeadroomPolicy
+  readonly failureDomain?: FailureDomainPolicy
   readonly items: readonly GivenItem[]
 }
 
@@ -136,6 +142,7 @@ export type MistakeKind =
   | 'retention-forgotten'
   | 'fan-out-forgotten'
   | 'fan-out-applied-to-storage'
+  | 'reads-used-for-storage'
 
 export interface DetectedMistake {
   readonly kind: MistakeKind
@@ -208,4 +215,85 @@ export type CalculatorAction =
   | { readonly type: 'check' }
   | { readonly type: 'toggleWorkedSolution' }
   | { readonly type: 'reset' }
+  | { readonly type: 'reseed'; readonly seed: number }
+
+export interface WorkshopOption {
+  readonly id: string
+  readonly label: string
+  readonly correct: boolean
+  readonly explanation: string
+}
+
+export interface DecisionWorkshopStep {
+  readonly kind: 'decision'
+  readonly id: string
+  readonly title: string
+  readonly summary: string
+  readonly diagram?: string
+  readonly showSizingSummary?: boolean
+  readonly relevantGivenIds?: readonly string[]
+  readonly question: string
+  readonly options: readonly WorkshopOption[]
+  readonly takeaway: string
+}
+
+export interface QuantityWorkshopStep {
+  readonly kind: 'quantity'
+  readonly id: string
+  readonly title: string
+  readonly summary: string
+  readonly quantityId: QuantityId
+  readonly relevantGivenIds: readonly string[]
+  readonly takeaway: string
+}
+
+export type WorkshopStep = DecisionWorkshopStep | QuantityWorkshopStep
+
+export interface CapacityWorkshop {
+  readonly id: string
+  readonly title: string
+  readonly product: string
+  readonly summary: string
+  readonly credit: string
+  readonly briefing: readonly Line[]
+  readonly exercise: CapacityExercise
+  readonly steps: readonly WorkshopStep[]
+}
+
+export type DecisionCheckResult =
+  | { readonly status: 'missing'; readonly message: string }
+  | { readonly status: 'correct'; readonly optionId: string; readonly explanation: string }
+  | { readonly status: 'wrong'; readonly optionId: string; readonly explanation: string }
+
+export interface WorkshopState {
+  readonly workshopId: string
+  readonly seed: number
+  readonly currentIndex: number
+  readonly completedStepIds: readonly string[]
+  readonly decisionSelections: Readonly<Record<string, string>>
+  readonly decisionResults: Readonly<Record<string, DecisionCheckResult>>
+  readonly quantityDrafts: CalculatorDrafts
+  readonly quantityAttempts: Readonly<Record<QuantityId, number>>
+  readonly quantityResults: Readonly<Partial<Record<QuantityId, QuantityCheckResult>>>
+  readonly showWorkedSteps: Readonly<Record<QuantityId, boolean>>
+  readonly goalMet: boolean
+}
+
+export type WorkshopAction =
+  | { readonly type: 'selectStep'; readonly index: number }
+  | { readonly type: 'selectOption'; readonly stepId: string; readonly optionId: string }
+  | { readonly type: 'checkDecision'; readonly stepId: string }
+  | {
+      readonly type: 'setQuantityValue'
+      readonly quantityId: QuantityId
+      readonly rawValue: string
+    }
+  | {
+      readonly type: 'setQuantityUnit'
+      readonly quantityId: QuantityId
+      readonly unit: CapacityUnit
+    }
+  | { readonly type: 'checkQuantity'; readonly stepId: string; readonly quantityId: QuantityId }
+  | { readonly type: 'toggleWorkedStep'; readonly quantityId: QuantityId }
+  | { readonly type: 'resetStep'; readonly stepId: string }
   | { readonly type: 'reseed'; readonly seed: number }

@@ -99,11 +99,11 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(17)
+    expect(screen.getAllByText('Coming soon').length).toBe(16)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
-  it('lists the lessons of weeks 11, 12, 13, 16 and 24 where they used to say coming soon', () => {
+  it('lists the lessons of weeks 11, 12, 13, 16, 24 and 25 where they used to say coming soon', () => {
     renderAt('#/course/practitioner')
     const week11 = screen.getByText('Week 11').closest('li')!
     expect(within(week11).queryByText('Coming soon')).not.toBeInTheDocument()
@@ -128,6 +128,12 @@ describe('the course map', () => {
     expect(within(week24).queryByText('Coming soon')).not.toBeInTheDocument()
     expect(
       within(week24).getByRole('link', { name: 'Replication, quorums, and failure domains' })
+    ).toBeVisible()
+
+    const week25 = screen.getByText('Week 25').closest('li')!
+    expect(within(week25).queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(
+      within(week25).getByRole('link', { name: 'Non-abstract large system design' })
     ).toBeVisible()
   })
 
@@ -484,16 +490,46 @@ describe('week 24 (#13)', () => {
   })
 })
 
+describe('week 25 (#13)', () => {
+  it('plays the 7-step Image Server capacity workshop and scores the design document rubric without saving a new shape', async () => {
+    const user = userEvent.setup()
+    const { store } = renderAt('#/lesson/non-abstract-system-design?track=practitioner')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Non-abstract large system design' })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('link', {
+        name: 'Bringing Pokémon GO to life on Google Cloud',
+      })
+    ).toBeVisible()
+    const nav = screen.getByRole('navigation', { name: 'Workshop steps' })
+    expect(within(nav).getAllByRole('button')).toHaveLength(7)
+
+    await user.click(screen.getByRole('radio', { name: /99\.9% availability/ }))
+    await user.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(screen.getByText('Sound design')).toBeVisible()
+
+    const keep = within(screen.getByRole('heading', { level: 2, name: 'Keep' }).parentElement!)
+    expect(keep.getByRole('heading', { level: 3, name: 'A design document' })).toBeVisible()
+    const checks = keep.getAllByRole('checkbox')
+    expect(checks).toHaveLength(7)
+    for (const check of checks) await user.click(check)
+    expect(keep.getByRole('status')).toHaveTextContent('All 7 are yes: your work is finished.')
+    expect(store.get().lessons['non-abstract-system-design']?.keep).toBeUndefined()
+  })
+})
+
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 13 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 14 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 13 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 14 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 13 lessons'
     )

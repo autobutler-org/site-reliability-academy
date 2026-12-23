@@ -140,7 +140,12 @@ Every lesson page has the same four parts:
   failure-models scenario set from `@sra/engine/replicas/scenarios`
   (`docs/design/failure-models.md`, `docs/design/week-24-distributed-systems.md`), whose `from` names
   a scenario ID (`on-call-failure-models/majority-keeps-serving`), an outcome class
-  (`on-call-failure-models/failover-write-lost`), or `goal`.
+  (`on-call-failure-models/failover-write-lost`), or `goal`; `'capacity'` runs a capacity sizing
+  exercise or NALSD workshop from `@sra/engine/capacity/scenarios`
+  (`docs/design/capacity-calculators.md`, `docs/design/week-25-system-design.md`), whose `from` names
+  a workshop step ID (`inkwell-media-nalsd/size-fleet-headroom`), a quantity ID
+  (`inkwell-media-nalsd/peak-rps`), a mistake kind (`inkwell-media-nalsd/bits-vs-bytes`), `goal`, or
+  `keep`.
   `kind: 'text'` describes an activity that has no player yet. New kinds (local labs) are added to `LessonDo` in `types.ts`
   as their epics land.
 - **Check:** the "know before moving on" list. Write things a learner can test themselves on
