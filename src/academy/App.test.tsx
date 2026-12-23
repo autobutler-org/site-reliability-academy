@@ -99,11 +99,11 @@ describe('the course map', () => {
     for (let week = 1; week <= 28; week++) {
       expect(screen.getByText(`Week ${week}`)).toBeInTheDocument()
     }
-    expect(screen.getAllByText('Coming soon').length).toBe(18)
+    expect(screen.getAllByText('Coming soon').length).toBe(17)
     expect(screen.getByRole('link', { name: INKWELL_BOXES.title })).toBeInTheDocument()
   })
 
-  it('lists the lessons of weeks 11, 12, 13 and 24 where they used to say coming soon', () => {
+  it('lists the lessons of weeks 11, 12, 13, 16 and 24 where they used to say coming soon', () => {
     renderAt('#/course/practitioner')
     const week11 = screen.getByText('Week 11').closest('li')!
     expect(within(week11).queryByText('Coming soon')).not.toBeInTheDocument()
@@ -117,6 +117,12 @@ describe('the course map', () => {
     const week13 = screen.getByText('Week 13').closest('li')!
     expect(within(week13).queryByText('Coming soon')).not.toBeInTheDocument()
     expect(within(week13).getByRole('link', { name: 'Burn-rate alerting' })).toBeVisible()
+
+    const week16 = screen.getByText('Week 16').closest('li')!
+    expect(within(week16).queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(
+      within(week16).getByRole('link', { name: 'Incident command and status updates' })
+    ).toBeVisible()
 
     const week24 = screen.getByText('Week 24').closest('li')!
     expect(within(week24).queryByText('Coming soon')).not.toBeInTheDocument()
@@ -481,13 +487,13 @@ describe('week 24 (#13)', () => {
 describe('the progress page', () => {
   it('summarizes progress per track', async () => {
     const { store } = renderAt('#/progress')
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 12 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('0 of 13 lessons')
     store.update((p) => ({
       ...p,
       lessons: { 'inkwell-boxes': { checked: [], completedAt: '2026-11-21T00:00:00Z' } },
     }))
     expect(await screen.findByText(/Practitioner:/)).toBeInTheDocument()
-    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 12 lessons')
+    expect(screen.getByText(/Practitioner:/).parentElement).toHaveTextContent('1 of 13 lessons')
     expect(screen.getByText(/Reliability for Everyone:/).parentElement).toHaveTextContent(
       '1 of 13 lessons'
     )
@@ -555,6 +561,43 @@ describe('Reliability for Everyone module 6 (#6)', () => {
         name: /Save errors flood Support while crash graphs stay green/,
       })
     ).toBeVisible()
+  })
+})
+
+describe('Practitioner week 16 (#10)', () => {
+  it('plays INC-204 from the commander’s seat on the lesson page, with the Keep scored below it', async () => {
+    const user = userEvent.setup()
+    renderAt('#/lesson/incident-command-and-comms?track=practitioner')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Incident command and status updates' })
+    ).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Play this lesson' })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: 'The May 12 Notebooks export outage: command and comms',
+      })
+    ).toBeVisible()
+    expect(screen.getByRole('radio', { name: /Incident commander/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Communications lead/ })).not.toBeChecked()
+    expect(screen.queryByRole('radio', { name: /Customer liaison/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start incident' }))
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: /You take command, and nobody has called a severity/,
+      })
+    ).toBeVisible()
+
+    const keep = screen.getByRole('region', { name: 'Keep' })
+    expect(
+      within(keep).getByRole('heading', {
+        level: 3,
+        name: 'Three status updates and a handoff note',
+      })
+    ).toBeVisible()
+    expect(within(keep).getAllByRole('checkbox')).toHaveLength(9)
   })
 })
 

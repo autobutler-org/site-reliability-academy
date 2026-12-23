@@ -26,6 +26,7 @@ import {
 import {
   BILLING_RENEWAL_FREEZE,
   findWheelScenario,
+  NOTEBOOKS_EXPORT_COMMAND,
   NOTEBOOKS_EXPORT_EVENTS,
   NOTEBOOKS_EXPORT_OUTAGE,
   SEARCH_TIMEOUT_STORM,
@@ -50,10 +51,11 @@ function chooseAll(choiceIds: readonly string[]): readonly WheelAction[] {
 
 describe('wheel scenarios and graph validation', () => {
   it('validates every shipped scenario cleanly across all playable roles', () => {
-    expect(WHEEL_SCENARIOS).toHaveLength(3)
+    expect(WHEEL_SCENARIOS).toHaveLength(4)
     expect(findWheelScenario('search-timeout-storm')).toBe(SEARCH_TIMEOUT_STORM)
     expect(findWheelScenario('billing-renewal-freeze')).toBe(BILLING_RENEWAL_FREEZE)
     expect(findWheelScenario('notebooks-export-outage')).toBe(NOTEBOOKS_EXPORT_OUTAGE)
+    expect(findWheelScenario('notebooks-export-command')).toBe(NOTEBOOKS_EXPORT_COMMAND)
     expect(findWheelScenario('missing')).toBeUndefined()
 
     const coveredRoles = new Set(WHEEL_SCENARIOS.flatMap((scenario) => scenario.roles))
@@ -1021,5 +1023,240 @@ describe('notebooks-export-outage (INC-204, module 6)', () => {
     )
     expect(isGoalMet(NOTEBOOKS_EXPORT_OUTAGE, mitigatedOnly)).toBe(false)
     expect(summarizeRun(NOTEBOOKS_EXPORT_OUTAGE, mitigatedOnly).outcomeKind).toBe('mitigated-only')
+  })
+})
+
+describe('notebooks-export-command (INC-204, Practitioner week 16)', () => {
+  const scenario = NOTEBOOKS_EXPORT_COMMAND
+  const seed = 403
+  const commanderGolden = [
+    'commander-declare-sev2',
+    'commander-assign-roles',
+    'commander-shield-responder',
+    'commander-page-database-oncall',
+    'commander-handoff-written',
+  ]
+  const commsGolden = [
+    'comms-first-update-plain',
+    'comms-progress-plain',
+    'comms-resolved-blameless',
+  ]
+  const kindsOf = (state: WheelState) =>
+    scoreRun(scenario, state).cultureBreakdown.map((signal) => signal.kind)
+
+  it('plays the engineers’ seats on the same incident events module 6 plays', () => {
+    expect(scenario.roles).toEqual(['commander', 'comms'])
+    expect(scenario.events).toBe(NOTEBOOKS_EXPORT_EVENTS)
+    expect(scenario.events).toBe(NOTEBOOKS_EXPORT_OUTAGE.events)
+    expect(scenario.defaultSeed).toBe(NOTEBOOKS_EXPORT_OUTAGE.defaultSeed)
+    expect(scenario.severity).toBe(NOTEBOOKS_EXPORT_OUTAGE.severity)
+    expect(scenario.id).not.toBe(NOTEBOOKS_EXPORT_OUTAGE.id)
+    expect(NOTEBOOKS_EXPORT_OUTAGE.roles).toEqual(['liaison', 'comms'])
+
+    const eventIds = new Set(NOTEBOOKS_EXPORT_EVENTS.map((event) => event.id))
+    for (const node of scenario.nodes) {
+      expect(eventIds.has(node.eventId ?? '')).toBe(true)
+    }
+    const eventsSeenBy = (role: WheelRole) =>
+      new Set(scenario.nodes.filter((node) => node.byRole[role]).map((node) => node.eventId))
+    expect(eventsSeenBy('commander')).toEqual(eventIds)
+    expect(eventsSeenBy('comms')).toEqual(new Set(['ev-onset', 'ev-mitigation', 'ev-recovery']))
+
+    const startOf = (played: WheelScenario) =>
+      played.nodes.find((node) => node.id === played.startNodeId)?.eventId
+    expect(startOf(scenario)).toBe(startOf(NOTEBOOKS_EXPORT_OUTAGE))
+  })
+
+  it('plays a deterministic golden path as commander on fixed seed 403, with a second mitigation route', () => {
+    const golden = play(scenario, 'commander', chooseAll(commanderGolden), seed)
+    expect(golden).toEqual(play(scenario, 'commander', chooseAll(commanderGolden), seed))
+    expect(isGoalMet(scenario, golden)).toBe(true)
+    const score = scoreRun(scenario, golden)
+    expect(score.totalDurationMs).toBe(12 * 60_000)
+    expect(score.timeToDetectMs).toBe(2 * 60_000)
+    expect(score.timeToMitigateMs).toBe(9 * 60_000)
+    expect(score.timeToExplainMs).toBe(12 * 60_000)
+    expect(score.hintsUsed).toBe(0)
+    expect(score.cultureDelta).toBe(50)
+    expect(score.total).toBe(BASE_SCORE - 12 + 50)
+    expect(kindsOf(golden)).toEqual([
+      'escalated-well',
+      'delegated-well',
+      'protected-responder',
+      'escalated-well',
+      'kept-timeline',
+    ])
+
+    const waitedThenPaged = play(
+      scenario,
+      'commander',
+      chooseAll([
+        'commander-declare-sev2',
+        'commander-assign-roles',
+        'commander-shield-responder',
+        'commander-wait-then-page',
+        'commander-stay-and-close',
+      ]),
+      seed
+    )
+    expect(isGoalMet(scenario, waitedThenPaged)).toBe(true)
+    expect(scoreRun(scenario, waitedThenPaged).totalDurationMs).toBe(16 * 60_000)
+    expect(scoreRun(scenario, waitedThenPaged).total).toBe(BASE_SCORE - 16 + 40)
+  })
+
+  it('scores a commander who debugs alone far below one who stays in the seat, and does not meet the goal', () => {
+    const golden = scoreRun(scenario, play(scenario, 'commander', chooseAll(commanderGolden), seed))
+    const alone = play(
+      scenario,
+      'commander',
+      chooseAll([
+        'commander-declare-sev2',
+        'commander-do-it-all',
+        'commander-debug-alone',
+        'commander-keep-debugging',
+      ]),
+      seed
+    )
+    expect(alone.status).toBe('finished')
+    expect(alone.currentNodeId).toBe('outcome-no-commander')
+    expect(isGoalMet(scenario, alone)).toBe(false)
+    const summary = summarizeRun(scenario, alone)
+    expect(summary.outcomeKind).toBe('mitigated-only')
+    expect(summary.score.outcomePoints).toBe(MITIGATED_ONLY_PENALTY)
+    expect(summary.score.totalDurationMs).toBe(25 * 60_000)
+    expect(summary.score.timeToExplainMs).toBeUndefined()
+    expect(summary.score.cultureDelta).toBe(10 - 15 - 15 - 15)
+    expect(summary.score.total).toBe(BASE_SCORE + MITIGATED_ONLY_PENALTY - 25 - 35)
+    expect(kindsOf(alone).filter((kind) => kind === 'solo-heroics')).toHaveLength(3)
+    expect(summary.score.total).toBeLessThan(golden.total)
+    expect(summary.score.timeToMitigateMs).toBeGreaterThan(golden.timeToMitigateMs ?? 0)
+  })
+
+  it('lets a commander who started debugging step back into the seat and still reach the goal', () => {
+    const golden = scoreRun(scenario, play(scenario, 'commander', chooseAll(commanderGolden), seed))
+    const recovered = play(
+      scenario,
+      'commander',
+      chooseAll([
+        'commander-declare-sev2',
+        'commander-assign-roles',
+        'commander-debug-alone',
+        'commander-step-back',
+        'commander-page-database-oncall',
+        'commander-handoff-written',
+      ]),
+      seed
+    )
+    expect(isGoalMet(scenario, recovered)).toBe(true)
+    const score = scoreRun(scenario, recovered)
+    expect(kindsOf(recovered)).toContain('solo-heroics')
+    expect(score.totalDurationMs).toBe(21 * 60_000)
+    expect(score.cultureDelta).toBeLessThan(golden.cultureDelta)
+    expect(score.total).toBeLessThan(golden.total)
+  })
+
+  it('scores every other commander shortcut below the golden path, and a quiet exit as not done', () => {
+    const golden = scoreRun(scenario, play(scenario, 'commander', chooseAll(commanderGolden), seed))
+    const swaps: readonly (readonly [number, string, string])[] = [
+      [0, 'commander-declare-sev3-graphs', 'unverified-speculation'],
+      [0, 'commander-declare-sev1-graphs', 'unverified-speculation'],
+      [1, 'commander-everyone-help-kai', 'interrupted-responder'],
+      [2, 'commander-pull-kai-to-vp', 'interrupted-responder'],
+      [3, 'commander-tell-kai-to-try', 'solo-heroics'],
+    ]
+    for (const [index, choiceId, kind] of swaps) {
+      const route = commanderGolden.map((golden, at) => (at === index ? choiceId : golden))
+      const finished = play(scenario, 'commander', chooseAll(route), seed)
+      expect(isGoalMet(scenario, finished)).toBe(true)
+      expect(kindsOf(finished)).toContain(kind)
+      expect(scoreRun(scenario, finished).total).toBeLessThan(golden.total)
+      expect(scoreRun(scenario, finished).totalDurationMs).toBeGreaterThan(golden.totalDurationMs)
+    }
+
+    const quiet = play(
+      scenario,
+      'commander',
+      chooseAll([...commanderGolden.slice(0, 4), 'commander-leave-quietly']),
+      seed
+    )
+    expect(summarizeRun(scenario, quiet).outcomeKind).toBe('mitigated-only')
+    expect(isGoalMet(scenario, quiet)).toBe(false)
+  })
+
+  it('plays a deterministic golden path as communications lead: three status updates on seed 403', () => {
+    const golden = play(scenario, 'comms', chooseAll(commsGolden), seed)
+    expect(golden).toEqual(play(scenario, 'comms', chooseAll(commsGolden), seed))
+    expect(golden.history.map((step) => step.nodeId)).toEqual([
+      'start',
+      'update-progress',
+      'update-resolved',
+    ])
+    expect(isGoalMet(scenario, golden)).toBe(true)
+    const score = scoreRun(scenario, golden)
+    expect(score.totalDurationMs).toBe(7 * 60_000)
+    expect(score.cultureDelta).toBe(30)
+    expect(score.total).toBe(BASE_SCORE - 7 + 30)
+
+    const withSupport = play(
+      scenario,
+      'comms',
+      chooseAll([
+        'comms-first-update-plain',
+        'comms-progress-with-support',
+        'comms-resolved-blameless',
+      ]),
+      seed
+    )
+    expect(isGoalMet(scenario, withSupport)).toBe(true)
+    expect(scoreRun(scenario, withSupport).total).toBe(BASE_SCORE - 8 + 35)
+  })
+
+  it('penalizes each way a status update fails: silence, a guessed cause, a promised time, jargon and blame', () => {
+    const golden = scoreRun(scenario, play(scenario, 'comms', chooseAll(commsGolden), seed))
+    const swaps: readonly (readonly [number, string, string])[] = [
+      [0, 'comms-first-update-wait', 'unhelpful-comms'],
+      [0, 'comms-first-update-guess', 'unverified-speculation'],
+      [1, 'comms-progress-eta', 'unverified-speculation'],
+      [1, 'comms-progress-jargon', 'unhelpful-comms'],
+      [1, 'comms-progress-skip', 'unhelpful-comms'],
+      [2, 'comms-resolved-blameful', 'blameful-comms'],
+    ]
+    for (const [index, choiceId, kind] of swaps) {
+      const route = commsGolden.map((golden, at) => (at === index ? choiceId : golden))
+      const finished = play(scenario, 'comms', chooseAll(route), seed)
+      expect(isGoalMet(scenario, finished)).toBe(true)
+      expect(kindsOf(finished)).toContain(kind)
+      expect(scoreRun(scenario, finished).total).toBeLessThan(golden.total)
+    }
+
+    const silent = play(
+      scenario,
+      'comms',
+      chooseAll([...commsGolden.slice(0, 2), 'comms-resolved-silent']),
+      seed
+    )
+    expect(summarizeRun(scenario, silent).outcomeKind).toBe('mitigated-only')
+    expect(isGoalMet(scenario, silent)).toBe(false)
+  })
+
+  it('runs the status updates under the clock: a learner who waits pays for timed hints, and pause stops it', () => {
+    const waited = play(scenario, 'comms', [{ type: 'tick', deltaMs: 60_000 }], seed)
+    expect(nodeRevealedHints(waited).map((hint) => hint.hintId)).toEqual([
+      'comms-first-h1',
+      'comms-first-h2',
+    ])
+    expect(scoreRun(scenario, waited).hintPenalty).toBe(13)
+
+    const paused = play(
+      scenario,
+      'comms',
+      [{ type: 'pause' }, { type: 'tick', deltaMs: 60_000 }],
+      seed
+    )
+    expect(paused.clockMs).toBe(0)
+    expect(nodeRevealedHints(paused)).toEqual([])
+
+    const commanderWaited = play(scenario, 'commander', [{ type: 'tick', deltaMs: 60_000 }], seed)
+    expect(nodeRevealedHints(commanderWaited)).toHaveLength(1)
   })
 })

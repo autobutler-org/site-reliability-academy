@@ -33,6 +33,7 @@ import { EVERYONE_LESSONS } from './lessons/everyone'
 import { PHASE_1_LESSONS } from './lessons/phase1'
 import { PHASE_2_LESSONS } from './lessons/phase2'
 import { PHASE_3_LESSONS } from './lessons/phase3'
+import { PHASE_4_LESSONS } from './lessons/phase4'
 import { PHASE_6_LESSONS } from './lessons/phase6'
 import {
   COURSE,
@@ -503,6 +504,7 @@ describe('lesson checklists (#19, #24)', () => {
     ...PHASE_1_LESSONS,
     ...PHASE_2_LESSONS,
     ...PHASE_3_LESSONS,
+    ...PHASE_4_LESSONS,
     ...PHASE_6_LESSONS,
     ...EVERYONE_LESSONS,
   ]) {
@@ -522,6 +524,7 @@ describe('lesson checklists (#19, #24)', () => {
       ...PHASE_1_LESSONS,
       ...PHASE_2_LESSONS,
       ...PHASE_3_LESSONS,
+      ...PHASE_4_LESSONS,
       ...PHASE_6_LESSONS,
       ...EVERYONE_LESSONS,
     ]) {
@@ -819,6 +822,98 @@ describe('week 13 (#9)', () => {
       'severity-split',
       'blip-and-reset-safe',
       'action-and-scope',
+    ])
+  })
+})
+
+describe('week 16 (#10)', () => {
+  const command = findLesson(COURSE, 'incident-command-and-comms')!
+  const scenario = findWheelScenario('notebooks-export-command')!
+
+  it('lives in week 16 of Practitioner and plays INC-204 as commander, then as comms', () => {
+    expect(findUnit(COURSE, 'week-16')?.lessons.map((lesson) => lesson.id)).toEqual([
+      'incident-command-and-comms',
+    ])
+    expect(placementsOf(COURSE, 'incident-command-and-comms').map((p) => p.track.id)).toEqual([
+      'practitioner',
+    ])
+    expect(findUnit(COURSE, 'week-16')?.tiers).toEqual(['browser', 'local'])
+    expect(command.do).toMatchObject({
+      kind: 'simulation',
+      tool: 'wheel',
+      scenario: 'notebooks-export-command',
+    })
+    expect(scenario.roles).toEqual(['commander', 'comms'])
+  })
+
+  it('leaves the Phase 4 AI policy reminder where it was', () => {
+    const phase = findTrack(COURSE, 'practitioner')!.phases.find((p) => p.id === 'phase-4')!
+    expect(phase.notice).toBe('ai-policy-reminder')
+    expect(phase.units.filter((unit) => unit.lessons.length > 0).map((unit) => unit.id)).toEqual([
+      'week-16',
+    ])
+  })
+
+  it('shares its incident with Reliability for Everyone module 6, and says how to pair', () => {
+    const theirs = findWheelScenario('notebooks-export-outage')!
+    expect(findLesson(COURSE, 'in-the-incident-room')?.do).toMatchObject({ scenario: theirs.id })
+    expect(scenario.events).toBe(theirs.events)
+    expect(theirs.roles).toEqual(['liaison', 'comms'])
+    for (const text of [
+      command.do.kind === 'simulation' ? command.do.summary : '',
+      command.notes,
+    ]) {
+      expect(text).toContain('Reliability for Everyone module 6')
+    }
+  })
+
+  it('carries a written brief with a linked public incident and no tool walkthrough', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(command.brief).toContain(heading)
+    }
+    expect(command.brief).toContain(
+      'https://www.atlassian.com/engineering/post-incident-review-april-2022-outage'
+    )
+    expect(command.brief).not.toMatch(/Pause|Take action|hint ladder|scorecard/i)
+  })
+
+  it('asks why the commander does not debug, traced to the choice that shows it', () => {
+    const why = command.check.find((item) => item.id === 'why-commander-does-not-debug')
+    expect(why?.text).toMatch(/\bwhy\b/i)
+    expect(why?.from).toBe('notebooks-export-command/commander-debug-alone')
+  })
+
+  it('says plainly that the same roles come back on a real drill with the local lab', () => {
+    expect(command.notes).toContain('The same roles come back on a real drill with the local lab')
+    expect(command.keep?.description).toContain(
+      'The same roles come back on a real drill with the local lab'
+    )
+  })
+
+  it('links the SRE book’s incident chapter and a public incident-command guide, each with a reason', () => {
+    const links = command.reading ?? []
+    expect(links.every((item) => item.note)).toBe(true)
+    expect(links.map((item) => item.href)).toEqual([
+      'https://sre.google/sre-book/managing-incidents/',
+      'https://sre.google/workbook/incident-response/',
+      'https://docs.pagerduty.com/ops-guides/incident-response-guide/incident-commander',
+      'https://docs.pagerduty.com/ops-guides/incident-response-guide/scribe',
+    ])
+  })
+
+  it('keeps three status updates and a handoff note, scored against the rubric’s nine checks', () => {
+    expect(command.keep?.title).toBe('Three status updates and a handoff note')
+    expect(command.keep?.description).toContain('here you write them')
+    expect(command.keep?.rubric?.map((item) => item.id)).toEqual([
+      'impact-in-customer-words',
+      'safe-and-what-to-do',
+      'only-confirmed-facts',
+      'next-update-kept',
+      'blameless-close',
+      'handoff-state-now',
+      'handoff-done-with-times',
+      'handoff-open-items-owned',
+      'handoff-command-named',
     ])
   })
 })

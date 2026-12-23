@@ -12,6 +12,7 @@ import {
   SLI_TO_SLO_TARGET,
   SLIS_FROM_USER_JOURNEYS,
 } from './lessons/phase3'
+import { INCIDENT_COMMAND_AND_COMMS } from './lessons/phase4'
 import { DISTRIBUTED_SYSTEMS_FAILURE_MODELS } from './lessons/phase6'
 import type { Track, Unit } from './types'
 
@@ -255,7 +256,8 @@ export const PRACTITIONER: Track = {
           'Incident management',
           'A multi-role incident played as commander, then as comms',
           ['browser', 'local'],
-          'Status updates and a handoff note'
+          'Status updates and a handoff note',
+          [INCIDENT_COMMAND_AND_COMMS]
         ),
         week(
           17,
