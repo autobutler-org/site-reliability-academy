@@ -664,6 +664,15 @@ describe('week 5 (#24)', () => {
     expect(placementFor(COURSE, 'linux-files-and-logs')?.unit.id).toBe('week-05')
     expect(placementsOf(COURSE, 'linux-files-and-logs')).toHaveLength(1)
   })
+
+  it('carries a written brief with a linked public incident and no tool walkthrough (#35)', () => {
+    const lesson = findLesson(COURSE, 'linux-files-and-logs')!
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(lesson.brief).toContain(heading)
+    }
+    expect(lesson.brief).toContain('https://aws.amazon.com/message/11201/')
+    expect(lesson.brief).not.toMatch(/\b(grep|zcat|sed|awk|kubectl)\b/i)
+  })
 })
 
 describe('week 6 (#29)', () => {
@@ -684,6 +693,16 @@ describe('week 6 (#29)', () => {
     for (const tool of ['dig', 'curl -v', 'openssl s_client']) {
       expect(lesson.notes).toContain(`\`${tool}\``)
     }
+  })
+
+  it('carries a written brief with a linked public incident and no tool walkthrough (#35)', () => {
+    for (const heading of ['### The one thing', '### Hook', '### Beats', '### Handoff']) {
+      expect(lesson.brief).toContain(heading)
+    }
+    expect(lesson.brief).toContain(
+      'https://blog.cloudflare.com/cloudflare-1-1-1-1-incident-on-july-14-2025/'
+    )
+    expect(lesson.brief).not.toMatch(/\b(dig|curl|openssl|kubectl)\b/i)
   })
 
   it('keeps a request-path diagram, scored against the rubric’s nine checks', () => {
