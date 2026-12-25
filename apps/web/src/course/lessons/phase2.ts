@@ -1,4 +1,6 @@
 import type { RubricItem, SimulationLesson, TerminalLesson } from '../types'
+import FOLLOW_THE_PACKET_BRIEF from './briefs/follow-the-packet.md?raw'
+import LINUX_FILES_AND_LOGS_BRIEF from './briefs/linux-files-and-logs.md?raw'
 import FOLLOW_THE_PACKET_NOTES from './notes/follow-the-packet.md?raw'
 
 export const LINUX_FILES_AND_LOGS: TerminalLesson = {
@@ -6,6 +8,7 @@ export const LINUX_FILES_AND_LOGS: TerminalLesson = {
   title: 'Files and logs, on call',
   summary:
     'Find the config a service really loads, read rotated logs to see what broke, follow one request across services, and fix one bad line without undoing the rest.',
+  brief: LINUX_FILES_AND_LOGS_BRIEF,
   do: {
     kind: 'terminal',
     missions: ['config-hunt', 'log-what-broke', 'log-one-request', 'config-bad-line'],
@@ -104,6 +107,7 @@ export const FOLLOW_THE_PACKET: SimulationLesson = {
   title: 'Follow the packet',
   summary:
     "Ten things go wrong with Inkwell. From what an on-call person gets (tickets, dashboards, logs and three commands) say where on the request's path each one broke, and what broke there. Then draw the path.",
+  brief: FOLLOW_THE_PACKET_BRIEF,
   notes: FOLLOW_THE_PACKET_NOTES,
   do: {
     kind: 'simulation',

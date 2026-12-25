@@ -15,10 +15,10 @@ One row represents one video. Weeks 1–4 and module 1 share the same four recor
 
 | Unit                                                 | Lesson ID              | Brief written | Diagrams drawn | Recorded | Captioned | Published |
 | ---------------------------------------------------- | ---------------------- | ------------- | -------------- | -------- | --------- | --------- |
-| week-05 — Linux for on-call, and Git beyond commit   | `linux-files-and-logs` | ☐             | ☐              | ☐        | ☐         | ☐         |
-| week-06 — Networking as a request sees it            | `follow-the-packet`    | ☐             | ☐              | ☐        | ☐         | ☐         |
-| week-07 — Containers and Kubernetes at working depth | —                      | ☐             | ☐              | ☐        | ☐         | ☐         |
-| week-08 — Reverse-engineer a service                 | —                      | ☐             | ☐              | ☐        | ☐         | ☐         |
+| week-05 — Linux for on-call, and Git beyond commit   | `linux-files-and-logs` | ☑             | ☐              | ☐        | ☐         | ☐         |
+| week-06 — Networking as a request sees it            | `follow-the-packet`    | ☑             | ☐              | ☐        | ☐         | ☐         |
+| week-07 — Containers and Kubernetes at working depth | —                      | ☑             | ☐              | ☐        | ☐         | ☐         |
+| week-08 — Reverse-engineer a service                 | —                      | ☑             | ☐              | ☐        | ☐         | ☐         |
 
 ## Practitioner — Phase 3 (Weeks 9–13)
 
