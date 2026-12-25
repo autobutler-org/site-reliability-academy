@@ -1,4 +1,10 @@
-import { notStarted, transition, type AlertDetails } from '@sra/domain/attempt'
+import {
+  DEFAULT_OUTAGE_SLO,
+  DEFAULT_PAGING_WINDOW,
+  notStarted,
+  transition,
+  type AlertDetails,
+} from '@sra/domain/attempt'
 import {
   VideoManifestEntrySchema,
   type Alert,
@@ -39,14 +45,19 @@ import {
   selectAttemptAlerts,
   selectAttemptMessages,
   selectEffectiveElapsedMs,
+  selectErrorBudget,
   selectFilteredAlerts,
+  selectHintsUsed,
   selectIncidentTimeline,
   selectLatestStatusUpdate,
   selectLecturePlaybackExpired,
   selectLectureQuizAnswer,
   selectLectureQuizQuestionResult,
+  selectPagingWindowStatus,
   selectPendingAlertAction,
+  selectRemainingRestarts,
   selectSilenceRemainingMs,
+  selectStakeholdersActive,
   selectStatusUpdateHistory,
   selectVideoManifestEntry,
 } from './selectors'
@@ -310,7 +321,11 @@ describe('application state reducer', () => {
       previous: null,
     })
     expect(starting.effects).toEqual([
-      { type: 'api_start_attempt', exerciseId: PRACTICE_ID, request: { mode: 'start' } },
+      {
+        type: 'api_start_attempt',
+        exerciseId: PRACTICE_ID,
+        request: { mode: 'start', clockMode: 'untimed' },
+      },
     ])
     expect(
       update(starting.state, { type: 'attempt_start_requested', exerciseId: PRACTICE_ID }).effects
@@ -1215,15 +1230,33 @@ describe('application state reducer', () => {
     expect(getLectureState(failingRuntime.getState(), lectureId).quiz.error).toBeNull()
   })
 
-  it('schedules deterministic scripted stakeholder beats, stops clocks on pause, and reacts to status updates and symptom clearing', () => {
+  it('schedules deterministic scripted stakeholder beats when opted in for practice, keeps them off by default, stops clocks on pause, and reacts to status updates and symptom clearing', () => {
     const attempt1 = runningAttempt(ATTEMPT_1_ID, PRACTICE_ID, 'practice')
 
-    const started = update(initialAppState(), {
+    const startedOff = update(initialAppState(), {
       type: 'attempt_started',
       exerciseId: PRACTICE_ID,
       mode: 'start',
       attempt: attempt1,
     })
+    expect(
+      selectStakeholdersActive(getExerciseState(startedOff.state, PRACTICE_ID), 'practice')
+    ).toBe(false)
+    expect(selectIncidentTimeline(getExerciseState(startedOff.state, PRACTICE_ID))).toEqual([])
+    expect(startedOff.effects).toContainEqual({
+      type: 'cancel_room_tick',
+      exerciseId: PRACTICE_ID,
+    })
+
+    const started = update(startedOff.state, {
+      type: 'stakeholders_toggled',
+      exerciseId: PRACTICE_ID,
+      enabled: true,
+      at: 1_000,
+    })
+    expect(selectStakeholdersActive(getExerciseState(started.state, PRACTICE_ID), 'practice')).toBe(
+      true
+    )
 
     const initialTimeline = selectIncidentTimeline(getExerciseState(started.state, PRACTICE_ID))
     expect(initialTimeline).toHaveLength(2)
@@ -1567,5 +1600,220 @@ describe('application state reducer', () => {
         },
       }).state
     ).toBe(state)
+  })
+
+  it('enforces humane pressure controls: hint ladder, variant choice, stakeholder toggle, paging window, and error budget', () => {
+    const practiceAttempt = runningAttempt(ATTEMPT_1_ID, PRACTICE_ID, 'practice')
+    const outageAttempt = runningAttempt(ATTEMPT_2_ID, MODULE_FINAL_ID, 'module_final')
+    const actFinalAttempt: Attempt = {
+      id: must(parseAttemptId('attempt-3')),
+      state: must(
+        transition(
+          notStarted(ACT_FINAL_ID, { pressure: 'act_final', restartLimit: 2 }, 'variant-a'),
+          { type: 'started', at: 1_000 }
+        )
+      ),
+    }
+
+    let state = initialAppState()
+    expect(
+      update(state, { type: 'hint_revealed', exerciseId: PRACTICE_ID, totalHints: 2 })
+    ).toEqual({ state, effects: [] })
+
+    state = update(state, {
+      type: 'attempt_started',
+      exerciseId: PRACTICE_ID,
+      mode: 'start',
+      attempt: practiceAttempt,
+    }).state
+    state = update(state, {
+      type: 'hint_revealed',
+      exerciseId: PRACTICE_ID,
+      totalHints: 2,
+    }).state
+    expect(selectHintsUsed(getExerciseState(state, PRACTICE_ID))).toBe(1)
+    state = update(state, {
+      type: 'hint_revealed',
+      exerciseId: PRACTICE_ID,
+      totalHints: 2,
+    }).state
+    expect(selectHintsUsed(getExerciseState(state, PRACTICE_ID))).toBe(2)
+    expect(
+      update(state, { type: 'hint_revealed', exerciseId: PRACTICE_ID, totalHints: 2 })
+    ).toEqual({ state, effects: [] })
+
+    const sameRestart = update(state, {
+      type: 'attempt_restart_requested',
+      exerciseId: PRACTICE_ID,
+      variantChoice: 'same',
+    })
+    expect(sameRestart.effects).toEqual([
+      {
+        type: 'api_start_attempt',
+        exerciseId: PRACTICE_ID,
+        request: { mode: 'restart', variantChoice: 'same' },
+      },
+    ])
+    const newRestart = update(state, {
+      type: 'attempt_restart_requested',
+      exerciseId: PRACTICE_ID,
+      variantChoice: 'new',
+    })
+    expect(newRestart.effects).toEqual([
+      {
+        type: 'api_start_attempt',
+        exerciseId: PRACTICE_ID,
+        request: { mode: 'restart', variantChoice: 'new' },
+      },
+    ])
+
+    const on = update(state, {
+      type: 'stakeholders_toggled',
+      exerciseId: PRACTICE_ID,
+      enabled: true,
+      at: 2_000,
+    })
+    expect(
+      update(on.state, {
+        type: 'stakeholders_toggled',
+        exerciseId: PRACTICE_ID,
+        enabled: true,
+        at: 3_000,
+      })
+    ).toEqual({ state: on.state, effects: [] })
+    const off = update(on.state, {
+      type: 'stakeholders_toggled',
+      exerciseId: PRACTICE_ID,
+      enabled: false,
+      at: 4_000,
+    })
+    expect(off.effects).toContainEqual({ type: 'cancel_room_tick', exerciseId: PRACTICE_ID })
+    expect(selectStakeholdersActive(getExerciseState(off.state, PRACTICE_ID), 'practice')).toBe(
+      false
+    )
+
+    const preToggle = update(initialAppState(), {
+      type: 'stakeholders_toggled',
+      exerciseId: PRACTICE_ID,
+      enabled: true,
+      at: 500,
+    })
+    expect(getExerciseState(preToggle.state, PRACTICE_ID).stakeholdersEnabled).toBe(true)
+
+    state = update(state, {
+      type: 'clock_preference_changed',
+      exerciseId: MODULE_FINAL_ID,
+      preference: 'untimed',
+    }).state
+    const untimedStart = update(state, {
+      type: 'attempt_start_requested',
+      exerciseId: MODULE_FINAL_ID,
+    })
+    expect(untimedStart.effects).toEqual([
+      {
+        type: 'api_start_attempt',
+        exerciseId: MODULE_FINAL_ID,
+        request: { mode: 'start', clockMode: 'untimed' },
+      },
+    ])
+
+    state = update(state, {
+      type: 'attempt_started',
+      exerciseId: MODULE_FINAL_ID,
+      mode: 'start',
+      attempt: outageAttempt,
+    }).state
+    expect(
+      update(state, { type: 'hint_revealed', exerciseId: MODULE_FINAL_ID, totalHints: 3 })
+    ).toEqual({ state, effects: [] })
+    expect(
+      update(state, {
+        type: 'stakeholders_toggled',
+        exerciseId: MODULE_FINAL_ID,
+        enabled: false,
+        at: 2_000,
+      })
+    ).toEqual({ state, effects: [] })
+    expect(selectStakeholdersActive(getExerciseState(state, MODULE_FINAL_ID), 'module_final')).toBe(
+      true
+    )
+    const finalRestart = update(state, {
+      type: 'attempt_restart_requested',
+      exerciseId: MODULE_FINAL_ID,
+      variantChoice: 'same',
+    })
+    expect(finalRestart.effects).toEqual([
+      {
+        type: 'api_start_attempt',
+        exerciseId: MODULE_FINAL_ID,
+        request: { mode: 'restart', variantChoice: 'new', clockMode: 'untimed' },
+      },
+    ])
+
+    expect(selectRemainingRestarts(emptyExerciseState(ACT_FINAL_ID))).toBeNull()
+    expect(
+      selectErrorBudget(emptyExerciseState(MODULE_FINAL_ID), DEFAULT_OUTAGE_SLO, 10_000)
+    ).toBeNull()
+    state = update(state, {
+      type: 'attempt_started',
+      exerciseId: ACT_FINAL_ID,
+      mode: 'start',
+      attempt: actFinalAttempt,
+    }).state
+    expect(selectRemainingRestarts(getExerciseState(state, ACT_FINAL_ID))).toBe(2)
+
+    const budget = selectErrorBudget(
+      getExerciseState(state, MODULE_FINAL_ID),
+      DEFAULT_OUTAGE_SLO,
+      1_000 + 259_200
+    )
+    expect(budget?.budgetSpentPercent).toBeCloseTo(10, 6)
+
+    const pausedPractice = update(state, {
+      type: 'attempt_paused',
+      exerciseId: PRACTICE_ID,
+      at: 6_000,
+    }).state
+    const pausedBudget = selectErrorBudget(
+      getExerciseState(pausedPractice, PRACTICE_ID),
+      DEFAULT_OUTAGE_SLO,
+      999_000
+    )
+    expect(pausedBudget?.elapsedMs).toBe(5_000)
+
+    expect(state.pagingWindow).toEqual(DEFAULT_PAGING_WINDOW)
+    expect(selectPagingWindowStatus(state, Date.UTC(2026, 5, 15, 14, 0, 0))).toEqual({
+      status: 'opted_out',
+    })
+
+    const invalidWindow = update(state, {
+      type: 'paging_window_changed',
+      pagingWindow: { enabled: true, timeZone: 'UTC', startHour: 20, endHour: 8 },
+    })
+    expect(invalidWindow).toEqual({ state, effects: [] })
+
+    const updatedWindow = update(state, {
+      type: 'paging_window_changed',
+      pagingWindow: { enabled: true, timeZone: 'America/New_York', startHour: 9, endHour: 18 },
+    })
+    expect(updatedWindow.effects).toHaveLength(1)
+    expect(selectPagingWindowStatus(updatedWindow.state, Date.UTC(2026, 5, 15, 14, 0, 0))).toEqual({
+      status: 'open',
+      localHour: 10,
+      timeZone: 'America/New_York',
+    })
+    expect(selectPagingWindowStatus(updatedWindow.state, Date.UTC(2026, 5, 15, 3, 0, 0))).toEqual({
+      status: 'quiet',
+      localHour: 23,
+      timeZone: 'America/New_York',
+      startHour: 9,
+      endHour: 18,
+    })
+    expect(
+      update(updatedWindow.state, {
+        type: 'paging_window_changed',
+        pagingWindow: { enabled: true, timeZone: 'America/New_York', startHour: 9, endHour: 18 },
+      })
+    ).toEqual({ state: updatedWindow.state, effects: [] })
   })
 })

@@ -589,4 +589,94 @@ describe('application state persistence and migration', () => {
       realSavedProgress.lessons['inkwell-nines']?.keep
     )
   })
+
+  it('persists and hydrates humane pressure preferences while keeping earlier v3 saves compatible', () => {
+    const practiceAttempt = runningAttempt(ATTEMPT_1_ID, PRACTICE_ID, 'practice')
+    const outageAttempt = runningAttempt(ATTEMPT_2_ID, OUTAGE_ID, 'module_final')
+
+    let state = initialAppState()
+    state = update(state, {
+      type: 'paging_window_changed',
+      pagingWindow: { enabled: true, timeZone: 'Europe/London', startHour: 8, endHour: 19 },
+    }).state
+    state = update(state, {
+      type: 'attempt_loaded',
+      exerciseId: PRACTICE_ID,
+      attempt: practiceAttempt,
+    }).state
+    state = update(state, {
+      type: 'hint_revealed',
+      exerciseId: PRACTICE_ID,
+      totalHints: 3,
+    }).state
+    state = update(state, {
+      type: 'stakeholders_toggled',
+      exerciseId: PRACTICE_ID,
+      enabled: true,
+      at: 2_000,
+    }).state
+
+    const parsed = parseAppState(serializeAppState(toPersistedState(state)))
+    expect(parsed.kind).toBe('ok')
+    if (parsed.kind !== 'ok') return
+
+    const hydrated = hydrateAppState(parsed.value)
+    expect(hydrated.pagingWindow).toEqual({
+      enabled: true,
+      timeZone: 'Europe/London',
+      startHour: 8,
+      endHour: 19,
+    })
+    expect(getExerciseState(hydrated, PRACTICE_ID)).toMatchObject({
+      hintsRevealed: 1,
+      stakeholdersEnabled: true,
+    })
+
+    // Earlier v3 save without pagingWindow/hintsRevealed/stakeholdersEnabled loads cleanly
+    const legacyV3 = {
+      version: 3,
+      learner: null,
+      grades: [],
+      exercises: [
+        {
+          exerciseId: OUTAGE_ID,
+          attempt: outageAttempt,
+          history: [],
+          draftNote: 'earlier note',
+          clockPreference: 'timed',
+          pause: { status: 'running', totalPausedMs: 0 },
+          hintsRevealed: 2,
+        },
+      ],
+      lectures: [],
+    }
+    const parsedLegacy = parseAppState(JSON.stringify(legacyV3))
+    expect(parsedLegacy.kind).toBe('ok')
+    if (parsedLegacy.kind !== 'ok') return
+    const hydratedLegacy = hydrateAppState(parsedLegacy.value)
+    expect(hydratedLegacy.pagingWindow).toEqual({
+      enabled: false,
+      timeZone: 'UTC',
+      startHour: 9,
+      endHour: 18,
+    })
+    expect(getExerciseState(hydratedLegacy, OUTAGE_ID).hintsRevealed).toBe(0)
+    expect(getExerciseState(hydratedLegacy, OUTAGE_ID).stakeholdersEnabled).toBe(false)
+
+    // Invalid time zone in persisted pagingWindow falls back safely on hydrate
+    const badZoneHydrated = hydrateAppState({
+      version: APP_STATE_VERSION,
+      learner: null,
+      grades: [],
+      exercises: [],
+      lectures: [],
+      pagingWindow: { enabled: true, timeZone: 'Invalid/Zone', startHour: 9, endHour: 18 },
+    })
+    expect(badZoneHydrated.pagingWindow).toEqual({
+      enabled: false,
+      timeZone: 'UTC',
+      startHour: 9,
+      endHour: 18,
+    })
+  })
 })

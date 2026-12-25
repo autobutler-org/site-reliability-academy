@@ -1,3 +1,11 @@
+import {
+  areStakeholdersActive,
+  calculateErrorBudget,
+  evaluatePagingWindow,
+  remainingRestarts,
+  type ErrorBudgetSnapshot,
+  type PagingWindowEvaluation,
+} from '@sra/domain/attempt'
 import type {
   Alert,
   AlertId,
@@ -6,6 +14,8 @@ import type {
   LectureId,
   LectureQuizQuestionResult,
   Message,
+  Pressure,
+  Slo,
   StatusPageUpdate,
   VideoManifestEntry,
 } from '@sra/domain/contract'
@@ -77,6 +87,38 @@ export const selectEffectiveElapsedMs = (exercise: ExerciseState, now: number): 
     0,
     now - exercise.phase.attempt.state.startedAt - exercise.phase.pause.totalPausedMs
   )
+}
+
+export const selectRemainingRestarts = (exercise: ExerciseState): number | null => {
+  const attempt = attemptFromPhase(exercise.phase)
+  return attempt === null ? null : remainingRestarts(attempt.state.policy, attempt.state.restarts)
+}
+
+export const selectStakeholdersActive = (exercise: ExerciseState, pressure: Pressure): boolean =>
+  areStakeholdersActive(pressure, exercise.stakeholdersEnabled)
+
+export const selectHintsUsed = (exercise: ExerciseState): number => exercise.hintsRevealed
+
+export const selectErrorBudget = (
+  exercise: ExerciseState,
+  slo: Slo,
+  now: number
+): ErrorBudgetSnapshot | null => {
+  const attempt = attemptFromPhase(exercise.phase)
+  if (attempt === null) return null
+  const pause =
+    exercise.phase.status === 'active' ||
+    exercise.phase.status === 'restarting' ||
+    exercise.phase.status === 'submitting'
+      ? exercise.phase.pause
+      : { status: 'running' as const, totalPausedMs: 0 }
+  const effectiveNow = pause.status === 'paused' ? pause.pausedAt : now
+  return calculateErrorBudget(attempt.state, slo, effectiveNow, pause.totalPausedMs)
+}
+
+export const selectPagingWindowStatus = (state: AppState, now: number): PagingWindowEvaluation => {
+  const result = evaluatePagingWindow(state.pagingWindow, now)
+  return result.kind === 'ok' ? result.value : { status: 'opted_out' }
 }
 
 const attemptFromPhase = (phase: ExerciseState['phase']): Attempt | null => {

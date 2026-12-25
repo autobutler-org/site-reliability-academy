@@ -1,3 +1,4 @@
+import { DEFAULT_PAGING_WINDOW, validatePagingWindow } from '@sra/domain/attempt'
 import {
   AttemptSchema,
   ExerciseIdSchema,
@@ -56,6 +57,19 @@ export const PersistedRoomSchema = z
   })
   .readonly()
 
+export const PagingWindowSchema = z
+  .object({
+    enabled: z.boolean(),
+    timeZone: z.string().min(1),
+    startHour: z.int().min(0).max(23),
+    endHour: z.int().min(1).max(24),
+  })
+  .refine((value) => value.startHour < value.endHour, {
+    message: 'startHour must be before endHour',
+    path: ['endHour'],
+  })
+  .readonly()
+
 export const PersistedExerciseSchema = z
   .object({
     exerciseId: ExerciseIdSchema,
@@ -64,6 +78,8 @@ export const PersistedExerciseSchema = z
     draftNote: z.string(),
     clockPreference: ClockPreferenceSchema,
     pause: PauseStateSchema,
+    hintsRevealed: z.int().nonnegative().optional(),
+    stakeholdersEnabled: z.boolean().optional(),
     room: PersistedRoomSchema.optional(),
   })
   .readonly()
@@ -83,6 +99,7 @@ export const PersistedAppStateSchema = z
     grades: z.array(GradeSchema).readonly(),
     exercises: z.array(PersistedExerciseSchema).readonly(),
     lectures: z.array(PersistedLectureSchema).readonly(),
+    pagingWindow: PagingWindowSchema.optional(),
   })
   .readonly()
 
@@ -249,6 +266,8 @@ export const toPersistedState = (state: AppState): PersistedAppState => ({
       draftNote: exercise.draftNote,
       clockPreference: exercise.clockPreference,
       pause,
+      hintsRevealed: exercise.hintsRevealed,
+      stakeholdersEnabled: exercise.stakeholdersEnabled,
       room: {
         scriptedMessages: exercise.room.scriptedMessages,
         firedBeatIds: exercise.room.firedBeatIds,
@@ -261,6 +280,7 @@ export const toPersistedState = (state: AppState): PersistedAppState => ({
     positionSeconds: lecture.positionSeconds,
     lastQuizResult: persistedQuizResult(lecture.quiz.phase),
   })),
+  pagingWindow: state.pagingWindow,
 })
 
 const normalizePauseForAttempt = (attempt: Attempt, pause: PauseState): PauseState => {
@@ -270,6 +290,15 @@ const normalizePauseForAttempt = (attempt: Attempt, pause: PauseState): PauseSta
     return runningPause(pause.totalPausedMs)
   }
   return pause
+}
+
+const normalizeHintsForAttempt = (attempt: Attempt | null, hintsRevealed: number): number =>
+  attempt !== null && attempt.state.policy.pressure !== 'practice' ? 0 : Math.max(0, hintsRevealed)
+
+const hydratePagingWindow = (persisted: PersistedAppState['pagingWindow']) => {
+  if (persisted === undefined) return DEFAULT_PAGING_WINDOW
+  const validated = validatePagingWindow(persisted)
+  return validated.kind === 'ok' ? validated.value : DEFAULT_PAGING_WINDOW
 }
 
 export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
@@ -288,6 +317,8 @@ export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
     history: entry.history,
     draftNote: entry.draftNote,
     clockPreference: entry.clockPreference,
+    hintsRevealed: normalizeHintsForAttempt(entry.attempt, entry.hintsRevealed ?? 0),
+    stakeholdersEnabled: entry.stakeholdersEnabled ?? false,
     lastError: null,
     alerts: { sync: { status: 'idle' }, pendingActions: [], error: null },
     room: {
@@ -318,6 +349,7 @@ export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
       error: null,
     },
   })),
+  pagingWindow: hydratePagingWindow(persisted.pagingWindow),
   storage: { status: 'ok' },
 })
 

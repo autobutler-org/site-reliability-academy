@@ -134,6 +134,8 @@ type RenderOptions = {
   readonly initialState?: AppState
   readonly runtimeCapabilities?: ExercisePageProps['runtimeCapabilities']
   readonly runtimeProfileFor?: ExercisePageProps['runtimeProfileFor']
+  readonly hintsFor?: ExercisePageProps['hintsFor']
+  readonly sloFor?: ExercisePageProps['sloFor']
   readonly externalK8sProvider?: ExercisePageProps['externalK8sProvider']
 }
 
@@ -145,6 +147,8 @@ function renderExercise({
   initialState,
   runtimeCapabilities,
   runtimeProfileFor,
+  hintsFor,
+  sloFor,
   externalK8sProvider,
 }: RenderOptions) {
   return render(
@@ -160,6 +164,8 @@ function renderExercise({
                   now={now}
                   runtimeCapabilities={runtimeCapabilities}
                   runtimeProfileFor={runtimeProfileFor}
+                  hintsFor={hintsFor}
+                  sloFor={sloFor}
                   externalK8sProvider={externalK8sProvider}
                 />
               }
@@ -896,6 +902,15 @@ describe('ExercisePage', () => {
       expect(screen.getByRole('heading', { level: 2, name: 'Incident room' })).toBeInTheDocument()
     })
 
+    // Practice starts with scripted stakeholders off by default
+    expect(screen.getByRole('checkbox', { name: 'Enable scripted stakeholders' })).not.toBeChecked()
+    expect(screen.getByText('No incident room messages yet.')).toBeInTheDocument()
+
+    // Turning stakeholders on activates Taylor Brooks and starts timed check-ins
+    await user.click(screen.getByRole('checkbox', { name: 'Enable scripted stakeholders' }))
+    const timeline = screen.getByRole('list', { name: 'Incident room timeline' })
+    expect(within(timeline).getByText('Taylor Brooks')).toBeInTheDocument()
+
     // Pause after 20s and let 3 minutes pass: no scripted stakeholder check-in should arrive while paused
     await act(async () => {
       await vi.advanceTimersByTimeAsync(20_000)
@@ -910,7 +925,6 @@ describe('ExercisePage', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(180_000)
     })
-    const timeline = screen.getByRole('list', { name: 'Incident room timeline' })
     expect(within(timeline).queryByText('Morgan Diaz')).not.toBeInTheDocument()
 
     // Resume and advance the remaining 40s: Morgan Diaz's 60s active-time check-in arrives
@@ -921,5 +935,210 @@ describe('ExercisePage', () => {
     await waitFor(() => {
       expect(within(timeline).getByText('Morgan Diaz')).toBeInTheDocument()
     })
+  })
+
+  it('supports progressive hints and same-vs-new variant restart in practice while hiding finals-only banners', async () => {
+    const user = userEvent.setup()
+    const currentTime = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => currentTime,
+    })
+
+    renderExercise({
+      exerciseId: PRACTICE_ID,
+      api,
+      now: () => currentTime,
+      hintsFor: () => [
+        { id: 'hint-1', text: 'Inspect the readiness probe endpoint first.' },
+        { id: 'hint-2', text: 'Compare the container port with the probe port.' },
+      ],
+    })
+
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'No AI during outages' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Hint ladder' })).toBeInTheDocument()
+    expect(screen.getByText('0 of 2 hints used')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Inspect the readiness probe endpoint first.')
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+
+    const initialVariant = readDefinition('Variant')
+    expect(readDefinition('Hints used')).toBe('0 of 2')
+
+    // Reveal one hint at a time
+    await user.click(screen.getByRole('button', { name: 'Reveal hint 1 of 2' }))
+    expect(screen.getByText('Inspect the readiness probe endpoint first.')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Compare the container port with the probe port.')
+    ).not.toBeInTheDocument()
+    expect(readDefinition('Hints used')).toBe('1 of 2')
+
+    await user.click(screen.getByRole('button', { name: 'Reveal hint 2 of 2' }))
+    expect(screen.getByText('Compare the container port with the probe port.')).toBeInTheDocument()
+    expect(screen.getByText('All 2 hints revealed.')).toBeInTheDocument()
+    expect(readDefinition('Hints used')).toBe('2 of 2')
+    expect(await axeViolations()).toEqual([])
+
+    // Restart with SAME variant keeps the variant and resets revealed hints
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    const sameDialog = screen.getByRole('dialog', { name: 'Restart this exercise?' })
+    const sameRadio = within(sameDialog).getByRole('radio', { name: /Same variant/i })
+    const newRadio = within(sameDialog).getByRole('radio', { name: /New variant/i })
+    expect(sameRadio).toBeChecked()
+    expect(newRadio).not.toBeChecked()
+    await user.click(within(sameDialog).getByRole('button', { name: 'Confirm restart' }))
+
+    await waitFor(() => {
+      expect(readDefinition('Hints used')).toBe('0 of 2')
+    })
+    expect(readDefinition('Variant')).toBe(initialVariant)
+
+    // Restart with NEW variant assigns a different variant
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    const newDialog = screen.getByRole('dialog', { name: 'Restart this exercise?' })
+    await user.click(within(newDialog).getByRole('radio', { name: /New variant/i }))
+    await user.click(within(newDialog).getByRole('button', { name: 'Confirm restart' }))
+
+    await waitFor(() => {
+      expect(readDefinition('Variant')).not.toBe(initialVariant)
+    })
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('enforces final norms (No AI banner, no hints, stakeholders on, remaining restarts, identical-grade untimed toggle, and live error-budget meter)', async () => {
+    const user = userEvent.setup()
+    let currentTime = Date.UTC(2026, 5, 15, 14, 0, 0)
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => currentTime,
+    })
+
+    const { rerender } = render(
+      <ApiProvider client={api}>
+        <AppStateProvider>
+          <MemoryRouter initialEntries={[`/exercise/${ACT_FINAL_ID}`]}>
+            <Routes>
+              <Route
+                path="/exercise/:exerciseId"
+                element={
+                  <ExercisePage
+                    outline={ok(TEST_COURSE)}
+                    now={() => currentTime}
+                    sloFor={() => ({ target: 0.999, windowMs: 30 * 24 * 60 * 60 * 1_000 })}
+                  />
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </AppStateProvider>
+      </ApiProvider>
+    )
+
+    // No AI during outages banner is shown; hints and stakeholder opt-out are absent
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'No AI during outages' })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Hint ladder' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('checkbox', { name: 'Enable scripted stakeholders' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Your grade is identical with or without the clock.')
+    ).toBeInTheDocument()
+
+    // Error-budget meter starts at 0.0%
+    const initialMeter = screen.getByRole('meter', { name: 'Error budget spent' })
+    expect(initialMeter).toHaveAttribute('aria-valuetext', expect.stringContaining('0.0%'))
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    expect(readDefinition('Remaining restarts')).toBe('2 restarts remaining')
+
+    // Advance fixed clock by 259,200 ms (10.0% of 30-day 99.9% budget = 2,592,000 ms)
+    currentTime += 259_200
+    rerender(
+      <ApiProvider client={api}>
+        <AppStateProvider>
+          <MemoryRouter initialEntries={[`/exercise/${ACT_FINAL_ID}`]}>
+            <Routes>
+              <Route
+                path="/exercise/:exerciseId"
+                element={
+                  <ExercisePage
+                    outline={ok(TEST_COURSE)}
+                    now={() => currentTime}
+                    sloFor={() => ({ target: 0.999, windowMs: 30 * 24 * 60 * 60 * 1_000 })}
+                  />
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </AppStateProvider>
+      </ApiProvider>
+    )
+
+    const updatedMeter = screen.getByRole('meter', { name: 'Error budget spent' })
+    expect(updatedMeter).toHaveAttribute('aria-valuetext', expect.stringContaining('10.0%'))
+    expect(screen.getByText('10.0%')).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    // Restart dialog on finals offers no same-variant choice and decrements remaining restarts
+    const firstVariant = readDefinition('Variant')
+    await user.click(screen.getByRole('button', { name: 'Restart exercise' }))
+    const dialog = screen.getByRole('dialog', { name: 'Restart this exercise?' })
+    expect(within(dialog).queryByRole('radio', { name: /Same variant/i })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm restart' }))
+    await waitFor(() => {
+      expect(readDefinition('Remaining restarts')).toBe('1 restart remaining')
+    })
+    expect(readDefinition('Variant')).not.toBe(firstVariant)
+  })
+
+  it('configures opt-in paging window preferences with validation and deterministic open/quiet status', async () => {
+    const user = userEvent.setup()
+    // 2026-06-15 03:00 UTC = 23:00 EDT in America/New_York (outside 09:00-18:00)
+    const fixedTime = Date.UTC(2026, 5, 15, 3, 0, 0)
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES,
+      now: () => fixedTime,
+    })
+
+    renderExercise({ exerciseId: PRACTICE_ID, api, now: () => fixedTime })
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Paging window preferences' })
+    ).toBeInTheDocument()
+    expect(screen.getByText('Opt-in paging off')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Enable opt-in paging window' }))
+    await user.selectOptions(screen.getByLabelText('Time zone'), 'America/New_York')
+    await user.selectOptions(screen.getByLabelText('Allowed from'), '9')
+    await user.selectOptions(screen.getByLabelText('Allowed until'), '18')
+
+    expect(screen.getByText('Quiet hours')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Outside your paging window \(09:00–18:00 America\/New_York/)
+    ).toBeInTheDocument()
+
+    // Selecting an invalid end hour <= start hour shows an accessible alert
+    await user.selectOptions(screen.getByLabelText('Allowed until'), '8')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Allowed until must be later than allowed from/
+    )
+
+    // Adjusting start hour to 0 and end hour to 24 places 23:00 EDT inside the window
+    await user.selectOptions(screen.getByLabelText('Allowed from'), '0')
+    await user.selectOptions(screen.getByLabelText('Allowed until'), '24')
+    expect(screen.getByText('Within paging window')).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
   })
 })

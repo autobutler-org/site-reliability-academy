@@ -1,4 +1,4 @@
-import type { AttemptEvent, InvalidTransition } from '@sra/domain/attempt'
+import type { AttemptEvent, InvalidTransition, PagingWindow } from '@sra/domain/attempt'
 import type {
   Alert,
   AlertId,
@@ -20,6 +20,7 @@ import type {
   StatusPageUpdate,
   SubmitAttemptRequest,
   SubmitLectureQuizRequest,
+  VariantChoice,
   VideoManifestEntry,
 } from '@sra/domain/contract'
 import type { ParseIssue } from '@sra/domain/parse'
@@ -83,6 +84,8 @@ export type ExerciseState = {
   readonly history: readonly Attempt[]
   readonly draftNote: string
   readonly clockPreference: ClockPreference
+  readonly hintsRevealed: number
+  readonly stakeholdersEnabled: boolean
   readonly lastError: ExerciseError | null
   readonly alerts: ExerciseAlertsState
   readonly room: ExerciseRoomState
@@ -163,6 +166,7 @@ export type AppState = {
   readonly exercises: readonly ExerciseState[]
   readonly videoManifest: VideoManifestState
   readonly lectures: readonly LectureState[]
+  readonly pagingWindow: PagingWindow
   readonly storage: StorageStatus
 }
 
@@ -179,6 +183,8 @@ export type PersistedExercise = {
   readonly draftNote: string
   readonly clockPreference: ClockPreference
   readonly pause: PauseState
+  readonly hintsRevealed?: number
+  readonly stakeholdersEnabled?: boolean
   readonly room?: PersistedRoom
 }
 
@@ -194,6 +200,7 @@ export type PersistedAppState = {
   readonly grades: readonly Grade[]
   readonly exercises: readonly PersistedExercise[]
   readonly lectures: readonly PersistedLecture[]
+  readonly pagingWindow?: PagingWindow
 }
 
 export type AppEvent =
@@ -213,7 +220,11 @@ export type AppEvent =
   | { readonly type: 'account_action_error_dismissed' }
   | { readonly type: 'session_ended' }
   | { readonly type: 'attempt_start_requested'; readonly exerciseId: ExerciseId }
-  | { readonly type: 'attempt_restart_requested'; readonly exerciseId: ExerciseId }
+  | {
+      readonly type: 'attempt_restart_requested'
+      readonly exerciseId: ExerciseId
+      readonly variantChoice?: VariantChoice
+    }
   | {
       readonly type: 'attempt_started'
       readonly exerciseId: ExerciseId
@@ -257,6 +268,21 @@ export type AppEvent =
       readonly type: 'clock_preference_changed'
       readonly exerciseId: ExerciseId
       readonly preference: ClockPreference
+    }
+  | {
+      readonly type: 'hint_revealed'
+      readonly exerciseId: ExerciseId
+      readonly totalHints: number
+    }
+  | {
+      readonly type: 'stakeholders_toggled'
+      readonly exerciseId: ExerciseId
+      readonly enabled: boolean
+      readonly at: number
+    }
+  | {
+      readonly type: 'paging_window_changed'
+      readonly pagingWindow: PagingWindow
     }
   | { readonly type: 'exercise_error_dismissed'; readonly exerciseId: ExerciseId }
   | { readonly type: 'alerts_load_requested'; readonly exerciseId: ExerciseId }
