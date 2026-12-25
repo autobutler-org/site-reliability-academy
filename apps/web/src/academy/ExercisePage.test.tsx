@@ -1345,4 +1345,241 @@ describe('ExercisePage', () => {
     expect(screen.queryByRole('heading', { name: /Carried over/ })).not.toBeInTheDocument()
     expect(debriefPanel().getByText('Opens when you pass the outage')).toBeInTheDocument()
   })
+
+  it('shows the matching AI MODE banner and copyable make mode/<name> command for practice learn and build stages', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+
+    renderExercise({ exerciseId: PRACTICE_ID })
+
+    const modeSection = () => screen.getByRole('region', { name: /AI rules MODE:/ })
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: learn' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/learn')).toBeInTheDocument()
+    expect(within(modeSection()).getByText('AI allowed')).toBeInTheDocument()
+
+    const copyLearn = within(modeSection()).getByRole('button', { name: 'Copy make mode/learn' })
+    copyLearn.focus()
+    expect(copyLearn).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(writeText).toHaveBeenCalledWith('make mode/learn')
+    expect(within(modeSection()).getByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(
+      within(modeSection()).getByText('Copied make mode/learn to your clipboard.')
+    ).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: build' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/build')).toBeInTheDocument()
+    expect(
+      within(modeSection()).getByRole('button', { name: 'Copy make mode/build' })
+    ).toBeInTheDocument()
+
+    await user.click(within(modeSection()).getByRole('button', { name: 'Copy make mode/build' }))
+    expect(writeText).toHaveBeenCalledWith('make mode/build')
+    expect(within(modeSection()).getByRole('button', { name: 'Copied' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: learn' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/learn')).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+    writeText.mockRestore()
+  })
+
+  it('tracks outage, debrief, rematch, and prevent AI MODE stages across a full Act III outage lifecycle', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const outageId = must(parseExerciseId('outage-mode-3-1'))
+    const actFinalId = must(parseExerciseId('final-mode-3'))
+    const course: Course = {
+      acts: [
+        {
+          id: must(parseActId('act-mode-3')),
+          number: 3,
+          title: 'Change',
+          modules: [
+            {
+              id: must(parseModuleId('module-mode-3-1')),
+              number: 1,
+              title: 'Pipelines',
+              runsIn: 'browser',
+              lectures: [],
+              outage: {
+                pressure: 'module_final',
+                id: outageId,
+                title: 'Pipeline mode outage',
+                summary: 'A pipeline blocks rollouts.',
+              },
+            },
+          ],
+          final: { pressure: 'act_final', id: actFinalId, title: 'Act III final' },
+        },
+      ],
+    }
+    const api = createMemoryApiClient({
+      exercises: [{ id: outageId, policy: { pressure: 'module_final' }, variants: ['variant-a'] }],
+    })
+    renderExercise({ exerciseId: outageId, api, outline: ok(course) })
+
+    const modeSection = () => screen.getByRole('region', { name: /AI rules MODE:/ })
+    const debriefSection = () => {
+      const section = screen
+        .getByRole('heading', { level: 2, name: 'After the outage' })
+        .closest('section')
+      if (!section) throw new Error('Expected debrief section')
+      return within(section)
+    }
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: outage' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/outage')).toBeInTheDocument()
+    expect(within(modeSection()).getByText('AI off')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: outage' })
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: debrief' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/debrief')).toBeInTheDocument()
+    expect(within(modeSection()).getByText('AI off')).toBeInTheDocument()
+
+    const fill = (name: string, value: string) =>
+      fireEvent.change(debriefSection().getByRole('textbox', { name }), { target: { value } })
+    fill('Summary', 'Rollouts stalled for ten minutes.')
+    fill('User impact and error budget spent', '2% budget spent.')
+    fill('Entry 1: what happened, was seen or was decided', 'Canary timed out.')
+    fill('Contributing factor 1', 'Missing rollout timeout.')
+    fill('Action item 1', 'Add a rollout timeout check in CI.')
+    await user.click(debriefSection().getByRole('button', { name: 'Submit postmortem' }))
+    expect(await debriefSection().findByText('Structure complete')).toBeInTheDocument()
+    await user.click(
+      debriefSection().getByRole('checkbox', { name: /no sentence blames a person/ })
+    )
+    await user.click(debriefSection().getByRole('button', { name: 'Continue to the rematch' }))
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: rematch' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/rematch')).toBeInTheDocument()
+    expect(within(modeSection()).getByText('AI on for rematch')).toBeInTheDocument()
+    await user.click(within(modeSection()).getByRole('button', { name: 'Copy make mode/rematch' }))
+    expect(writeText).toHaveBeenCalledWith('make mode/rematch')
+
+    fill('Where the assistant was faster', 'Parsed timeline quickly.')
+    fill('Where the assistant was confidently wrong', 'Blamed DNS instead of the rollout gate.')
+    await user.click(debriefSection().getByRole('button', { name: 'Record comparison' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'AI rules MODE: prevent' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/prevent')).toBeInTheDocument()
+    expect(within(modeSection()).getByText('AI on for prevention')).toBeInTheDocument()
+    await user.click(within(modeSection()).getByRole('button', { name: 'Copy make mode/prevent' }))
+    expect(writeText).toHaveBeenCalledWith('make mode/prevent')
+    expect(await axeViolations()).toEqual([])
+    writeText.mockRestore()
+  })
+
+  it('returns to learn mode when an Act I debrief closes and switches back to outage if a new attempt starts', async () => {
+    const user = userEvent.setup()
+    renderExercise({ exerciseId: BROWSER_OUTAGE_ID })
+
+    const modeSection = () => screen.getByRole('region', { name: /AI rules MODE:/ })
+    const debriefSection = () => {
+      const section = screen
+        .getByRole('heading', { level: 2, name: 'After the outage' })
+        .closest('section')
+      if (!section) throw new Error('Expected debrief section')
+      return within(section)
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: debrief' })
+    ).toBeInTheDocument()
+
+    const fill = (name: string, value: string) =>
+      fireEvent.change(debriefSection().getByRole('textbox', { name }), { target: { value } })
+    fill('Summary', 'Readiness probe pointed to a removed endpoint.')
+    fill('User impact and error budget spent', '1% budget spent.')
+    fill('Entry 1: what happened, was seen or was decided', 'Pods failed readiness.')
+    fill('Contributing factor 1', 'Endpoint rename skipped probe config.')
+    fill('Action item 1', 'Add probe path check to CI.')
+    await user.click(debriefSection().getByRole('button', { name: 'Submit postmortem' }))
+    expect(await debriefSection().findByText('Structure complete')).toBeInTheDocument()
+    await user.click(
+      debriefSection().getByRole('checkbox', { name: /no sentence blames a person/ })
+    )
+    await user.click(debriefSection().getByRole('button', { name: 'Close the debrief' }))
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: learn' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/learn')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start new attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: outage' })
+    ).toBeInTheDocument()
+    expect(within(modeSection()).getByText('make mode/outage')).toBeInTheDocument()
+  })
+
+  it('tells the learner to copy manually when clipboard access fails', async () => {
+    const user = userEvent.setup()
+    const writeText = vi
+      .spyOn(navigator.clipboard, 'writeText')
+      .mockRejectedValueOnce(new Error('denied'))
+
+    renderExercise({ exerciseId: ACT_FINAL_ID })
+
+    const modeSection = screen.getByRole('region', { name: /AI rules MODE:/ })
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'AI rules MODE: outage' })
+    ).toBeInTheDocument()
+
+    await user.click(within(modeSection).getByRole('button', { name: 'Copy make mode/outage' }))
+    expect(
+      within(modeSection).getByText('Clipboard unavailable — copy make mode/outage manually.')
+    ).toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+    writeText.mockRestore()
+  })
 })

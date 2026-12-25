@@ -11,8 +11,16 @@ import {
   type PagingWindow,
   type VariantChoice,
 } from '@sra/domain/attempt'
-import type { AlertId, Hint, RematchSubmission, Slo, StatusPageUpdate } from '@sra/domain/contract'
-import type { Course } from '@sra/domain/course'
+import type {
+  AlertId,
+  Attempt,
+  Hint,
+  RematchSubmission,
+  Slo,
+  StatusPageUpdate,
+} from '@sra/domain/contract'
+import type { Course, Pressure } from '@sra/domain/course'
+import { assertNever } from '@sra/domain/exhaustive'
 import { pipe } from '@sra/domain/fn'
 import { parseExerciseId, type ExerciseId } from '@sra/domain/ids'
 import { match, type Result } from '@sra/domain/result'
@@ -46,7 +54,17 @@ import {
   type Handoff,
   type PostmortemDraft,
 } from '../state'
-import { Badge, Button, Card, Dialog, Heading, Table, type TableColumn, type TableRow } from '../ui'
+import {
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  Heading,
+  Table,
+  type BadgeTone,
+  type TableColumn,
+  type TableRow,
+} from '../ui'
 import { AlertsInbox } from './AlertsInbox'
 import { DebriefPanel, HandoffCard } from './DebriefPanel'
 import {
@@ -187,6 +205,183 @@ function isRunningAttempt(exercise: ExerciseState): boolean {
   )
 }
 
+type AssistantMode = 'learn' | 'build' | 'outage' | 'debrief' | 'rematch' | 'prevent'
+
+type AssistantModeMeta = {
+  readonly stageLabel: string
+  readonly policyBadge: string
+  readonly tone: BadgeTone
+  readonly guidance: string
+}
+
+const MODE_SYNC_NOTE = 'Run this in your starter repository to keep your local MODE file aligned.'
+
+const ASSISTANT_MODE_META: Readonly<Record<AssistantMode, AssistantModeMeta>> = {
+  learn: {
+    stageLabel: 'Learn',
+    policyBadge: 'AI allowed',
+    tone: 'neutral',
+    guidance:
+      'Bring your own AI assistant while reading concepts, exploring ideas, and reviewing notes.',
+  },
+  build: {
+    stageLabel: 'Build',
+    policyBadge: 'AI allowed',
+    tone: 'neutral',
+    guidance:
+      'Bring your own AI assistant while building and working through this practice exercise.',
+  },
+  outage: {
+    stageLabel: 'Outage',
+    policyBadge: 'AI off',
+    tone: 'accent',
+    guidance:
+      'Turn AI assistants off during this outage or final and diagnose the failure yourself.',
+  },
+  debrief: {
+    stageLabel: 'Debrief',
+    policyBadge: 'AI off',
+    tone: 'accent',
+    guidance:
+      'Keep AI assistants off while writing your blameless postmortem from your own notes and evidence.',
+  },
+  rematch: {
+    stageLabel: 'Rematch',
+    policyBadge: 'AI on for rematch',
+    tone: 'success',
+    guidance:
+      'AI is back on for the rematch. Feed the evidence bundle to your own assistant and compare its diagnosis with yours.',
+  },
+  prevent: {
+    stageLabel: 'Prevention',
+    policyBadge: 'AI on for prevention',
+    tone: 'success',
+    guidance:
+      'AI is on while you build and verify the guardrail commit that catches this outage early.',
+  },
+}
+
+function practiceModeForAttempt(attempt: Attempt | null): AssistantMode {
+  if (attempt === null) return 'learn'
+  switch (attempt.state.status) {
+    case 'not_started':
+    case 'graded':
+    case 'abandoned':
+      return 'learn'
+    case 'running':
+    case 'submitted':
+      return 'build'
+    default:
+      return assertNever(attempt.state)
+  }
+}
+
+function practiceAssistantMode(phase: ExerciseState['phase']): AssistantMode {
+  switch (phase.status) {
+    case 'idle':
+      return 'learn'
+    case 'starting':
+    case 'loading':
+      return practiceModeForAttempt(phase.previous)
+    case 'active':
+      return practiceModeForAttempt(phase.attempt)
+    case 'restarting':
+    case 'submitting':
+      return 'build'
+    default:
+      return assertNever(phase)
+  }
+}
+
+function finalAssistantMode(exercise: ExerciseState): AssistantMode {
+  if (isRunningAttempt(exercise)) return 'outage'
+  switch (exercise.debrief.stage) {
+    case 'outage':
+      return 'outage'
+    case 'debrief':
+      return 'debrief'
+    case 'rematch':
+      return 'rematch'
+    case 'prevention':
+      return 'prevent'
+    case 'closed':
+      return 'learn'
+    default:
+      return assertNever(exercise.debrief)
+  }
+}
+
+function deriveAssistantMode(pressure: Pressure, exercise: ExerciseState): AssistantMode {
+  switch (pressure) {
+    case 'practice':
+      return practiceAssistantMode(exercise.phase)
+    case 'module_final':
+    case 'act_final':
+      return finalAssistantMode(exercise)
+    default:
+      return assertNever(pressure)
+  }
+}
+
+type CopyFeedback =
+  | { readonly status: 'idle' }
+  | { readonly status: 'copied'; readonly command: string }
+  | { readonly status: 'unavailable'; readonly command: string }
+
+function AssistantModeBanner({ mode }: { readonly mode: AssistantMode }) {
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback>({ status: 'idle' })
+  const headingId = useId()
+  const meta = ASSISTANT_MODE_META[mode]
+  const command = `make mode/${mode}`
+  const isCopied = copyFeedback.status === 'copied' && copyFeedback.command === command
+  const isUnavailable = copyFeedback.status === 'unavailable' && copyFeedback.command === command
+
+  const copyCommand = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(command)
+        setCopyFeedback({ status: 'copied', command })
+        return
+      }
+      setCopyFeedback({ status: 'unavailable', command })
+    } catch {
+      setCopyFeedback({ status: 'unavailable', command })
+    }
+  }
+
+  return (
+    <Card as="section" aria-labelledby={headingId}>
+      <div className={styles.normBanner}>
+        <div className={styles.sectionHeader}>
+          <div className={styles.normHeader}>
+            <Heading level={2} size="sm" id={headingId}>
+              AI rules MODE: <span className={styles.mono}>{mode}</span>
+            </Heading>
+            <Badge tone={meta.tone}>{meta.policyBadge}</Badge>
+          </div>
+          <Badge tone="neutral">Stage: {meta.stageLabel}</Badge>
+        </div>
+        <p className={styles.notice}>
+          {meta.guidance} {MODE_SYNC_NOTE}
+        </p>
+        <div className={styles.actions}>
+          <code className={styles.mono}>{command}</code>
+          <Button variant="secondary" size="small" onClick={() => void copyCommand()}>
+            {isCopied ? 'Copied' : `Copy ${command}`}
+          </Button>
+        </div>
+        {(isCopied || isUnavailable) && (
+          <p className={styles.notice} aria-live="polite">
+            {isCopied
+              ? `Copied ${command} to your clipboard.`
+              : `Clipboard unavailable — copy ${command} manually.`}
+          </p>
+        )}
+      </div>
+    </Card>
+  )
+}
+
 export function ExerciseView({
   entry,
   exercise,
@@ -251,6 +446,7 @@ export function ExerciseView({
   const isPaused = exercise.phase.status === 'active' && exercise.phase.pause.status === 'paused'
   const isPractice = entry.exercise.pressure === 'practice'
   const isFinal = !isPractice
+  const assistantMode = deriveAssistantMode(entry.exercise.pressure, exercise)
   const elapsedMs = selectEffectiveElapsedMs(exercise, now)
   const remaining = selectRemainingRestarts(exercise)
   const hints = isPractice ? (providedHints ?? hintsForExercise(entry)) : []
@@ -375,6 +571,8 @@ export function ExerciseView({
           </div>
         </Card>
       )}
+
+      <AssistantModeBanner mode={assistantMode} />
 
       {carriedOver && (
         <HandoffCard

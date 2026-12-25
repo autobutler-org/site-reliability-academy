@@ -1,4 +1,8 @@
-import { err } from '@sra/domain/result'
+import { CommitShaSchema } from '@sra/domain/contract'
+import { parseFavorId } from '@sra/domain/favors'
+import { parseAttemptId, parseExerciseId, parseStakeholderId } from '@sra/domain/ids'
+import { parseWith } from '@sra/domain/parse'
+import { err, isOk, type Result } from '@sra/domain/result'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
@@ -13,6 +17,11 @@ const SIGN_IN_URL = 'https://api.example.test/auth/github'
 const GAME_KEY = 'feauxbernetes:v1'
 const SIGNED_OUT = { kind: 'err', error: { code: 'unauthorized', message: 'Sign in required' } }
 const OFFLINE = { code: 'network', message: 'The network is down' } as const
+
+function must<T>(result: Result<T, unknown>): T {
+  if (!isOk(result)) throw new Error('Expected valid test fixture')
+  return result.value
+}
 
 const createFakeStorage = (): StorageLike & { readonly data: Record<string, string> } => {
   const data: Record<string, string> = {
@@ -66,6 +75,9 @@ describe('the account page', () => {
       screen.queryByRole('heading', { name: 'Billing and entitlements' })
     ).not.toBeInTheDocument()
     expect(
+      screen.queryByRole('heading', { name: 'GitHub starter repository' })
+    ).not.toBeInTheDocument()
+    expect(
       screen.getByText(/never stores cloud credentials, kubeconfigs or AI keys/)
     ).toBeInTheDocument()
     expect(storage.data[APP_STATE_KEY]).toBeUndefined()
@@ -115,7 +127,7 @@ describe('the account page', () => {
     expect(await axeViolations()).toEqual([])
   })
 
-  it('shows no billing panel to a visitor who is not signed in', async () => {
+  it('shows no billing or repository setup panel to a visitor who is not signed in', async () => {
     const client = createMemoryApiClient()
     await client.logout()
     renderAccount(client, SIGN_IN_URL)
@@ -124,6 +136,51 @@ describe('the account page', () => {
     expect(
       screen.queryByRole('heading', { name: 'Billing and entitlements' })
     ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'GitHub starter repository' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows a signed-in learner their GitHub starter repository status and keeps tokens out of storage', async () => {
+    const now = Date.UTC(2026, 11, 25, 15, 0, 0)
+    const { storage } = await signedInPage(
+      createMemoryApiClient({
+        fork: {
+          status: 'connected',
+          repo: 'local-learner/sre-academy-template',
+          lastSyncedAt: now - 60_000,
+        },
+        gradeRecords: [
+          {
+            component: 'prevention',
+            exerciseId: must(parseExerciseId('outage-3-1')),
+            outcome: 'passed',
+            commitSha: must(parseWith(CommitShaSchema)('abcdef1'.padEnd(40, '0'))),
+            gradedBy: 'api',
+            gradedAt: now - 120_000,
+          },
+        ],
+        favors: [
+          {
+            id: must(parseFavorId('favor-1')),
+            attemptId: must(parseAttemptId('attempt-1')),
+            coworkerId: must(parseStakeholderId('alex-chen')),
+            ask: 'PR #7: Add alert inhibition rule',
+            outcome: 'helped',
+            recordedAt: now - 180_000,
+          },
+        ],
+        now: () => now,
+      })
+    )
+
+    const repoCard = within(screen.getByRole('region', { name: 'GitHub starter repository' }))
+    expect(await repoCard.findByText('Connected')).toBeInTheDocument()
+    expect(repoCard.getByText('local-learner/sre-academy-template')).toBeInTheDocument()
+    expect(repoCard.getByText('abcdef1')).toBeInTheDocument()
+    expect(repoCard.getByText('PR #7: Add alert inhibition rule')).toBeInTheDocument()
+    expect(JSON.stringify(storage.data)).not.toMatch(/csrf|token|sre-academy-template/i)
+    expect(await axeViolations()).toEqual([])
   })
 
   it.each(['Sign out', 'Sign out of all devices'])(

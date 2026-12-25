@@ -14,6 +14,7 @@ import {
 import { Button, Card, Dialog, Field, Heading, Link } from '../ui'
 import styles from './AccountPage.module.css'
 import { BillingPanel } from './BillingPanel'
+import { RepoSetupCard } from './RepoSetupCard'
 
 type SignedInSession = Extract<SessionState, { readonly status: 'signed_in' }>
 
@@ -119,6 +120,8 @@ function SignedIn({ session }: { readonly session: SignedInSession }) {
           </div>
         </div>
       </Card>
+
+      <RepoSetupCard />
 
       <section aria-labelledby="account-sessions" className={styles.section}>
         <Heading level={2} id="account-sessions">
