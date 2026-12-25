@@ -63,6 +63,9 @@ describe('the account page', () => {
     expect(screen.getByText(/This copy of the academy has no accounts/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Sign in with GitHub' })).not.toBeInTheDocument()
     expect(
+      screen.queryByRole('heading', { name: 'Billing and entitlements' })
+    ).not.toBeInTheDocument()
+    expect(
       screen.getByText(/never stores cloud credentials, kubeconfigs or AI keys/)
     ).toBeInTheDocument()
     expect(storage.data[APP_STATE_KEY]).toBeUndefined()
@@ -95,6 +98,32 @@ describe('the account page', () => {
     expect(storage.data[APP_STATE_KEY]).toBeDefined()
     expect(JSON.stringify(storage.data)).not.toMatch(/csrf|token/i)
     expect(await axeViolations()).toEqual([])
+  })
+
+  it('shows a signed-in learner their entitlements and the billing actions', async () => {
+    const { storage } = await signedInPage(
+      createMemoryApiClient({
+        entitlements: [{ capability: 'office_hours', grantedAt: 0 }],
+      })
+    )
+
+    const billing = within(screen.getByRole('region', { name: 'Billing and entitlements' }))
+    expect(await billing.findByText('office_hours')).toBeInTheDocument()
+    expect(billing.getByText('Active')).toBeInTheDocument()
+    expect(billing.getByRole('button', { name: 'Manage billing' })).toBeEnabled()
+    expect(JSON.stringify(storage.data)).not.toMatch(/entitlement|office_hours|billing/i)
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('shows no billing panel to a visitor who is not signed in', async () => {
+    const client = createMemoryApiClient()
+    await client.logout()
+    renderAccount(client, SIGN_IN_URL)
+    await screen.findByRole('link', { name: 'Sign in with GitHub' })
+
+    expect(
+      screen.queryByRole('heading', { name: 'Billing and entitlements' })
+    ).not.toBeInTheDocument()
   })
 
   it.each(['Sign out', 'Sign out of all devices'])(
