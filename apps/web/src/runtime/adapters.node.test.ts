@@ -678,3 +678,78 @@ describe('the labs Act I maps in the outline', () => {
     }
   )
 })
+
+describe('the labs Act II (modules 2.1–2.4) maps in the outline', () => {
+  const outline = must(loadOutline())
+  const act2 = outline.acts[1]
+  if (!act2) throw new Error('Expected Act II in the outline')
+  const playableModules = act2.modules.slice(0, 4)
+  const exerciseIds = playableModules.flatMap((module) => [
+    ...module.lectures.map((lecture) => lecture.exercise.id),
+    module.outage.id,
+  ])
+
+  const activeSymptomsFor = async (exerciseId: ExerciseId): Promise<readonly string[]> => {
+    const entry = findExerciseInCourse(outline, exerciseId)
+    if (!entry) throw new Error(`Expected ${exerciseId} in the outline`)
+    const profile = resolveExerciseRuntimeProfile(entry)
+    const selected = must(selectRuntime(profile.spec, detectBrowserCapabilities()))
+    const active = createLabRuntimeAdapter(selected.runtime, {
+      api: createMemoryApiClient(),
+      profile,
+    })
+    must(await active.adapter.start(makeContext({ exerciseId, spec: profile.spec })))
+    must(await active.adapter.applyBaseline(profile.baseline))
+    must(await active.adapter.injectFault(profile.fault))
+    const faulted = must(await active.adapter.checkSymptom())
+    must(await active.adapter.dispose())
+    return faulted.symptoms
+      .filter((symptom) => symptom.state === 'present')
+      .map((symptom) => symptom.id)
+  }
+
+  it.each(exerciseIds)(
+    '%s selects a browser runtime with simulated telemetry, starts with its fault showing, and can be cleared',
+    async (exerciseId) => {
+      const entry = findExerciseInCourse(outline, exerciseId)
+      if (!entry) throw new Error(`Expected ${exerciseId} in the outline`)
+      const profile = resolveExerciseRuntimeProfile(entry)
+      const selected = must(selectRuntime(profile.spec, detectBrowserCapabilities()))
+      expect(selected.mode).toBe('browser')
+      expect(selected.telemetry).toBe('simulated')
+      expect(selected.runtime).not.toBe('v86-linux')
+
+      const active = createLabRuntimeAdapter(selected.runtime, {
+        api: createMemoryApiClient(),
+        profile,
+      })
+      must(await active.adapter.start(makeContext({ exerciseId, spec: profile.spec })))
+      must(await active.adapter.applyBaseline(profile.baseline))
+      must(await active.adapter.injectFault(profile.fault))
+      const faulted = must(await active.adapter.checkSymptom())
+      expect(faulted.symptoms.some((symptom) => symptom.state === 'present')).toBe(true)
+
+      if (active.kind === 'linux-shell') {
+        expect(active.adapter.getMission()).toMatchObject({
+          id: profile.terminalMissionId,
+          runtime: 'shell',
+        })
+      } else {
+        await clearSymptoms(active)
+        const cleared = must(await active.adapter.checkSymptom())
+        expect(cleared.symptoms.filter((symptom) => symptom.state === 'present')).toEqual([])
+      }
+      must(await active.adapter.dispose())
+    }
+  )
+
+  it('gives the module 2.4 rematch genuinely different active symptoms from module 2.2', async () => {
+    const symptoms22 = await activeSymptomsFor(must(parseExerciseId('outage-2-2')))
+    const symptoms24 = await activeSymptomsFor(must(parseExerciseId('outage-2-4')))
+
+    expect(symptoms22.length).toBeGreaterThan(0)
+    expect(symptoms24.length).toBeGreaterThan(0)
+    expect(symptoms24).not.toEqual(symptoms22)
+    expect(symptoms24.some((symptom) => symptoms22.includes(symptom))).toBe(false)
+  })
+})

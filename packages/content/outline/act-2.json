@@ -9,12 +9,188 @@
       "title": "Reading dashboards, logs and traces; the four golden signals",
       "runsIn": "both",
       "rounds": ["troubleshooting"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-1-1",
+          "title": "The four golden signals and reading dashboards",
+          "brief": "When a page fires, dashboards are where you get your bearings. Four measurements tell you most of what is happening to a service: **latency** (how long requests take), **traffic** (how much demand is arriving), **errors** (how many requests fail) and **saturation** (how full the tightest resource is, such as CPU, memory or a connection pool). Together they are called the four golden signals.\n\nRead each signal with care. Averages hide pain: if ninety-five percent of requests finish in 50 ms and five percent take five seconds, the average still looks calm while one customer in twenty gives up. Read tail percentiles (p95, p99) instead, and separate the latency of failed requests from successful ones — a fast 500 error makes overall latency look better, not worse.\n\nA dashboard only means something next to a baseline. Zero traffic is not the same as healthy traffic; it often means requests stopped reaching the service at all. And a spike on a resource graph may be a nightly backup or a batch job that ran at the same hour yesterday. Before chasing a red graph, ask two questions: did it move when the symptom started, and is it on the path of the failing requests?\n\nIn the practice exercise, checkout is spinning and some customers see payment failures while editing and saving still work. Open the dashboards, check where the time is spent, and place the failure on the hop responsible.",
+          "quiz": [
+            {
+              "id": "golden-signals",
+              "prompt": "Which four measurements make up the four golden signals?",
+              "options": [
+                {
+                  "id": "four-signals",
+                  "label": "Latency, traffic, errors and saturation"
+                },
+                {
+                  "id": "hardware",
+                  "label": "CPU, memory, disk and network bandwidth"
+                },
+                {
+                  "id": "deploy",
+                  "label": "Deploys, rollbacks, restarts and alerts"
+                }
+              ],
+              "correctOptionId": "four-signals",
+              "explanation": "Latency, traffic, errors and saturation capture what users experience and how close a service is to running out of room."
+            },
+            {
+              "id": "tail-latency",
+              "prompt": "Why can an average latency chart look calm while customers report that the site feels slow?",
+              "options": [
+                {
+                  "id": "averages-hide",
+                  "label": "Many fast requests pull the average down and hide a slow tail that a real slice of users waits through"
+                },
+                {
+                  "id": "clock-skew",
+                  "label": "Averages are only updated once a day"
+                },
+                {
+                  "id": "no-errors",
+                  "label": "Latency charts only count requests that returned an error"
+                }
+              ],
+              "correctOptionId": "averages-hide",
+              "explanation": "Percentiles such as p95 and p99 show what the slowest users actually experience, instead of letting fast responses mask them."
+            },
+            {
+              "id": "same-yesterday",
+              "prompt": "During an outage, a database CPU graph is elevated, and the baseline shows the same climb at the same hour yesterday. What is the best next step?",
+              "options": [
+                {
+                  "id": "restart-db",
+                  "label": "Restart the database immediately to clear the CPU spike"
+                },
+                {
+                  "id": "check-other-signals",
+                  "label": "Note it as likely routine background load and check signals that actually changed when the symptom began"
+                },
+                {
+                  "id": "ignore-dashboards",
+                  "label": "Stop reading dashboards and roll back the oldest deploy"
+                }
+              ],
+              "correctOptionId": "check-other-signals",
+              "explanation": "Curiosity beats reflex: a signal that looks identical to yesterday rarely explains what broke today."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-1-1",
+            "title": "Isolate slowness from dashboards and time splits",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving editor, save, search and checkout at normal latency"
+              },
+              "fault": {
+                "kind": "checkout-latency-spike",
+                "target": "hop/billing",
+                "parameters": {}
+              },
+              "scenarioId": "checkout-spins"
+            }
+          }
+        },
+        {
+          "id": "lecture-2-1-2",
+          "title": "Logs and traces: following one request across services",
+          "brief": "Dashboards tell you that something changed and narrow down where to look. They rarely tell you what happened to one customer's action. For that you move to **logs** and **traces**.\n\nA trace follows a single request as it hops from service to service, recording a span for each hop: when it started, how long it waited, and whether it succeeded. Even without a full tracing viewer, well-instrumented services carry the same **request ID** (or correlation ID) on every log line they emit for that request. Searching for that ID across service logs lets you reconstruct the path by hand.\n\nFollow the request all the way to the hop that actually failed. When a front-end service logs `status=502`, it is reporting that something behind it did not return a usable answer. Stopping at the first service that logged a 5xx blames the messenger; reading the matching request ID in downstream logs shows which service timed out, threw or refused the work.\n\nIn the practice exercise, a customer says they were charged and then shown an error page. Trace their account through the logs under `/var/log`, identify the request that failed and the service that failed it, and write both in the incident notes.",
+          "quiz": [
+            {
+              "id": "request-id-purpose",
+              "prompt": "Why do services log the same request ID across every hop of a customer's checkout?",
+              "options": [
+                {
+                  "id": "stitch-hops",
+                  "label": "So you can correlate log lines across different services and follow one request end to end"
+                },
+                {
+                  "id": "compress",
+                  "label": "To reduce the size of rotated log files on disk"
+                },
+                {
+                  "id": "auth",
+                  "label": "To replace authentication between internal services"
+                }
+              ],
+              "correctOptionId": "stitch-hops",
+              "explanation": "A shared request ID turns separate per-service logs into a traceable story of where the request went and where it failed."
+            },
+            {
+              "id": "upstream-502",
+              "prompt": "The web access log shows `status=502` for a customer's checkout request. What should you check next?",
+              "options": [
+                {
+                  "id": "blame-web",
+                  "label": "Stop looking, because web logged the 502 so web must be the broken service"
+                },
+                {
+                  "id": "follow-downstream",
+                  "label": "Search for the same request ID in downstream service logs to see which service logged the underlying error"
+                },
+                {
+                  "id": "delete-logs",
+                  "label": "Clear web's log file so newer errors are easier to read"
+                }
+              ],
+              "correctOptionId": "follow-downstream",
+              "explanation": "A 502 means web passed along a failure from behind it. Follow the request ID downstream until you reach the service that generated the failure."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-1-2",
+            "title": "Follow one request across service logs",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-checkout-logs",
+                "description": "An Inkwell host with web, billing and payments logs and an open incident's notes"
+              },
+              "fault": {
+                "kind": "checkout-request-error",
+                "target": "/var/log",
+                "parameters": {}
+              },
+              "missionId": "log-one-request"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-1",
         "title": "Module 2.1 outage",
-        "summary": "Slowness caused by one dependency"
+        "summary": "Slowness caused by one dependency",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["netpath"],
+          "baseline": {
+            "id": "baseline-inkwell-path",
+            "description": "Inkwell's request path serving editor, save, export, checkout and search at normal latency"
+          },
+          "fault": {
+            "kind": "multi-journey-slowness",
+            "target": "hop/database",
+            "parameters": {}
+          },
+          "scenarioId": "everything-writes-slowly"
+        }
       }
     },
     {
@@ -23,12 +199,180 @@
       "title": "Triage: mitigate first, then explain",
       "runsIn": "both",
       "rounds": ["troubleshooting"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-2-1",
+          "title": "Mitigate first, explain second",
+          "brief": "When customers cannot use the product, every minute spent tracing a bug to the exact line of code is another minute of error budget burned. The first job of triage is **mitigation**: stop the user-facing bleeding with the safest reversible move available, then explain why it happened once service is steady.\n\nReversible mitigations — rolling back a recent release, turning off a feature flag, draining a bad node or shifting traffic away from an unhealthy region — are fast because they return the system to a state that was known to work. Before you change state, take ten seconds to note what you see (the active version, which symptoms are firing, key timestamps) so the evidence is still there when you write the postmortem.\n\nMitigating well also means knowing when to ask for help. If a quick check does not narrow the problem or you are touching a service you do not own, paging the service owner or a second pair of eyes is good engineering judgment. Solo heroics take longer, miss obvious clues and burn people out; escalating early protects both customers and the team.\n\nIn the practice exercise, customer-facing symptoms are active in the cluster. Check the symptom table and cluster status, record what you observe in your notes, and restore healthy service.",
+          "quiz": [
+            {
+              "id": "mitigate-order",
+              "prompt": "Errors jump right after a release rolls out. Which order protects users and still lets you learn what broke?",
+              "options": [
+                {
+                  "id": "debug-first",
+                  "label": "Keep the broken release live until you find the exact line of code that caused it"
+                },
+                {
+                  "id": "note-rollback-explain",
+                  "label": "Capture key symptoms and version info, roll back to restore service, then investigate the cause calmly"
+                },
+                {
+                  "id": "rollback-no-notes",
+                  "label": "Roll back silently and skip looking into why it failed"
+                }
+              ],
+              "correctOptionId": "note-rollback-explain",
+              "explanation": "Mitigate user impact first with a reversible rollback, while keeping enough observations to explain the failure afterward."
+            },
+            {
+              "id": "escalate-early",
+              "prompt": "You have spent ten minutes investigating an unfamiliar service during an active outage and your first two checks did not explain the failure. What should you do?",
+              "options": [
+                {
+                  "id": "page-owner",
+                  "label": "Escalate to the owning team or a colleague now and share what you have already ruled out"
+                },
+                {
+                  "id": "solo-hero",
+                  "label": "Keep working alone until you solve it so you do not bother anyone"
+                },
+                {
+                  "id": "restart-all",
+                  "label": "Restart every service in the cluster one by one"
+                }
+              ],
+              "correctOptionId": "page-owner",
+              "explanation": "Escalating early with clear observations shortens the outage and is always stronger than solo heroics."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-2-1",
+            "title": "Mitigate a degraded service in the cluster",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-billing-v2",
+                "description": "billing@2.0.0 running 2 healthy copies",
+                "parameters": {
+                  "app": "billing",
+                  "version": "2.0.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "service-degraded",
+                "target": "deployment/billing",
+                "parameters": {
+                  "version": "2.1.0"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-2-2-2",
+          "title": "Testing hypotheses instead of following a checklist",
+          "brief": "A checklist is a floor, not a ceiling. Checklists catch the failure modes someone already predicted; real outages arrive with misleading clues, partial rollouts, stale caches and coincidental deploys. **Curiosity over procedure** means treating every guess as a hypothesis to test against evidence.\n\nA useful hypothesis is falsifiable: \"If a half-finished deploy is serving the old pricing page, then querying `web` directly will return the old price on at least one copy.\" One quick probe either confirms that story or rules it out completely, saving you from rolling back a service that is already healthy.\n\nAlways compare what is broken against what is working. If one region sees stale data while another sees fresh data, or one feature fails while another on the same host works, ask what differs between those two paths. Intermediate hops — caches, proxies, load balancers and DNS resolvers — hold state of their own and can stay wrong even when every application container is healthy.\n\nIn the practice exercise, some customers see one price on the pricing page and get charged another at checkout. Test your hypotheses across the hops on the request path before deciding where the fault lives.",
+          "quiz": [
+            {
+              "id": "falsifiable-hypothesis",
+              "prompt": "What makes a triage hypothesis genuinely useful under pressure?",
+              "options": [
+                {
+                  "id": "predicts-check",
+                  "label": "It predicts a specific observation that can quickly confirm or rule it out"
+                },
+                {
+                  "id": "matches-last-week",
+                  "label": "It matches whatever caused last week's outage"
+                },
+                {
+                  "id": "avoids-tools",
+                  "label": "It lets you act without checking dashboards or probes"
+                }
+              ],
+              "correctOptionId": "predicts-check",
+              "explanation": "A good hypothesis tells you what observation would disprove it, so each check narrows the search space."
+            },
+            {
+              "id": "healthy-web-stale-page",
+              "prompt": "Every copy of `web` answers with the new pricing page when probed directly, yet customers in two regions still receive the old page. Where do you look next?",
+              "options": [
+                {
+                  "id": "redeploy-web",
+                  "label": "Redeploy `web` again until the old page disappears"
+                },
+                {
+                  "id": "check-hops-in-front",
+                  "label": "Inspect stateful hops in front of `web`, such as an edge cache or CDN"
+                },
+                {
+                  "id": "blame-browser",
+                  "label": "Assume every affected customer forgot to refresh their browser"
+                }
+              ],
+              "correctOptionId": "check-hops-in-front",
+              "explanation": "Probing `web` directly ruled out a stuck rollout. The next place to look is the caching layer between `web` and the customer."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-2-2",
+            "title": "Rule out a rollout hypothesis from evidence",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving current pricing across all regions"
+              },
+              "fault": {
+                "kind": "inconsistent-pricing-page",
+                "target": "hop/edge",
+                "parameters": {}
+              },
+              "scenarioId": "old-price"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-2",
         "title": "Module 2.2 outage",
-        "summary": "A bad release; roll it back"
+        "summary": "A bad release; roll it back",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["feauxbernetes"],
+          "baseline": {
+            "id": "baseline-web-v1",
+            "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+            "parameters": {
+              "app": "web",
+              "version": "1.2.0",
+              "copies": "2"
+            }
+          },
+          "fault": {
+            "kind": "release-degraded",
+            "target": "deployment/web",
+            "parameters": {
+              "version": "1.3.0"
+            }
+          }
+        }
       }
     },
     {
@@ -37,12 +381,196 @@
       "title": "Incident roles and communication",
       "runsIn": "both",
       "rounds": ["incident"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-3-1",
+          "title": "Incident roles, delegation and knowing when to escalate",
+          "brief": "When an incident spans more than one team, the hard part is rarely typing the fix — it is keeping everyone pointed in the same direction without stepping on each other or leaving customers in the dark. Clear **incident roles** split the work so no single person has to hold everything at once.\n\nThe **Incident Commander** owns coordination, pacing and decisions, and deliberately stays out of hands-on debugging. The moment the commander opens a terminal to chase a query, nobody is watching the clock, tracking hypotheses or noticing that support has not heard an update in twenty minutes. The **Operations Lead** drives technical triage and mitigation. The **Communications Lead** keeps stakeholders and the status page current. The **Scribe** records timestamps, findings and decisions as they happen.\n\nGood commanders delegate and escalate early. Bringing in the database on-call or another team's engineer when the clues cross a boundary is cheaper than letting one responder guess alone, and handing off a long shift before fatigue sets in protects judgment. Nobody gets extra credit for heroics.\n\nIn the practice exercise, enable scripted stakeholders in the attempt panel, coordinate in the incident room while inspecting the cluster, and restore healthy service.",
+          "quiz": [
+            {
+              "id": "ic-no-debug",
+              "prompt": "Why does the Incident Commander avoid hands-on debugging during a multi-team outage?",
+              "options": [
+                {
+                  "id": "keep-big-picture",
+                  "label": "So someone stays focused on coordination, decisions, communication cadence and when to escalate or hand off"
+                },
+                {
+                  "id": "no-access",
+                  "label": "Because Incident Commanders are not allowed to read logs or dashboards"
+                },
+                {
+                  "id": "slower",
+                  "label": "Because only one engineer is permitted to look at telemetry at a time"
+                }
+              ],
+              "correctOptionId": "keep-big-picture",
+              "explanation": "If the commander dives into debugging, coordination stops: updates slip, work gets duplicated and escalations happen too late."
+            },
+            {
+              "id": "cross-team-escalate",
+              "prompt": "Telemetry points into a service owned by another team, and you are not sure whether a mitigation there is safe. What is the strongest move?",
+              "options": [
+                {
+                  "id": "page-owning-team",
+                  "label": "Page the owning team early and share the symptoms and evidence you already gathered"
+                },
+                {
+                  "id": "guess-alone",
+                  "label": "Try changes on their service yourself so you can resolve the incident solo"
+                },
+                {
+                  "id": "wait-quietly",
+                  "label": "Wait an hour to see if the symptom clears on its own"
+                }
+              ],
+              "correctOptionId": "page-owning-team",
+              "explanation": "Escalating across team boundaries with clear evidence is faster and safer than solo heroics."
+            },
+            {
+              "id": "scribe-role",
+              "prompt": "What does the Scribe capture during an incident?",
+              "options": [
+                {
+                  "id": "timeline-decisions",
+                  "label": "Timestamps, observations, hypotheses tested, decisions and open questions for handoffs and the postmortem"
+                },
+                {
+                  "id": "blame-list",
+                  "label": "Which engineer introduced the bug so leadership can follow up"
+                },
+                {
+                  "id": "only-final-fix",
+                  "label": "Only the final command that fixed the outage"
+                }
+              ],
+              "correctOptionId": "timeline-decisions",
+              "explanation": "A live timeline prevents repeating failed checks, makes shift handoffs accurate and feeds the blameless postmortem."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-3-1",
+            "title": "Coordinate recovery in the incident room",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-web-v1",
+                "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+                "parameters": {
+                  "app": "web",
+                  "version": "1.2.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "box-offline",
+                "target": "box-b",
+                "parameters": {}
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-2-3-2",
+          "title": "Writing status updates and clean handoffs",
+          "brief": "Silence during an outage turns a technical problem into a trust problem. Support queues fill up, executives ping engineers in private messages and customers assume nobody noticed. A calm, regular **status-page update** lowers the temperature for everyone.\n\nA good customer-facing update uses plain words rather than internal jargon. Say what customers cannot do and since when, say what still works or is safe, stick strictly to confirmed facts, and promise the **time of the next update** rather than guessing when the fix will land. Even if nothing new has been found by that clock time, send the update anyway so people know the team is still on it.\n\nMatch the status phase to reality: `Investigating` once impact is confirmed, `Identified` when you know what is causing it, `Monitoring` after a mitigation is in place and you are watching it hold, and `Resolved` only after symptom checks confirm recovery. When passing an active incident to the next shift, write a handoff covering current state, actions already taken, open items with owners, and confirm explicitly that the incoming commander has accepted command.\n\nIn the practice exercise, enable scripted stakeholders, investigate customer reports of a partial outage on the request path, publish structured status updates in the incident room, and place and name the failure.",
+          "quiz": [
+            {
+              "id": "next-update-time",
+              "prompt": "Why should a status-page update promise the time of the next update instead of an uncertain ETA for the fix?",
+              "options": [
+                {
+                  "id": "keep-promises",
+                  "label": "You can always keep a communication promise, whereas a guessed fix time erodes trust when investigation takes longer"
+                },
+                {
+                  "id": "hide-work",
+                  "label": "Because customers do not care whether the service is recovering"
+                },
+                {
+                  "id": "shorter-text",
+                  "label": "Because status pages do not allow sentences longer than one line"
+                }
+              ],
+              "correctOptionId": "keep-promises",
+              "explanation": "Promising when you will speak next sets clear expectations without speculating about an unknown recovery time."
+            },
+            {
+              "id": "when-resolved",
+              "prompt": "When should you publish a `Resolved` status-page update?",
+              "options": [
+                {
+                  "id": "before-starting",
+                  "label": "As soon as you form a hypothesis about the cause"
+                },
+                {
+                  "id": "after-checks-clear",
+                  "label": "Only after customer-facing symptoms and health checks confirm the service has recovered"
+                },
+                {
+                  "id": "never",
+                  "label": "Wait until the postmortem is published a week later"
+                }
+              ],
+              "correctOptionId": "after-checks-clear",
+              "explanation": "Calling an outage resolved while symptoms are still active forces a retraction and confuses customers and support."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-3-2",
+            "title": "Communicate status during a partial outage",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving search and editor requests normally"
+              },
+              "fault": {
+                "kind": "partial-feature-outage",
+                "target": "hop/search",
+                "parameters": {}
+              },
+              "scenarioId": "search-unavailable"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-3",
         "title": "Module 2.3 outage",
-        "summary": "An incident across teams, with status updates due"
+        "summary": "An incident across teams, with status updates due",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["feauxbernetes"],
+          "baseline": {
+            "id": "baseline-web-v1",
+            "description": "web@1.2.0 running 2 healthy copies across Box A and Box B",
+            "parameters": {
+              "app": "web",
+              "version": "1.2.0",
+              "copies": "2"
+            }
+          },
+          "fault": {
+            "kind": "zone-failure",
+            "target": "box-a",
+            "parameters": {}
+          }
+        }
       }
     },
     {
@@ -51,12 +579,188 @@
       "title": "Postmortems and learning from failure",
       "runsIn": "both",
       "rounds": ["incident", "behavioral"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-4-1",
+          "title": "Blameless postmortems and contributing factors",
+          "brief": "An outage is expensive tuition. A **blameless postmortem** is how a team keeps what it paid for. Blamelessness does not mean ignoring mistakes; it starts from the premise that engineers acted reasonably given the information, tools and pressures in front of them at the time. Asking \"who forgot?\" stops the inquiry at a person and teaches people to hide bad news. Asking \"what conditions made this possible, bigger or longer?\" surfaces weaknesses in tests, rollouts, dashboards or alerts that the team can actually fix.\n\nReal outages rarely have one root cause. They have a **trigger** (the event that tipped the system over at a specific minute) and several **contributing factors** (conditions that were true before the trigger and are still true after mitigation, such as a missing canary check or an unmonitored dependency). Write the timeline from facts — what was observed, decided and done, in time order — without hindsight words like \"should have\", \"careless\" or \"human error\".\n\nClose every postmortem with concrete **action items**: one named owner, a specific system change tied to a contributing factor, a verifiable \"done when\" check someone else can run, and a due date. \"Be more careful during deploys\" is not an action item; \"add a CI check that fails the build when a readiness probe path returns 404\" is.\n\nIn the practice exercise, checkout failed for a stretch after two o'clock in a host's rotated logs. Separate the error that started then from the warning that ran all day, and record the real code in the incident notes as you would for a factual timeline.",
+          "quiz": [
+            {
+              "id": "why-blameless",
+              "prompt": "Why does a blameless postmortem refuse to stop at \"human error\" as a cause?",
+              "options": [
+                {
+                  "id": "finds-system-gaps",
+                  "label": "Blaming a person stops learning before you uncover the system, tooling and process gaps that made the failure possible"
+                },
+                {
+                  "id": "no-accountability",
+                  "label": "Because nobody is responsible for improving the system afterward"
+                },
+                {
+                  "id": "legal-only",
+                  "label": "Only to make the document shorter to read"
+                }
+              ],
+              "correctOptionId": "finds-system-gaps",
+              "explanation": "Focusing on system conditions rather than blame produces concrete safeguards and keeps engineers willing to share what really happened."
+            },
+            {
+              "id": "trigger-vs-factor",
+              "prompt": "How does a contributing factor differ from a trigger?",
+              "options": [
+                {
+                  "id": "conditions-vs-spark",
+                  "label": "A trigger sets the outage off at a moment in time; a contributing factor is a standing condition that made it possible, larger or longer"
+                },
+                {
+                  "id": "same-thing",
+                  "label": "They are two names for the same event"
+                },
+                {
+                  "id": "only-hardware",
+                  "label": "Contributing factors are always hardware failures"
+                }
+              ],
+              "correctOptionId": "conditions-vs-spark",
+              "explanation": "Rolling back removes the trigger, while addressing contributing factors reduces the chance or blast radius of the next incident."
+            },
+            {
+              "id": "strong-action-item",
+              "prompt": "Which of these is a well-written postmortem action item?",
+              "options": [
+                {
+                  "id": "more-careful",
+                  "label": "Engineers should be more careful before deploying on Fridays"
+                },
+                {
+                  "id": "owned-verifiable",
+                  "label": "Alex adds a CI check for missing config keys by May 12, done when a missing key fails the build"
+                },
+                {
+                  "id": "improve-reliability",
+                  "label": "Team improves web reliability next quarter"
+                }
+              ],
+              "correctOptionId": "owned-verifiable",
+              "explanation": "A real action item names one owner, a concrete system change, a due date and a check someone else can verify."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-4-1",
+            "title": "Separate signal from noise for a timeline",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-billing-logs",
+                "description": "An Inkwell host with rotated billing logs and an open incident's notes"
+              },
+              "fault": {
+                "kind": "timeline-log-triage",
+                "target": "/var/log/billing",
+                "parameters": {}
+              },
+              "missionId": "log-what-broke"
+            }
+          }
+        },
+        {
+          "id": "lecture-2-4-2",
+          "title": "Action items, rematches and proving the learning stuck",
+          "brief": "Writing a postmortem is only half the loop. A document nobody reads and action items nobody tracks do not stop the same class of outage from coming back a month later. Carrying open action items and handoff notes into the next shift keeps follow-through visible.\n\nFrom Act II onward, passing an outage opens two follow-up stages in the console: **Debrief** (your blameless postmortem, written without AI while the evidence is fresh) and **Rematch**. In the debrief rematch, your AI assistant comes back on: you hand it the scrubbed incident evidence bundle and record where it was faster and where it was confidently wrong, compared only with your own no-AI run — never against other learners.\n\nThe hardest test of whether a lesson stuck is meeting an old failure class **in disguise**: different symptoms, a narrow slice of affected users, or an unrelated noisy metric climbing at the exact same minute. Memorizing the steps from an earlier incident will not clear it; working from the current telemetry and checking each hypothesis will.\n\nIn the practice exercise, a host's web configuration drifted after a recent change while last night's backup sits on disk. Compare the live file with the backup, restore only the changed setting without clobbering the version line, and verify all checks clear.",
+          "quiz": [
+            {
+              "id": "rematch-comparison",
+              "prompt": "What are you comparing when you run the debrief rematch with your AI assistant?",
+              "options": [
+                {
+                  "id": "self-vs-ai",
+                  "label": "Your own no-AI investigation against what your assistant concluded from the same scrubbed evidence"
+                },
+                {
+                  "id": "leaderboard",
+                  "label": "Your resolution time against a public leaderboard of other learners"
+                },
+                {
+                  "id": "skip-postmortem",
+                  "label": "Whether the assistant can write your postmortem before you do"
+                }
+              ],
+              "correctOptionId": "self-vs-ai",
+              "explanation": "The rematch calibrates your judgment about where an assistant saves time and where it states unsupported conclusions, compared only with your own run."
+            },
+            {
+              "id": "disguised-repeat",
+              "prompt": "A familiar failure class returns under different symptoms and alongside an unrelated CPU spike. What shows the mental model actually stuck?",
+              "options": [
+                {
+                  "id": "replay-old-steps",
+                  "label": "Running the exact rollback button from the previous incident without reading today's signals"
+                },
+                {
+                  "id": "follow-evidence",
+                  "label": "Tracing today's symptoms from dashboards and logs, ruling out the distraction, and identifying the failing hop from evidence"
+                },
+                {
+                  "id": "chase-cpu",
+                  "label": "Focusing solely on the CPU spike because it is the largest number on screen"
+                }
+              ],
+              "correctOptionId": "follow-evidence",
+              "explanation": "Memorized steps break when symptoms change; reasoning from current evidence catches the repeat even in disguise."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-4-2",
+            "title": "Audit a config change against its backup",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-web-config",
+                "description": "An Inkwell host with live web.conf and last night's backup"
+              },
+              "fault": {
+                "kind": "config-drift-triage",
+                "target": "/etc/inkwell/web.conf",
+                "parameters": {}
+              },
+              "missionId": "config-bad-line"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-4",
         "title": "Module 2.4 outage",
-        "summary": "A repeat of 2.2 in disguise"
+        "summary": "A repeat of 2.2 in disguise",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["netpath"],
+          "baseline": {
+            "id": "baseline-inkwell-path",
+            "description": "Inkwell's request path serving all plans and pages at normal error rates"
+          },
+          "fault": {
+            "kind": "segmented-editor-errors",
+            "target": "hop/web",
+            "parameters": {}
+          },
+          "scenarioId": "team-plan-errors"
+        }
       }
     },
     {
