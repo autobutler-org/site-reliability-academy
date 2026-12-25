@@ -119,6 +119,11 @@ function ActSection({
             ? `${progress.modulesPassed} of ${plural(progress.moduleCount, 'module', 'modules')} passed`
             : plural(act.modules.length, 'module', 'modules')}
         </p>
+        {progress && (
+          <p className={styles.actMeta}>
+            <RouteLink to={`/acts/${act.id}/review`}>Act {act.number} review</RouteLink>
+          </p>
+        )}
       </div>
 
       {act.modules.length === 0 ? (
