@@ -101,6 +101,61 @@ describe('Act I in the outline', () => {
   })
 })
 
+describe('Act II (modules 2.1–2.4) in the outline', () => {
+  const outline = loadOutline()
+  const actTwoModules = outline.kind === 'ok' ? (outline.value.acts[1]?.modules ?? []) : []
+  const playable = actTwoModules.slice(0, 4)
+  const remaining = actTwoModules.slice(4)
+
+  it('gives modules 2.1–2.4 lectures, each with a written brief, a quiz and a paired practice exercise', () => {
+    expect(playable.map((module) => module.lectures.length)).toEqual([2, 2, 2, 2])
+    expect(
+      playable
+        .flatMap((module) => module.lectures)
+        .filter((lecture) => lecture.brief === undefined || lecture.quiz === undefined)
+        .map((lecture) => lecture.id)
+    ).toEqual([])
+    expect(remaining.map((module) => module.lectures.length)).toEqual([0, 0, 0, 0, 0])
+  })
+
+  it('declares a simulated-telemetry browser runtime on every 2.1–2.4 exercise, and never v86-linux', () => {
+    const exercises = playable.flatMap(exercisesOf)
+
+    expect(exercises).toHaveLength(12)
+    expect(
+      exercises
+        .filter(
+          ({ runtime }) =>
+            runtime === undefined ||
+            runtime.mode !== 'browser' ||
+            runtime.telemetry !== 'simulated' ||
+            runtime.fallbackOrder.includes('v86-linux')
+        )
+        .map((exercise) => exercise.id)
+    ).toEqual([])
+  })
+
+  it('binds modules 2.1–2.4 to existing browser labs and makes 2.4 a real rematch of 2.2', () => {
+    expect(
+      playable.map((module) => [
+        ...new Set(exercisesOf(module).map((exercise) => exercise.runtime?.fallbackOrder.at(-1))),
+      ])
+    ).toEqual([
+      ['netpath', 'linux-shell'],
+      ['feauxbernetes', 'netpath'],
+      ['feauxbernetes', 'netpath'],
+      ['linux-shell', 'netpath'],
+    ])
+
+    const outage22 = playable[1]?.outage.runtime
+    const outage24 = playable[3]?.outage.runtime
+    expect(outage22).toBeDefined()
+    expect(outage24).toBeDefined()
+    expect(outage24?.fallbackOrder).not.toEqual(outage22?.fallbackOrder)
+    expect(outage24?.fault.kind).not.toEqual(outage22?.fault.kind)
+  })
+})
+
 describe('an exercise runtime in the outline', () => {
   it('fails, one line each, on a runtime of another mode and on a field the schema does not know', () => {
     expect(
