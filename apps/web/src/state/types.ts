@@ -8,6 +8,7 @@ import type {
   ExerciseId,
   GitHubIdentity,
   Grade,
+  GradeRecord,
   Learner,
   LectureId,
   LectureQuizChoice,
@@ -250,6 +251,7 @@ export type LectureState = {
 export type AppState = {
   readonly session: SessionState
   readonly grades: readonly Grade[]
+  readonly gradeRecords: readonly GradeRecord[]
   readonly exercises: readonly ExerciseState[]
   readonly videoManifest: VideoManifestState
   readonly lectures: readonly LectureState[]
@@ -318,6 +320,7 @@ export type PersistedAppState = {
   readonly exercises: readonly PersistedExercise[]
   readonly lectures: readonly PersistedLecture[]
   readonly pagingWindow?: PagingWindow
+  readonly gradeRecords?: readonly GradeRecord[]
 }
 
 export type AppEvent =

@@ -1,4 +1,4 @@
-import { parseExerciseId } from '@sra/domain/ids'
+import { parseExerciseId, parseLectureId } from '@sra/domain/ids'
 import { describe, expect, it } from 'vitest'
 
 import { createApiConnection, parseApiConfig } from './config'
@@ -85,6 +85,62 @@ describe('createApiConnection', () => {
       { ...deps, savedAttempts: [started.value] }
     ).client
     expect(await reloaded.getAttempt(started.value.id)).toEqual(started)
+  })
+
+  it('hands the grade records saved in this browser to the in-memory client, after the ones its attempts give', async () => {
+    const deps = { now: () => NOW, fetch: async () => new Response('{}') }
+    const exerciseId = parseExerciseId('outage-1-1')
+    if (exerciseId.kind === 'err') throw new Error('Bad exercise id')
+    const postmortem = {
+      component: 'postmortem',
+      exerciseId: exerciseId.value,
+      outcome: 'passed',
+      commitSha: 'a'.repeat(40),
+      gradedBy: 'api',
+      gradedAt: NOW,
+    } as const
+
+    const first = createApiConnection({ mode: 'memory' }, deps).client
+    const started = await first.startAttempt(exerciseId.value)
+    if (started.kind === 'err') throw new Error(started.error.message)
+    const graded = await first.submitAttempt(started.value.id)
+    if (graded.kind === 'err') throw new Error(graded.error.message)
+
+    const reloaded = createApiConnection(
+      { mode: 'memory' },
+      { ...deps, savedAttempts: [graded.value], savedGradeRecords: [postmortem] }
+    ).client
+    const listed = await reloaded.listGradeRecords()
+    expect(listed.kind === 'ok' && listed.value.grades).toEqual([
+      expect.objectContaining({ component: 'outage', exerciseId: exerciseId.value }),
+      postmortem,
+    ])
+  })
+
+  it('never hands saved records to the HTTP client: the API answers for them', async () => {
+    const lectureId = parseLectureId('lecture-1-1-1')
+    if (lectureId.kind === 'err') throw new Error('Bad lecture id')
+    const connection = createApiConnection(
+      { mode: 'http', baseUrl: 'https://api.example.test' },
+      {
+        now: () => NOW,
+        fetch: async () => new Response('{"grades":[]}'),
+        savedGradeRecords: [
+          {
+            component: 'lecture_quiz',
+            lectureId: lectureId.value,
+            outcome: 'passed',
+            gradedBy: 'api',
+            gradedAt: NOW,
+          },
+        ],
+      }
+    )
+
+    expect(await connection.client.listGradeRecords()).toEqual({
+      kind: 'ok',
+      value: { grades: [] },
+    })
   })
 
   it('gives an HTTP client on the configured base URL, and a sign-in link with no parameters', async () => {

@@ -294,7 +294,7 @@ async function reloadMidOutage(page: Page) {
 
   const saved = await savedAppState(page)
   expect(Object.keys(saved).sort()).toEqual(
-    ['exercises', 'grades', 'learner', 'lectures', 'pagingWindow', 'version'].sort()
+    ['exercises', 'gradeRecords', 'grades', 'learner', 'lectures', 'pagingWindow', 'version'].sort()
   )
   expect(saved['learner']).toBeNull()
   expect(saved['grades']).toEqual([
@@ -630,27 +630,35 @@ test.fixme(
   }
 )
 
-test.fixme(
-  'the act review still lists a committed postmortem after a reload',
-  {
-    annotation: {
-      type: 'gap',
-      description:
-        'Postmortem and lecture-quiz grade records live only in the in-memory client. The client built on a reload restores outage and exercise records from the attempts saved in sra:app:v1, but a postmortem record and its commit are saved nowhere, so the act review shows "No commit-backed artifacts for this act yet." after any reload.',
-    },
-  },
-  async ({ page }) => {
-    await page.goto('./#/exercise/outage-1-1')
-    await page.getByRole('button', { name: 'Start exercise' }).click()
-    await lab(page).getByRole('button', { name: 'Roll back web' }).click()
-    await expect(lab(page).getByText('All simulated cluster symptoms have cleared.')).toBeVisible()
-    await submitAndPass(page)
-    await completeDebrief(page)
-    await backToCourseMap(page)
-    await openActReview(page)
+test('a reload keeps a committed postmortem on the act review and a passed lecture quiz passed', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const quizPassed = page.getByText(
+    `You answered ${lectureOne.quiz.length} of ${lectureOne.quiz.length} questions correctly`
+  )
 
-    await page.reload()
-    const artifacts = page.getByRole('region', { name: 'Portfolio artifacts' })
-    await expect(artifacts.getByRole('listitem')).toContainText(COMMIT_SHA.slice(0, 7))
-  }
-)
+  await page.goto('./#/acts')
+  await passLecture(page, lectureOne, 'kept records')
+
+  await page.goto('./#/exercise/outage-1-1')
+  await page.getByRole('button', { name: 'Start exercise' }).click()
+  await lab(page).getByRole('button', { name: 'Roll back web' }).click()
+  await expect(lab(page).getByText('All simulated cluster symptoms have cleared.')).toBeVisible()
+  await submitAndPass(page)
+  await completeDebrief(page)
+  await backToCourseMap(page)
+  await openActReview(page)
+
+  await page.reload()
+  const artifacts = page.getByRole('region', { name: 'Portfolio artifacts' })
+  await expect(artifacts.getByRole('listitem')).toHaveCount(1)
+  await expect(artifacts.getByRole('listitem')).toContainText('Postmortem')
+  await expect(artifacts.getByRole('listitem')).toContainText(COMMIT_SHA.slice(0, 7))
+
+  await page.goto('./#/acts')
+  await foundations(page).getByRole('link', { name: lectureOne.title, exact: true }).click()
+  await expect(quizPassed).toBeVisible()
+  await page.reload()
+  await expect(quizPassed).toBeVisible()
+})

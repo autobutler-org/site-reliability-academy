@@ -13,6 +13,7 @@ import {
   parseAlertId,
   parseAttemptId,
   parseExerciseId,
+  parseLectureId,
   parseMessageId,
   parseStakeholderId,
 } from '@sra/domain/ids'
@@ -20,7 +21,7 @@ import { err } from '@sra/domain/result'
 import { describe, expect, it } from 'vitest'
 
 import type { ApiClient } from '../api/client'
-import { createMemoryApiClient } from '../api/memory'
+import { createMemoryApiClient, type MemoryApiClientOptions } from '../api/memory'
 import { createAppRuntime } from './interpreter'
 import {
   emptyPostmortemDraft,
@@ -43,6 +44,8 @@ import {
   selectHandoff,
   selectPostmortemRecord,
   selectRematchBundle,
+  selectSavedAttempts,
+  selectSavedGradeRecords,
 } from './selectors'
 import type { AppEvent, AppState, DebriefState, ExerciseState, PostmortemDraft } from './types'
 
@@ -470,6 +473,46 @@ describe('the blameless postmortem', () => {
   })
 })
 
+describe('the grade records the app state keeps', () => {
+  it('records a checked postmortem without a commit when none was typed, and forgets it on reset', () => {
+    const state = run(withAttempt(gradedAttempt()), [
+      drafted({ ...DRAFT, commitSha: '' }),
+      checked('passed'),
+    ])
+
+    expect(selectSavedGradeRecords(state)).toEqual([
+      {
+        component: 'postmortem',
+        exerciseId: OUTAGE_ID,
+        outcome: 'passed',
+        gradedBy: 'api',
+        gradedAt: STARTED_AT + 700_000,
+      },
+    ])
+    expect(selectSavedGradeRecords(update(state, { type: 'app_reset' }).state)).toEqual([])
+    expect(selectSavedGradeRecords(update(state, { type: 'session_ended' }).state)).toEqual([])
+  })
+
+  it('records nothing for a check that answers another attempt', () => {
+    const state = run(withAttempt(gradedAttempt()), [
+      drafted(),
+      {
+        type: 'postmortem_checked',
+        exerciseId: OUTAGE_ID,
+        attemptId: OTHER_ATTEMPT_ID,
+        result: {
+          attemptId: OTHER_ATTEMPT_ID,
+          checkedAt: STARTED_AT,
+          outcome: 'passed',
+          checks: [],
+        },
+      },
+    ])
+
+    expect(selectSavedGradeRecords(state)).toEqual([])
+  })
+})
+
 describe('the rematch', () => {
   it('unlocks only after the postmortem review, and only from Act II', () => {
     expect(debriefOf(atRematch(2))).toMatchObject({
@@ -879,6 +922,95 @@ describe('the debrief against the in-memory ApiClient', () => {
 
     await runtime.dispatch({ type: 'prevention_status_requested', exerciseId: OUTAGE_ID })
     expect(debrief()).toMatchObject({ check: { status: 'loaded', prevention: CAUGHT } })
+  })
+
+  it('saves every postmortem and lecture-quiz grade, so a client built after a reload lists what the first one did', async () => {
+    const lectureId = must(parseLectureId('lecture-3-1-1'))
+    const ticking = (): (() => number) => {
+      let now = STARTED_AT
+      return () => {
+        now += 1_000
+        return now
+      }
+    }
+    const options: MemoryApiClientOptions = {
+      exercises: [{ id: OUTAGE_ID, policy: { pressure: 'module_final' }, variants: ['variant-a'] }],
+      quizzes: [
+        {
+          lectureId,
+          questions: [
+            {
+              id: 'q-1',
+              prompt: 'What is an SLO?',
+              options: [
+                { id: 'opt-a', label: 'A target over an SLI' },
+                { id: 'opt-b', label: 'A deploy freeze' },
+              ],
+              correctOptionId: 'opt-a',
+              explanation: 'An SLO is a reliability target over an SLI.',
+            },
+          ],
+        },
+      ],
+    }
+    const before = createMemoryApiClient({ ...options, now: ticking() })
+    const runtime = await start(before)
+
+    await runtime.dispatch(drafted({ ...DRAFT, actionItems: [''] }))
+    await runtime.dispatch({ type: 'postmortem_submit_requested', exerciseId: OUTAGE_ID })
+    await runtime.dispatch(drafted())
+    await runtime.dispatch({ type: 'postmortem_submit_requested', exerciseId: OUTAGE_ID })
+    await runtime.dispatch({
+      type: 'lecture_quiz_answer_selected',
+      lectureId,
+      questionId: 'q-1',
+      optionId: 'opt-a',
+    })
+    await runtime.dispatch({ type: 'lecture_quiz_submit_requested', lectureId })
+
+    const reloaded = hydrateAppState(
+      must(parseAppState(serializeAppState(toPersistedState(runtime.getState()))))
+    )
+    expect(selectSavedGradeRecords(reloaded)).toEqual([
+      {
+        component: 'postmortem',
+        exerciseId: OUTAGE_ID,
+        outcome: 'failed',
+        commitSha: SHA,
+        gradedBy: 'api',
+        gradedAt: expect.any(Number),
+      },
+      {
+        component: 'postmortem',
+        exerciseId: OUTAGE_ID,
+        outcome: 'passed',
+        commitSha: SHA,
+        gradedBy: 'api',
+        gradedAt: expect.any(Number),
+      },
+      {
+        component: 'lecture_quiz',
+        lectureId,
+        outcome: 'passed',
+        gradedBy: 'api',
+        gradedAt: expect.any(Number),
+      },
+    ])
+
+    const after = createMemoryApiClient({
+      ...options,
+      now: ticking(),
+      attempts: selectSavedAttempts(reloaded),
+      savedGradeRecords: selectSavedGradeRecords(reloaded),
+    })
+    const listed = must(await before.listGradeRecords()).grades
+    expect(listed.map((record) => record.component)).toEqual([
+      'outage',
+      'postmortem',
+      'postmortem',
+      'lecture_quiz',
+    ])
+    expect(must(await after.listGradeRecords()).grades).toEqual(listed)
   })
 
   it('reports API failures at each step without losing the stage', async () => {

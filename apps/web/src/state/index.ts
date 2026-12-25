@@ -85,6 +85,7 @@ export {
   selectRematchBundle,
   selectRemainingRestarts,
   selectSavedAttempts,
+  selectSavedGradeRecords,
   selectSilenceRemainingMs,
   selectStakeholdersActive,
   selectStatusUpdateHistory,

@@ -138,6 +138,7 @@ export type MemoryApiClientOptions = {
   readonly quizzes?: readonly MemoryLectureQuiz[]
   readonly entitlements?: readonly Entitlement[]
   readonly attempts?: readonly Attempt[]
+  readonly savedGradeRecords?: readonly GradeRecord[]
   readonly now?: () => number
   readonly gradeAttempt?: (
     attempt: Attempt,
@@ -529,7 +530,10 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
       resumed.flatMap((attempt) => messagesOf(attempt).map((message) => message.id))
     ),
     grades: options.grades ?? resumedGrading.flatMap((grading) => grading.grades),
-    gradeRecords: options.gradeRecords ?? resumedGrading.flatMap((grading) => grading.gradeRecords),
+    gradeRecords: [
+      ...(options.gradeRecords ?? resumedGrading.flatMap((grading) => grading.gradeRecords)),
+      ...(options.savedGradeRecords ?? []),
+    ],
     outageRuns: resumedGrading.flatMap((grading) => grading.outageRuns),
     favors: options.favors ?? [],
     entitlements: options.entitlements ?? [],

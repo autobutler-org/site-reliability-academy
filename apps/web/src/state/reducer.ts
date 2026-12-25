@@ -96,6 +96,7 @@ export const emptyLectureState = (lectureId: LectureId): LectureState => ({
 export const initialAppState = (): AppState => ({
   session: { status: 'anonymous' },
   grades: [],
+  gradeRecords: [],
   exercises: [],
   videoManifest: { status: 'idle' },
   lectures: [],
@@ -625,6 +626,8 @@ const postmortemSubmission = (
   actionItems: draft.actionItems.filter(filled).map((item) => ({ description: item.trim() })),
   ...(commitSha === undefined ? {} : { commitSha }),
 })
+
+const typedCommitSha = (draft: PostmortemDraft): string => draft.commitSha.trim().toLowerCase()
 
 const debriefProblem = (message: string): ApiError => ({ code: 'bad_request', message })
 
@@ -1549,7 +1552,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
       if (debrief.stage !== 'debrief' || debrief.submit.status === 'submitting') {
         return noEffects(state)
       }
-      const typedSha = debrief.draft.commitSha.trim().toLowerCase()
+      const typedSha = typedCommitSha(debrief.draft)
       const commitSha = parseWith(CommitShaSchema)(typedSha)
       const problem =
         findBlameLanguage(debrief.draft).length > 0
@@ -1592,13 +1595,31 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
       if (debrief.stage !== 'debrief' || debrief.attemptId !== event.attemptId) {
         return noEffects(state)
       }
+      const commitSha = parseWith(CommitShaSchema)(typedCommitSha(debrief.draft))
       return withSave(
-        withDebrief(state, exercise, {
-          ...debrief,
-          submit: { status: 'idle' },
-          result: event.result,
-          error: null,
-        })
+        withDebrief(
+          {
+            ...state,
+            gradeRecords: [
+              ...state.gradeRecords,
+              {
+                component: 'postmortem',
+                exerciseId: event.exerciseId,
+                outcome: event.result.outcome,
+                ...(commitSha.kind === 'ok' ? { commitSha: commitSha.value } : {}),
+                gradedBy: 'api',
+                gradedAt: event.result.checkedAt,
+              },
+            ],
+          },
+          exercise,
+          {
+            ...debrief,
+            submit: { status: 'idle' },
+            result: event.result,
+            error: null,
+          }
+        )
       )
     }
 
@@ -1928,14 +1949,29 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
     case 'lecture_quiz_submitted': {
       const lecture = findOrCreateLecture(state, event.lectureId)
       return withSave(
-        withLecture(state, {
-          ...lecture,
-          quiz: {
-            ...lecture.quiz,
-            phase: { status: 'graded', result: event.result },
-            error: null,
+        withLecture(
+          {
+            ...state,
+            gradeRecords: [
+              ...state.gradeRecords,
+              {
+                component: 'lecture_quiz',
+                lectureId: event.lectureId,
+                outcome: event.result.outcome,
+                gradedBy: 'api',
+                gradedAt: event.result.gradedAt,
+              },
+            ],
           },
-        })
+          {
+            ...lecture,
+            quiz: {
+              ...lecture.quiz,
+              phase: { status: 'graded', result: event.result },
+              error: null,
+            },
+          }
+        )
       )
     }
 
