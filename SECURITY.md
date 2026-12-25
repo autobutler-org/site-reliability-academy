@@ -12,7 +12,7 @@ Only what is deployed from `main` is supported.
 
 **Do not open a public issue.** File a private security advisory:
 
-<https://github.com/brandonapol/site-reliability-academy/security/advisories/new>
+<https://github.com/autobutler-org/site-reliability-academy/security/advisories/new>
 
 Please include what you found, the page or lab it affects, steps to reproduce, and what an attacker
 could actually do with it.

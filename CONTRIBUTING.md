@@ -36,5 +36,5 @@ change, and what outside material may be reused.
 
 ## Found a bug or have an idea?
 
-[Open an issue](https://github.com/brandonapol/site-reliability-academy/issues/new/choose). We read
+[Open an issue](https://github.com/autobutler-org/site-reliability-academy/issues/new/choose). We read
 them.
