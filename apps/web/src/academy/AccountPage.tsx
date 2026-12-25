@@ -13,6 +13,7 @@ import {
 } from '../state'
 import { Button, Card, Dialog, Field, Heading, Link } from '../ui'
 import styles from './AccountPage.module.css'
+import { BillingPanel } from './BillingPanel'
 
 type SignedInSession = Extract<SessionState, { readonly status: 'signed_in' }>
 
@@ -152,6 +153,8 @@ function SignedIn({ session }: { readonly session: SignedInSession }) {
           <ActionError action={session.action.action} error={session.action.error} />
         )}
       </section>
+
+      <BillingPanel />
 
       <section aria-labelledby="account-delete" className={styles.section}>
         <Heading level={2} id="account-delete">
