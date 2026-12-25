@@ -13,7 +13,12 @@ import type {
   LectureQuizChoice,
   LectureQuizResult,
   Message,
+  PostmortemCheckResult,
+  PostmortemSubmission,
   PostRoomMessageRequest,
+  PreventionStatus,
+  RematchRecord,
+  RematchSubmission,
   SignedPlaybackResponse,
   SilenceAlertRequest,
   StartAttemptRequest,
@@ -54,6 +59,87 @@ export type ExerciseRoomState = {
   readonly symptomCleared: boolean
 }
 
+export type PostmortemTimelineDraft = {
+  readonly minutesIn: number
+  readonly description: string
+}
+
+export type PostmortemDraft = {
+  readonly summary: string
+  readonly impact: string
+  readonly timeline: readonly PostmortemTimelineDraft[]
+  readonly contributingFactors: readonly string[]
+  readonly actionItems: readonly string[]
+  readonly commitSha: string
+  readonly handoffNote: string
+}
+
+export type PostmortemSection =
+  'summary' | 'impact' | 'timeline' | 'contributingFactors' | 'actionItems' | 'handoffNote'
+
+export type BlameFinding = {
+  readonly section: PostmortemSection
+  readonly phrase: string
+}
+
+export type DebriefActionItem = {
+  readonly description: string
+  readonly status: 'open' | 'done'
+}
+
+export type PostmortemRecord = {
+  readonly draft: PostmortemDraft
+  readonly result: PostmortemCheckResult
+  readonly actionItems: readonly DebriefActionItem[]
+}
+
+export type DebriefRequestStatus = { readonly status: 'idle' } | { readonly status: 'submitting' }
+
+export type PreventionCheck =
+  | { readonly status: 'idle' }
+  | { readonly status: 'loading'; readonly previous: PreventionStatus | null }
+  | { readonly status: 'loaded'; readonly prevention: PreventionStatus }
+  | {
+      readonly status: 'error'
+      readonly error: ApiError
+      readonly previous: PreventionStatus | null
+    }
+
+export type DebriefState =
+  | { readonly stage: 'outage' }
+  | {
+      readonly stage: 'debrief'
+      readonly attemptId: AttemptId
+      readonly draft: PostmortemDraft
+      readonly submit: DebriefRequestStatus
+      readonly result: PostmortemCheckResult | null
+      readonly error: ApiError | null
+    }
+  | {
+      readonly stage: 'rematch'
+      readonly attemptId: AttemptId
+      readonly postmortem: PostmortemRecord
+      readonly preventionFollows: boolean
+      readonly draft: RematchSubmission
+      readonly submit: DebriefRequestStatus
+      readonly error: ApiError | null
+    }
+  | {
+      readonly stage: 'prevention'
+      readonly attemptId: AttemptId
+      readonly postmortem: PostmortemRecord
+      readonly rematch: RematchRecord
+      readonly check: PreventionCheck
+    }
+  | {
+      readonly stage: 'closed'
+      readonly attemptId: AttemptId
+      readonly postmortem: PostmortemRecord
+      readonly rematch: RematchRecord | null
+    }
+
+export type DebriefStage = DebriefState['stage']
+
 export type PauseState =
   | { readonly status: 'running'; readonly totalPausedMs: number }
   | {
@@ -89,6 +175,7 @@ export type ExerciseState = {
   readonly lastError: ExerciseError | null
   readonly alerts: ExerciseAlertsState
   readonly room: ExerciseRoomState
+  readonly debrief: DebriefState
 }
 
 export type SignOutScope = 'this_device' | 'all_devices'
@@ -176,6 +263,35 @@ export type PersistedRoom = {
   readonly symptomCleared: boolean
 }
 
+export type PersistedDebrief =
+  | { readonly stage: 'outage' }
+  | {
+      readonly stage: 'debrief'
+      readonly attemptId: AttemptId
+      readonly draft: PostmortemDraft
+      readonly result: PostmortemCheckResult | null
+    }
+  | {
+      readonly stage: 'rematch'
+      readonly attemptId: AttemptId
+      readonly postmortem: PostmortemRecord
+      readonly preventionFollows: boolean
+      readonly draft: RematchSubmission
+    }
+  | {
+      readonly stage: 'prevention'
+      readonly attemptId: AttemptId
+      readonly postmortem: PostmortemRecord
+      readonly rematch: RematchRecord
+      readonly prevention: PreventionStatus | null
+    }
+  | {
+      readonly stage: 'closed'
+      readonly attemptId: AttemptId
+      readonly postmortem: PostmortemRecord
+      readonly rematch: RematchRecord | null
+    }
+
 export type PersistedExercise = {
   readonly exerciseId: ExerciseId
   readonly attempt: Attempt | null
@@ -186,6 +302,7 @@ export type PersistedExercise = {
   readonly hintsRevealed?: number
   readonly stakeholdersEnabled?: boolean
   readonly room?: PersistedRoom
+  readonly debrief?: PersistedDebrief
 }
 
 export type PersistedLecture = {
@@ -362,6 +479,59 @@ export type AppEvent =
       readonly cleared: boolean
       readonly at: number
     }
+  | {
+      readonly type: 'postmortem_draft_changed'
+      readonly exerciseId: ExerciseId
+      readonly draft: PostmortemDraft
+    }
+  | { readonly type: 'postmortem_submit_requested'; readonly exerciseId: ExerciseId }
+  | {
+      readonly type: 'postmortem_checked'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly result: PostmortemCheckResult
+    }
+  | {
+      readonly type: 'postmortem_review_confirmed'
+      readonly exerciseId: ExerciseId
+      readonly actNumber: number
+    }
+  | {
+      readonly type: 'rematch_draft_changed'
+      readonly exerciseId: ExerciseId
+      readonly comparison: RematchSubmission
+    }
+  | { readonly type: 'rematch_submit_requested'; readonly exerciseId: ExerciseId }
+  | {
+      readonly type: 'rematch_recorded'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly record: RematchRecord
+    }
+  | {
+      readonly type: 'debrief_request_failed'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly error: ApiError
+    }
+  | { readonly type: 'prevention_status_requested'; readonly exerciseId: ExerciseId }
+  | {
+      readonly type: 'prevention_status_loaded'
+      readonly exerciseId: ExerciseId
+      readonly prevention: PreventionStatus
+    }
+  | {
+      readonly type: 'prevention_status_failed'
+      readonly exerciseId: ExerciseId
+      readonly error: ApiError
+    }
+  | {
+      readonly type: 'action_item_toggled'
+      readonly exerciseId: ExerciseId
+      readonly index: number
+      readonly done: boolean
+    }
+  | { readonly type: 'debrief_error_dismissed'; readonly exerciseId: ExerciseId }
   | { readonly type: 'video_manifest_requested' }
   | { readonly type: 'video_manifest_loaded'; readonly entries: readonly VideoManifestEntry[] }
   | { readonly type: 'video_manifest_failed'; readonly error: ApiError }
@@ -458,6 +628,19 @@ export type AppEffect =
       readonly type: 'cancel_room_tick'
       readonly exerciseId: ExerciseId
     }
+  | {
+      readonly type: 'api_submit_postmortem'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly request: PostmortemSubmission
+    }
+  | {
+      readonly type: 'api_submit_rematch'
+      readonly exerciseId: ExerciseId
+      readonly attemptId: AttemptId
+      readonly request: RematchSubmission
+    }
+  | { readonly type: 'api_get_prevention_status'; readonly exerciseId: ExerciseId }
   | { readonly type: 'api_get_video_manifest' }
   | { readonly type: 'api_sign_playback'; readonly lectureId: LectureId }
   | {

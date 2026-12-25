@@ -257,6 +257,57 @@ export const runAppEffect = async (
       env.scheduler?.cancel(roomTickKey(effect.exerciseId))
       return
     }
+    case 'api_submit_postmortem': {
+      const result = await env.api.submitPostmortem(effect.attemptId, effect.request)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'postmortem_checked',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              result: result.value,
+            }
+          : {
+              type: 'debrief_request_failed',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'api_submit_rematch': {
+      const result = await env.api.submitRematch(effect.attemptId, effect.request)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'rematch_recorded',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              record: result.value,
+            }
+          : {
+              type: 'debrief_request_failed',
+              exerciseId: effect.exerciseId,
+              attemptId: effect.attemptId,
+              error: result.error,
+            }
+      )
+      return
+    }
+    case 'api_get_prevention_status': {
+      const result = await env.api.getPreventionStatus(effect.exerciseId)
+      dispatch(
+        result.kind === 'ok'
+          ? {
+              type: 'prevention_status_loaded',
+              exerciseId: effect.exerciseId,
+              prevention: result.value,
+            }
+          : { type: 'prevention_status_failed', exerciseId: effect.exerciseId, error: result.error }
+      )
+      return
+    }
     case 'api_get_video_manifest': {
       const result = await env.api.getVideoManifest()
       dispatch(
