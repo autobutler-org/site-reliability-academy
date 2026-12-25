@@ -1,5 +1,6 @@
 import { DEFAULT_PAGING_WINDOW, validatePagingWindow } from '@sra/domain/attempt'
 import {
+  AttemptIdSchema,
   AttemptSchema,
   ExerciseIdSchema,
   GradeSchema,
@@ -7,8 +8,13 @@ import {
   LectureIdSchema,
   LectureQuizResultSchema,
   MessageSchema,
+  PostmortemCheckResultSchema,
+  PreventionStatusSchema,
+  RematchRecordSchema,
+  RematchSubmissionSchema,
   type Attempt,
   type LectureQuizResult,
+  type PreventionStatus,
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 import { parseWith } from '@sra/domain/parse'
@@ -17,14 +23,18 @@ import { z } from 'zod'
 
 import type {
   AppState,
+  DebriefState,
   ExerciseState,
   LectureQuizPhase,
   LectureState,
   PauseState,
   PersistedAppState,
+  PersistedDebrief,
   PersistedExercise,
   PersistedLecture,
   PersistenceError,
+  PostmortemDraft,
+  PreventionCheck,
   SessionState,
 } from './types'
 
@@ -57,6 +67,68 @@ export const PersistedRoomSchema = z
   })
   .readonly()
 
+export const PostmortemDraftSchema = z
+  .object({
+    summary: z.string(),
+    impact: z.string(),
+    timeline: z
+      .array(z.object({ minutesIn: z.int().nonnegative(), description: z.string() }).readonly())
+      .readonly(),
+    contributingFactors: z.array(z.string()).readonly(),
+    actionItems: z.array(z.string()).readonly(),
+    commitSha: z.string(),
+    handoffNote: z.string(),
+  })
+  .readonly()
+
+export const PostmortemRecordSchema = z
+  .object({
+    draft: PostmortemDraftSchema,
+    result: PostmortemCheckResultSchema,
+    actionItems: z
+      .array(z.object({ description: z.string(), status: z.enum(['open', 'done']) }).readonly())
+      .readonly(),
+  })
+  .readonly()
+
+const debriefLink = { attemptId: AttemptIdSchema }
+const debriefRecord = { ...debriefLink, postmortem: PostmortemRecordSchema }
+
+export const PersistedDebriefSchema = z.discriminatedUnion('stage', [
+  z.object({ stage: z.literal('outage') }).readonly(),
+  z
+    .object({
+      ...debriefLink,
+      stage: z.literal('debrief'),
+      draft: PostmortemDraftSchema,
+      result: PostmortemCheckResultSchema.nullable(),
+    })
+    .readonly(),
+  z
+    .object({
+      ...debriefRecord,
+      stage: z.literal('rematch'),
+      preventionFollows: z.boolean(),
+      draft: RematchSubmissionSchema,
+    })
+    .readonly(),
+  z
+    .object({
+      ...debriefRecord,
+      stage: z.literal('prevention'),
+      rematch: RematchRecordSchema,
+      prevention: PreventionStatusSchema.nullable(),
+    })
+    .readonly(),
+  z
+    .object({
+      ...debriefRecord,
+      stage: z.literal('closed'),
+      rematch: RematchRecordSchema.nullable(),
+    })
+    .readonly(),
+])
+
 export const PagingWindowSchema = z
   .object({
     enabled: z.boolean(),
@@ -81,6 +153,7 @@ export const PersistedExerciseSchema = z
     hintsRevealed: z.int().nonnegative().optional(),
     stakeholdersEnabled: z.boolean().optional(),
     room: PersistedRoomSchema.optional(),
+    debrief: PersistedDebriefSchema.optional(),
   })
   .readonly()
 
@@ -253,6 +326,104 @@ const persistedQuizResult = (phase: LectureQuizPhase): LectureQuizResult | null 
   }
 }
 
+export const emptyPostmortemDraft = (): PostmortemDraft => ({
+  summary: '',
+  impact: '',
+  timeline: [{ minutesIn: 0, description: '' }],
+  contributingFactors: [''],
+  actionItems: [''],
+  commitSha: '',
+  handoffNote: '',
+})
+
+export const debriefForAttempt = (debrief: DebriefState, attempt: Attempt | null): DebriefState =>
+  debrief.stage === 'outage' &&
+  attempt !== null &&
+  attempt.state.status === 'graded' &&
+  attempt.state.outcome === 'passed' &&
+  attempt.state.policy.pressure !== 'practice'
+    ? {
+        stage: 'debrief',
+        attemptId: attempt.id,
+        draft: emptyPostmortemDraft(),
+        submit: { status: 'idle' },
+        result: null,
+        error: null,
+      }
+    : debrief
+
+export const knownPrevention = (check: PreventionCheck): PreventionStatus | null => {
+  switch (check.status) {
+    case 'idle':
+      return null
+    case 'loading':
+    case 'error':
+      return check.previous
+    case 'loaded':
+      return check.prevention
+    default:
+      return assertNever(check)
+  }
+}
+
+const persistedDebrief = (debrief: DebriefState): PersistedDebrief => {
+  switch (debrief.stage) {
+    case 'outage':
+    case 'closed':
+      return debrief
+    case 'debrief':
+      return {
+        stage: 'debrief',
+        attemptId: debrief.attemptId,
+        draft: debrief.draft,
+        result: debrief.result,
+      }
+    case 'rematch':
+      return {
+        stage: 'rematch',
+        attemptId: debrief.attemptId,
+        postmortem: debrief.postmortem,
+        preventionFollows: debrief.preventionFollows,
+        draft: debrief.draft,
+      }
+    case 'prevention':
+      return {
+        stage: 'prevention',
+        attemptId: debrief.attemptId,
+        postmortem: debrief.postmortem,
+        rematch: debrief.rematch,
+        prevention: knownPrevention(debrief.check),
+      }
+    default:
+      return assertNever(debrief)
+  }
+}
+
+const hydrateDebrief = (persisted: PersistedDebrief): DebriefState => {
+  switch (persisted.stage) {
+    case 'outage':
+    case 'closed':
+      return persisted
+    case 'debrief':
+      return { ...persisted, submit: { status: 'idle' }, error: null }
+    case 'rematch':
+      return { ...persisted, submit: { status: 'idle' }, error: null }
+    case 'prevention':
+      return {
+        stage: 'prevention',
+        attemptId: persisted.attemptId,
+        postmortem: persisted.postmortem,
+        rematch: persisted.rematch,
+        check:
+          persisted.prevention === null
+            ? { status: 'idle' }
+            : { status: 'loaded', prevention: persisted.prevention },
+      }
+    default:
+      return assertNever(persisted)
+  }
+}
+
 export const toPersistedState = (state: AppState): PersistedAppState => ({
   version: APP_STATE_VERSION,
   learner: persistedLearnerFromSession(state.session),
@@ -273,6 +444,7 @@ export const toPersistedState = (state: AppState): PersistedAppState => ({
         firedBeatIds: exercise.room.firedBeatIds,
         symptomCleared: exercise.room.symptomCleared,
       },
+      debrief: persistedDebrief(exercise.debrief),
     }
   }),
   lectures: state.lectures.map((lecture): PersistedLecture => ({
@@ -328,6 +500,10 @@ export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
       firedBeatIds: entry.room?.firedBeatIds ?? [],
       symptomCleared: entry.room?.symptomCleared ?? false,
     },
+    debrief: debriefForAttempt(
+      entry.debrief === undefined ? { stage: 'outage' } : hydrateDebrief(entry.debrief),
+      entry.attempt
+    ),
   })),
   videoManifest: { status: 'idle' },
   lectures: persisted.lectures.map((entry): LectureState => ({

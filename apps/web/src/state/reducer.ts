@@ -5,28 +5,35 @@ import {
   transition,
   validatePagingWindow,
 } from '@sra/domain/attempt'
-import type {
-  Alert,
-  AlertId,
-  Attempt,
-  ExerciseId,
-  Grade,
-  LectureId,
-  LectureQuizChoice,
-  Message,
-  Sender,
-  SignedPlaybackResponse,
-  StartAttemptRequest,
+import {
+  CommitShaSchema,
+  type Alert,
+  type AlertId,
+  type ApiError,
+  type Attempt,
+  type AttemptId,
+  type ExerciseId,
+  type Grade,
+  type LectureId,
+  type LectureQuizChoice,
+  type Message,
+  type PostmortemSubmission,
+  type Sender,
+  type SignedPlaybackResponse,
+  type StartAttemptRequest,
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 import { parseMessageId, parseStakeholderId } from '@sra/domain/ids'
+import { parseWith } from '@sra/domain/parse'
 
-import { toPersistedState } from './persistence'
+import { debriefForAttempt, knownPrevention, toPersistedState } from './persistence'
 import type {
   AccountAction,
   AppEffect,
   AppEvent,
   AppState,
+  BlameFinding,
+  DebriefState,
   ExerciseAlertsState,
   ExerciseRoomState,
   ExerciseState,
@@ -34,6 +41,8 @@ import type {
   LectureState,
   PauseState,
   PendingAlertAction,
+  PostmortemDraft,
+  PostmortemSection,
   SignedPlaybackState,
   UpdateResult,
 } from './types'
@@ -68,6 +77,7 @@ export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
   lastError: null,
   alerts: emptyAlertsState(),
   room: emptyRoomState(),
+  debrief: { stage: 'outage' },
 })
 
 export const emptyLectureQuizState = (): LectureQuizState => ({
@@ -559,6 +569,68 @@ const restoreAfterFailedRequest = (exercise: ExerciseState): ExerciseState['phas
   }
 }
 
+export const REMATCH_FROM_ACT = 2
+export const PREVENTION_FROM_ACT = 3
+
+export const BLAME_PHRASES: readonly string[] = [
+  'should have',
+  'failed to',
+  'forgot',
+  'careless',
+  'human error',
+]
+
+const filled = (text: string): boolean => text.trim().length > 0
+
+const postmortemSectionText = (
+  draft: PostmortemDraft
+): readonly (readonly [PostmortemSection, string])[] => [
+  ['summary', draft.summary],
+  ['impact', draft.impact],
+  ['timeline', draft.timeline.map((entry) => entry.description).join('\n')],
+  ['contributingFactors', draft.contributingFactors.join('\n')],
+  ['actionItems', draft.actionItems.join('\n')],
+  ['handoffNote', draft.handoffNote],
+]
+
+export const findBlameLanguage = (draft: PostmortemDraft): readonly BlameFinding[] =>
+  postmortemSectionText(draft).flatMap(([section, text]) =>
+    BLAME_PHRASES.filter((phrase) => text.toLowerCase().includes(phrase)).map((phrase) => ({
+      section,
+      phrase,
+    }))
+  )
+
+export const findAttemptById = (exercise: ExerciseState, attemptId: AttemptId): Attempt | null => {
+  const current = previousAttemptForStart(exercise)
+  return current?.id === attemptId
+    ? current
+    : (exercise.history.find((attempt) => attempt.id === attemptId) ?? null)
+}
+
+const postmortemSubmission = (
+  draft: PostmortemDraft,
+  startedAt: number,
+  commitSha: string | undefined
+): PostmortemSubmission => ({
+  summary: draft.summary.trim(),
+  impact: draft.impact.trim(),
+  timeline: draft.timeline
+    .filter((entry) => filled(entry.description))
+    .map((entry) => ({
+      at: startedAt + entry.minutesIn * 60_000,
+      description: entry.description.trim(),
+    })),
+  contributingFactors: draft.contributingFactors.filter(filled).map((factor) => factor.trim()),
+  actionItems: draft.actionItems.filter(filled).map((item) => ({ description: item.trim() })),
+  ...(commitSha === undefined ? {} : { commitSha }),
+})
+
+const debriefProblem = (message: string): ApiError => ({ code: 'bad_request', message })
+
+const withDebrief = (state: AppState, exercise: ExerciseState, debrief: DebriefState): AppState =>
+  withExercise(state, { ...exercise, debrief })
+
 const requestAccountAction = (
   state: AppState,
   action: AccountAction,
@@ -801,6 +873,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         lastError: null,
         alerts: emptyAlertsState(),
         room,
+        debrief: debriefForAttempt(exercise.debrief, event.attempt),
       }
       const tickEffect =
         event.attempt.state.status === 'running'
@@ -855,6 +928,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
           post: { status: 'idle' },
           error: null,
         },
+        debrief: debriefForAttempt(exercise.debrief, event.attempt),
       }
       const nextState: AppState = {
         ...withExercise(state, nextExercise),
@@ -896,6 +970,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         ...exercise,
         phase: { status: 'active', attempt: nextAttempt, pause: nextPause },
         lastError: null,
+        debrief: debriefForAttempt(exercise.debrief, nextAttempt),
       }
       const nextState: AppState = {
         ...withExercise(state, nextExercise),
@@ -1442,6 +1517,306 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         event.at
       )
       return withSave(withExercise(state, nextExercise), [tickEffect])
+    }
+
+    case 'postmortem_draft_changed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'debrief' || debrief.submit.status === 'submitting') {
+        return noEffects(state)
+      }
+      return withSave(
+        withDebrief(state, exercise, {
+          ...debrief,
+          draft: {
+            ...event.draft,
+            timeline: event.draft.timeline.map((entry) => ({
+              ...entry,
+              minutesIn: Number.isFinite(entry.minutesIn)
+                ? Math.max(0, Math.floor(entry.minutesIn))
+                : 0,
+            })),
+          },
+          result: debrief.result?.outcome === 'passed' ? null : debrief.result,
+          error: null,
+        })
+      )
+    }
+
+    case 'postmortem_submit_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'debrief' || debrief.submit.status === 'submitting') {
+        return noEffects(state)
+      }
+      const typedSha = debrief.draft.commitSha.trim().toLowerCase()
+      const commitSha = parseWith(CommitShaSchema)(typedSha)
+      const problem =
+        findBlameLanguage(debrief.draft).length > 0
+          ? 'Rewrite the flagged sentences before submitting. A postmortem names conditions, never a person to blame.'
+          : typedSha !== '' && commitSha.kind === 'err'
+            ? 'A commit SHA is the full 40 or 64 character hash, in hexadecimal.'
+            : null
+      if (problem !== null) {
+        return noEffects(
+          withDebrief(state, exercise, { ...debrief, error: debriefProblem(problem) })
+        )
+      }
+      const attempt = findAttemptById(exercise, debrief.attemptId)
+      const startedAt =
+        attempt !== null && attempt.state.status !== 'not_started' ? attempt.state.startedAt : 0
+      return {
+        state: withDebrief(state, exercise, {
+          ...debrief,
+          submit: { status: 'submitting' },
+          error: null,
+        }),
+        effects: [
+          {
+            type: 'api_submit_postmortem',
+            exerciseId: event.exerciseId,
+            attemptId: debrief.attemptId,
+            request: postmortemSubmission(
+              debrief.draft,
+              startedAt,
+              commitSha.kind === 'ok' ? commitSha.value : undefined
+            ),
+          },
+        ],
+      }
+    }
+
+    case 'postmortem_checked': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'debrief' || debrief.attemptId !== event.attemptId) {
+        return noEffects(state)
+      }
+      return withSave(
+        withDebrief(state, exercise, {
+          ...debrief,
+          submit: { status: 'idle' },
+          result: event.result,
+          error: null,
+        })
+      )
+    }
+
+    case 'postmortem_review_confirmed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (
+        debrief.stage !== 'debrief' ||
+        debrief.submit.status === 'submitting' ||
+        debrief.result?.outcome !== 'passed'
+      ) {
+        return noEffects(state)
+      }
+      const { attemptId } = debrief
+      const postmortem = {
+        draft: debrief.draft,
+        result: debrief.result,
+        actionItems: debrief.draft.actionItems
+          .filter(filled)
+          .map((item) => ({ description: item.trim(), status: 'open' as const })),
+      }
+      return withSave(
+        withDebrief(
+          state,
+          exercise,
+          event.actNumber >= REMATCH_FROM_ACT
+            ? {
+                stage: 'rematch',
+                attemptId,
+                postmortem,
+                preventionFollows: event.actNumber >= PREVENTION_FROM_ACT,
+                draft: { whereAiWasFaster: '', whereAiWasWrong: '' },
+                submit: { status: 'idle' },
+                error: null,
+              }
+            : { stage: 'closed', attemptId, postmortem, rematch: null }
+        )
+      )
+    }
+
+    case 'rematch_draft_changed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'rematch' || debrief.submit.status === 'submitting') {
+        return noEffects(state)
+      }
+      return withSave(
+        withDebrief(state, exercise, { ...debrief, draft: event.comparison, error: null })
+      )
+    }
+
+    case 'rematch_submit_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'rematch' || debrief.submit.status === 'submitting') {
+        return noEffects(state)
+      }
+      if (!filled(debrief.draft.whereAiWasFaster) || !filled(debrief.draft.whereAiWasWrong)) {
+        return noEffects(
+          withDebrief(state, exercise, {
+            ...debrief,
+            error: debriefProblem(
+              'Fill in both sides of the comparison. If the assistant was never faster, or never wrong, say so in the box.'
+            ),
+          })
+        )
+      }
+      return {
+        state: withDebrief(state, exercise, {
+          ...debrief,
+          submit: { status: 'submitting' },
+          error: null,
+        }),
+        effects: [
+          {
+            type: 'api_submit_rematch',
+            exerciseId: event.exerciseId,
+            attemptId: debrief.attemptId,
+            request: {
+              whereAiWasFaster: debrief.draft.whereAiWasFaster.trim(),
+              whereAiWasWrong: debrief.draft.whereAiWasWrong.trim(),
+            },
+          },
+        ],
+      }
+    }
+
+    case 'rematch_recorded': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'rematch' || debrief.attemptId !== event.attemptId) {
+        return noEffects(state)
+      }
+      const { attemptId, postmortem } = debrief
+      return withSave(
+        withDebrief(
+          state,
+          exercise,
+          debrief.preventionFollows
+            ? {
+                stage: 'prevention',
+                attemptId,
+                postmortem,
+                rematch: event.record,
+                check: { status: 'idle' },
+              }
+            : { stage: 'closed', attemptId, postmortem, rematch: event.record }
+        )
+      )
+    }
+
+    case 'debrief_request_failed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (
+        (debrief.stage !== 'debrief' && debrief.stage !== 'rematch') ||
+        debrief.attemptId !== event.attemptId
+      ) {
+        return noEffects(state)
+      }
+      return noEffects(
+        withDebrief(state, exercise, {
+          ...debrief,
+          submit: { status: 'idle' },
+          error: event.error,
+        })
+      )
+    }
+
+    case 'prevention_status_requested': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'prevention' || debrief.check.status === 'loading') {
+        return noEffects(state)
+      }
+      return {
+        state: withDebrief(state, exercise, {
+          ...debrief,
+          check: { status: 'loading', previous: knownPrevention(debrief.check) },
+        }),
+        effects: [{ type: 'api_get_prevention_status', exerciseId: event.exerciseId }],
+      }
+    }
+
+    case 'prevention_status_loaded': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'prevention') return noEffects(state)
+      return withSave(
+        withDebrief(state, exercise, {
+          ...debrief,
+          check: { status: 'loaded', prevention: event.prevention },
+        })
+      )
+    }
+
+    case 'prevention_status_failed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage !== 'prevention') return noEffects(state)
+      return noEffects(
+        withDebrief(state, exercise, {
+          ...debrief,
+          check: {
+            status: 'error',
+            error: event.error,
+            previous: knownPrevention(debrief.check),
+          },
+        })
+      )
+    }
+
+    case 'action_item_toggled': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      if (debrief.stage === 'outage' || debrief.stage === 'debrief') return noEffects(state)
+      const status = event.done ? 'done' : 'open'
+      const target = debrief.postmortem.actionItems[event.index]
+      if (target === undefined || target.status === status) return noEffects(state)
+      return withSave(
+        withDebrief(state, exercise, {
+          ...debrief,
+          postmortem: {
+            ...debrief.postmortem,
+            actionItems: debrief.postmortem.actionItems.map((item, index) =>
+              index === event.index ? { ...item, status } : item
+            ),
+          },
+        })
+      )
+    }
+
+    case 'debrief_error_dismissed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      const { debrief } = exercise
+      switch (debrief.stage) {
+        case 'outage':
+        case 'closed':
+          return noEffects(state)
+        case 'debrief':
+        case 'rematch':
+          return debrief.error === null
+            ? noEffects(state)
+            : noEffects(withDebrief(state, exercise, { ...debrief, error: null }))
+        case 'prevention': {
+          if (debrief.check.status !== 'error') return noEffects(state)
+          const { previous } = debrief.check
+          return noEffects(
+            withDebrief(state, exercise, {
+              ...debrief,
+              check:
+                previous === null ? { status: 'idle' } : { status: 'loaded', prevention: previous },
+            })
+          )
+        }
+        default:
+          return assertNever(debrief)
+      }
     }
 
     case 'video_manifest_requested': {

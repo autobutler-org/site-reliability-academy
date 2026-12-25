@@ -9,14 +9,14 @@ import {
   type ExerciseId,
 } from '@sra/domain/ids'
 import { err, isOk, ok, type Result } from '@sra/domain/result'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiProvider, createMemoryApiClient, type ApiClient, type MemoryExercise } from '../api'
 import type { ExerciseRuntimeProfile, ExternalBrowserK8sProvider } from '../runtime'
-import { AppStateProvider, type AppState } from '../state'
+import { AppStateProvider, type AppState, type StorageLike } from '../state'
 import { axeViolations } from '../test/axe'
 import { ExercisePage, type ExercisePageProps } from './ExercisePage'
 
@@ -132,6 +132,7 @@ type RenderOptions = {
   readonly outline?: ExercisePageProps['outline']
   readonly now?: () => number
   readonly initialState?: AppState
+  readonly storage?: StorageLike
   readonly runtimeCapabilities?: ExercisePageProps['runtimeCapabilities']
   readonly runtimeProfileFor?: ExercisePageProps['runtimeProfileFor']
   readonly hintsFor?: ExercisePageProps['hintsFor']
@@ -145,6 +146,7 @@ function renderExercise({
   outline = ok(TEST_COURSE),
   now,
   initialState,
+  storage,
   runtimeCapabilities,
   runtimeProfileFor,
   hintsFor,
@@ -153,7 +155,7 @@ function renderExercise({
 }: RenderOptions) {
   return render(
     <ApiProvider client={api}>
-      <AppStateProvider initialState={initialState}>
+      <AppStateProvider initialState={initialState} storage={storage}>
         <MemoryRouter initialEntries={[`/exercise/${exerciseId}`]}>
           <Routes>
             <Route
@@ -1140,5 +1142,207 @@ describe('ExercisePage', () => {
     await user.selectOptions(screen.getByLabelText('Allowed until'), '24')
     expect(screen.getByText('Within paging window')).toBeInTheDocument()
     expect(await axeViolations()).toEqual([])
+  })
+
+  it('leads a passed Act III outage through a blameless postmortem, the rematch and prevention, then carries the handoff into the next module', async () => {
+    const user = userEvent.setup()
+    const pipelineOutageId = must(parseExerciseId('outage-pipelines-1'))
+    const rolloutPracticeId = must(parseExerciseId('practice-rollouts-1'))
+    const rolloutOutageId = must(parseExerciseId('outage-rollouts-1'))
+    const course: Course = {
+      acts: [
+        {
+          id: must(parseActId('act-change')),
+          number: 3,
+          title: 'Change',
+          modules: [
+            {
+              id: must(parseModuleId('module-pipelines')),
+              number: 1,
+              title: 'Pipelines',
+              runsIn: 'cluster',
+              lectures: [],
+              outage: {
+                pressure: 'module_final',
+                id: pipelineOutageId,
+                title: 'Pipeline outage',
+                summary: 'A release stalls halfway through its rollout',
+              },
+            },
+            {
+              id: must(parseModuleId('module-rollouts')),
+              number: 2,
+              title: 'Rollouts',
+              runsIn: 'cluster',
+              lectures: [
+                {
+                  id: must(parseLectureId('lecture-rollouts')),
+                  title: 'Canaries',
+                  exercise: {
+                    pressure: 'practice',
+                    id: rolloutPracticeId,
+                    title: 'Canary practice',
+                  },
+                },
+              ],
+              outage: {
+                pressure: 'module_final',
+                id: rolloutOutageId,
+                title: 'Rollout outage',
+                summary: 'A canary takes all the traffic',
+              },
+            },
+          ],
+          final: {
+            pressure: 'act_final',
+            id: must(parseExerciseId('final-change')),
+            title: 'Act III final',
+          },
+        },
+      ],
+    }
+    const startedAt = Date.UTC(2026, 11, 23, 14, 0, 0)
+    let clock = startedAt
+    const api = createMemoryApiClient({
+      exercises: [
+        { id: pipelineOutageId, policy: { pressure: 'module_final' }, variants: ['variant-a'] },
+        { id: rolloutPracticeId, policy: { pressure: 'practice' }, variants: ['variant-a'] },
+        { id: rolloutOutageId, policy: { pressure: 'module_final' }, variants: ['variant-a'] },
+      ],
+      prevention: [
+        {
+          exerciseId: pipelineOutageId,
+          status: 'caught',
+          commitSha: 'abc1234'.padEnd(40, '0'),
+          submittedAt: startedAt + 3_600_000,
+          verifiedAt: startedAt + 3_660_000,
+        },
+      ],
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+    })
+    const saved = new Map<string, string>()
+    const storage: StorageLike = {
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => {
+        saved.set(key, value)
+      },
+      removeItem: (key) => {
+        saved.delete(key)
+      },
+    }
+    const open = (exerciseId: ExerciseId) =>
+      renderExercise({ exerciseId, api, storage, outline: ok(course), now: () => clock })
+    const debriefPanel = () => {
+      const section = screen
+        .getByRole('heading', { level: 2, name: 'After the outage' })
+        .closest('section')
+      if (!section) throw new Error('Expected the debrief section')
+      return within(section)
+    }
+    const fill = (name: string, value: string) =>
+      fireEvent.change(debriefPanel().getByRole('textbox', { name }), { target: { value } })
+
+    const outagePage = open(pipelineOutageId)
+    expect(debriefPanel().getByText('Opens when you pass the outage')).toBeInTheDocument()
+    expect(debriefPanel().queryByRole('textbox')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+    expect(
+      debriefPanel().getByRole('heading', { level: 3, name: 'Blameless postmortem' })
+    ).toBeInTheDocument()
+    expect(debriefPanel().getByText('Linked attempt').nextElementSibling).toHaveTextContent(
+      readDefinition('Attempt ID')
+    )
+
+    fill('Summary', 'Kai should have checked the rollout.')
+    expect(debriefPanel().getByText('“should have” in Summary')).toBeInTheDocument()
+    await user.click(debriefPanel().getByRole('button', { name: 'Submit postmortem' }))
+    expect(debriefPanel().getByRole('alert')).toHaveTextContent(/never a person to blame/)
+    expect(debriefPanel().queryByText('Structure checks')).not.toBeInTheDocument()
+
+    fill('Summary', 'A release stalled and checkout was slow for ten minutes.')
+    expect(debriefPanel().queryByRole('alert')).not.toBeInTheDocument()
+    fill('User impact and error budget spent', 'About 300 shoppers waited. 12% of the budget.')
+    fill('Entry 1: what happened, was seen or was decided', 'The rollout stalled at 50%.')
+    fill('Contributing factor 1', 'The pipeline has no rollout timeout.')
+    await user.click(debriefPanel().getByRole('button', { name: 'Submit postmortem' }))
+    expect(await debriefPanel().findByText('Structure incomplete')).toBeInTheDocument()
+    expect(
+      debriefPanel().queryByRole('button', { name: 'Continue to the rematch' })
+    ).not.toBeInTheDocument()
+
+    fill('Action item 1', 'Kai: add a rollout timeout. Done when a stalled test release fails.')
+    fill('Handoff note', 'The timeout change is drafted but not merged.')
+    await user.click(debriefPanel().getByRole('button', { name: 'Submit postmortem again' }))
+    expect(await debriefPanel().findByText('Structure complete')).toBeInTheDocument()
+
+    await user.click(debriefPanel().getByRole('checkbox', { name: /no sentence blames a person/ }))
+    await user.click(debriefPanel().getByRole('button', { name: 'Continue to the rematch' }))
+    expect(
+      debriefPanel().getByRole('heading', {
+        level: 3,
+        name: 'Rematch: the same incident, with your assistant',
+      })
+    ).toBeInTheDocument()
+    expect(
+      debriefPanel().getByRole<HTMLTextAreaElement>('textbox', {
+        name: 'Incident evidence for your assistant',
+      }).value
+    ).toContain('Incident: Pipeline outage\nA release stalls halfway through its rollout')
+
+    fill('Where the assistant was faster', 'It read the rollout history at once.')
+    fill('Where the assistant was confidently wrong', 'It was sure the registry was down.')
+    await user.click(debriefPanel().getByRole('button', { name: 'Record comparison' }))
+    expect(
+      await debriefPanel().findByRole('heading', { level: 3, name: 'Prevention' })
+    ).toBeInTheDocument()
+    expect(debriefPanel().getByText('It was sure the registry was down.')).toBeInTheDocument()
+
+    await user.click(debriefPanel().getByRole('button', { name: 'Check prevention status' }))
+    const prevention = await debriefPanel().findByRole('status', {
+      name: 'Prevention verification status',
+    })
+    await waitFor(() => {
+      expect(prevention).toHaveTextContent(/commit abc1234 and what you built caught it/)
+    })
+    expect(await axeViolations()).toEqual([])
+    outagePage.unmount()
+
+    const practicePage = open(rolloutPracticeId)
+    const carried = screen
+      .getByRole('heading', { level: 2, name: 'Carried over from Module 1: Pipelines' })
+      .closest('section')
+    if (!carried) throw new Error('Expected the carried-over section')
+    expect(
+      within(carried).getByText('The timeout change is drafted but not merged.')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'After the outage' })
+    ).not.toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+    await user.click(
+      within(carried).getByRole('checkbox', {
+        name: 'Kai: add a rollout timeout. Done when a stalled test release fails.',
+      })
+    )
+    expect(within(carried).queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(
+      within(carried).getByText('The timeout change is drafted but not merged.')
+    ).toBeInTheDocument()
+    practicePage.unmount()
+
+    open(rolloutOutageId)
+    expect(screen.queryByRole('heading', { name: /Carried over/ })).not.toBeInTheDocument()
+    expect(debriefPanel().getByText('Opens when you pass the outage')).toBeInTheDocument()
   })
 })

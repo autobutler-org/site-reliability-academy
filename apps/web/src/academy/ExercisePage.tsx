@@ -11,10 +11,10 @@ import {
   type PagingWindow,
   type VariantChoice,
 } from '@sra/domain/attempt'
-import type { AlertId, Hint, Slo, StatusPageUpdate } from '@sra/domain/contract'
+import type { AlertId, Hint, RematchSubmission, Slo, StatusPageUpdate } from '@sra/domain/contract'
 import type { Course } from '@sra/domain/course'
 import { pipe } from '@sra/domain/fn'
-import { parseExerciseId } from '@sra/domain/ids'
+import { parseExerciseId, type ExerciseId } from '@sra/domain/ids'
 import { match, type Result } from '@sra/domain/result'
 import type { RuntimeCapability } from '@sra/domain/runtime'
 
@@ -37,14 +37,18 @@ import {
   selectAttemptAlerts,
   selectEffectiveElapsedMs,
   selectErrorBudget,
+  selectHandoff,
   selectRemainingRestarts,
   useAppDispatch,
   useAppState,
   type ClockPreference,
   type ExerciseState,
+  type Handoff,
+  type PostmortemDraft,
 } from '../state'
 import { Badge, Button, Card, Dialog, Heading, Table, type TableColumn, type TableRow } from '../ui'
 import { AlertsInbox } from './AlertsInbox'
+import { DebriefPanel, HandoffCard } from './DebriefPanel'
 import {
   attemptStatusBadge,
   findExerciseInCourse,
@@ -105,6 +109,45 @@ export type ExerciseViewProps = {
   readonly onDismissAlertsError?: () => void
   readonly onPostRoomMessage?: (body: string, statusUpdate?: StatusPageUpdate) => void
   readonly onDismissRoomError?: () => void
+  readonly debrief?: DebriefHandlers
+  readonly carriedOver?: CarriedOver
+}
+
+export type DebriefHandlers = {
+  readonly onPostmortemChange: (draft: PostmortemDraft) => void
+  readonly onSubmitPostmortem: () => void
+  readonly onConfirmReview: () => void
+  readonly onRematchChange: (comparison: RematchSubmission) => void
+  readonly onSubmitRematch: () => void
+  readonly onCheckPrevention: () => void
+  readonly onToggleActionItem: (index: number, done: boolean) => void
+  readonly onDismissError: () => void
+}
+
+export type CarriedOver = {
+  readonly from: string
+  readonly handoff: Handoff
+  readonly onToggleActionItem: (index: number, done: boolean) => void
+}
+
+type PreviousOutage = {
+  readonly exerciseId: ExerciseId
+  readonly label: string
+}
+
+function previousModuleOutage(course: Course, entry: ExerciseEntry): PreviousOutage | null {
+  const { module } = entry
+  if (module === null) return null
+  const firstExerciseId = module.lectures[0]?.exercise.id ?? module.outage.id
+  if (entry.exercise.id !== firstExerciseId) return null
+  const modules = course.acts.flatMap((act) => act.modules)
+  const previous = modules[modules.findIndex((candidate) => candidate.id === module.id) - 1]
+  return previous === undefined
+    ? null
+    : {
+        exerciseId: previous.outage.id,
+        label: `Module ${previous.number}: ${previous.title}`,
+      }
 }
 
 export type ExercisePageProps = {
@@ -169,6 +212,8 @@ export function ExerciseView({
   onDismissAlertsError,
   onPostRoomMessage,
   onDismissRoomError,
+  debrief,
+  carriedOver,
 }: ExerciseViewProps) {
   const [restartDialogOpen, setRestartDialogOpen] = useState(false)
   const [restartVariantChoice, setRestartVariantChoice] = useState<VariantChoice>('same')
@@ -329,6 +374,14 @@ export function ExerciseView({
             </p>
           </div>
         </Card>
+      )}
+
+      {carriedOver && (
+        <HandoffCard
+          from={carriedOver.from}
+          handoff={carriedOver.handoff}
+          onToggleActionItem={carriedOver.onToggleActionItem}
+        />
       )}
 
       {exercise.lastError && (
@@ -687,6 +740,18 @@ export function ExerciseView({
           </Card>
         )}
 
+      {isFinal && debrief && (
+        <DebriefPanel
+          exercise={exercise}
+          actNumber={entry.act.number}
+          incident={{
+            title: entry.exercise.title,
+            summary: entry.exercise.pressure === 'module_final' ? entry.exercise.summary : null,
+          }}
+          {...debrief}
+        />
+      )}
+
       <Card as="section" aria-labelledby="notes-section-title">
         <div className={styles.sectionBody}>
           <Heading level={2} id="notes-section-title">
@@ -911,6 +976,7 @@ function ExerciseNotFound() {
 
 function ConnectedExercise({
   entry,
+  previousOutage,
   now,
   runtimeCapabilities,
   runtimeProfileFor,
@@ -919,6 +985,7 @@ function ConnectedExercise({
   externalK8sProvider,
 }: {
   readonly entry: ExerciseEntry
+  readonly previousOutage: PreviousOutage | null
   readonly now?: () => number
   readonly runtimeCapabilities?: readonly RuntimeCapability[]
   readonly runtimeProfileFor?: (entry: ExerciseEntry) => ExerciseRuntimeProfile
@@ -932,6 +999,7 @@ function ConnectedExercise({
   const exerciseId = entry.exercise.id
   const exercise = getExerciseState(state, exerciseId)
   const activeAttempt = selectActiveAttempt(state, exerciseId)
+  const handoff = previousOutage === null ? null : selectHandoff(state, previousOutage.exerciseId)
 
   const profile = useMemo(
     () => (runtimeProfileFor ? runtimeProfileFor(entry) : resolveExerciseRuntimeProfile(entry)),
@@ -1028,6 +1096,39 @@ function ConnectedExercise({
         })
       }
       onDismissRoomError={() => dispatch({ type: 'room_error_dismissed', exerciseId })}
+      debrief={{
+        onPostmortemChange: (draft) =>
+          dispatch({ type: 'postmortem_draft_changed', exerciseId, draft }),
+        onSubmitPostmortem: () => dispatch({ type: 'postmortem_submit_requested', exerciseId }),
+        onConfirmReview: () =>
+          dispatch({
+            type: 'postmortem_review_confirmed',
+            exerciseId,
+            actNumber: entry.act.number,
+          }),
+        onRematchChange: (comparison) =>
+          dispatch({ type: 'rematch_draft_changed', exerciseId, comparison }),
+        onSubmitRematch: () => dispatch({ type: 'rematch_submit_requested', exerciseId }),
+        onCheckPrevention: () => dispatch({ type: 'prevention_status_requested', exerciseId }),
+        onToggleActionItem: (index, done) =>
+          dispatch({ type: 'action_item_toggled', exerciseId, index, done }),
+        onDismissError: () => dispatch({ type: 'debrief_error_dismissed', exerciseId }),
+      }}
+      carriedOver={
+        previousOutage === null || handoff === null
+          ? undefined
+          : {
+              from: previousOutage.label,
+              handoff,
+              onToggleActionItem: (index, done) =>
+                dispatch({
+                  type: 'action_item_toggled',
+                  exerciseId: previousOutage.exerciseId,
+                  index,
+                  done,
+                }),
+            }
+      }
     />
   )
 }
@@ -1070,6 +1171,7 @@ export function ExercisePage({
         return (
           <ConnectedExercise
             entry={entry}
+            previousOutage={previousModuleOutage(course, entry)}
             now={now}
             runtimeCapabilities={runtimeCapabilities}
             runtimeProfileFor={runtimeProfileFor}

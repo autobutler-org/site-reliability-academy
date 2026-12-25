@@ -21,14 +21,23 @@ import type {
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 
-import { emptyExerciseState, emptyLectureState } from './reducer'
+import {
+  emptyExerciseState,
+  emptyLectureState,
+  findAttemptById,
+  PREVENTION_FROM_ACT,
+  REMATCH_FROM_ACT,
+} from './reducer'
 import type {
   AlertActionKind,
   AlertFilter,
   AppState,
+  DebriefStage,
+  DebriefState,
   ExerciseState,
   LectureQuizState,
   LectureState,
+  PostmortemRecord,
   SignedPlaybackState,
 } from './types'
 
@@ -120,6 +129,9 @@ export const selectPagingWindowStatus = (state: AppState, now: number): PagingWi
   const result = evaluatePagingWindow(state.pagingWindow, now)
   return result.kind === 'ok' ? result.value : { status: 'opted_out' }
 }
+
+const selectActiveAttemptId = (exercise: ExerciseState): Attempt['id'] | null =>
+  attemptFromPhase(exercise.phase)?.id ?? null
 
 const attemptFromPhase = (phase: ExerciseState['phase']): Attempt | null => {
   switch (phase.status) {
@@ -275,4 +287,123 @@ export const selectLectureQuizQuestionResult = (
     default:
       return assertNever(quiz.phase)
   }
+}
+
+export type DebriefStep = Exclude<DebriefStage, 'closed'>
+
+export const debriefStepsForAct = (actNumber: number): readonly DebriefStep[] => [
+  'outage',
+  'debrief',
+  ...(actNumber >= REMATCH_FROM_ACT ? (['rematch'] as const) : []),
+  ...(actNumber >= PREVENTION_FROM_ACT ? (['prevention'] as const) : []),
+]
+
+export const selectDebriefAttempt = (exercise: ExerciseState): Attempt | null =>
+  exercise.debrief.stage === 'outage' ? null : findAttemptById(exercise, exercise.debrief.attemptId)
+
+export const selectPostmortemRecord = (debrief: DebriefState): PostmortemRecord | null => {
+  switch (debrief.stage) {
+    case 'outage':
+    case 'debrief':
+      return null
+    case 'rematch':
+    case 'prevention':
+    case 'closed':
+      return debrief.postmortem
+    default:
+      return assertNever(debrief)
+  }
+}
+
+export type OpenActionItem = {
+  readonly index: number
+  readonly description: string
+}
+
+export type Handoff = {
+  readonly handoffNote: string
+  readonly openActionItems: readonly OpenActionItem[]
+}
+
+export const selectHandoff = (state: AppState, exerciseId: ExerciseId): Handoff | null => {
+  const record = selectPostmortemRecord(getExerciseState(state, exerciseId).debrief)
+  if (record === null) return null
+  const handoffNote = record.draft.handoffNote.trim()
+  const openActionItems = record.actionItems.flatMap((item, index) =>
+    item.status === 'open' ? [{ index, description: item.description }] : []
+  )
+  return handoffNote === '' && openActionItems.length === 0
+    ? null
+    : { handoffNote, openActionItems }
+}
+
+export type RematchIncident = {
+  readonly title: string
+  readonly summary: string | null
+}
+
+const REMATCH_PROMPT = [
+  'You are on call. Work this incident from the evidence below, as if it were live.',
+  'Say what you think the causal chain is and which piece of evidence supports each step. Say what you would check next and what you would do to mitigate. Give a confidence for each claim, and say "not enough evidence" where that is the truth.',
+]
+
+const minutesAfter = (at: number, startedAt: number): string =>
+  `+${Math.max(0, Math.round((at - startedAt) / 60_000))} min`
+
+const bundleSender = (message: Message): string | null => {
+  switch (message.sender.kind) {
+    case 'learner':
+      return null
+    case 'system':
+      return 'System'
+    case 'stakeholder':
+      return `${message.sender.name} (${message.sender.role})`
+    default:
+      return assertNever(message.sender)
+  }
+}
+
+const bundleSection = (heading: string, lines: readonly string[], empty: string): string =>
+  [heading, ...(lines.length === 0 ? [`- ${empty}`] : lines)].join('\n')
+
+export const selectRematchBundle = (
+  exercise: ExerciseState,
+  incident: RematchIncident
+): string | null => {
+  const attempt = selectDebriefAttempt(exercise)
+  if (attempt === null || attempt.state.status === 'not_started') return null
+  const { startedAt, alerts, messages } = attempt.state
+  const scripted =
+    selectActiveAttemptId(exercise) === attempt.id ? exercise.room.scriptedMessages : []
+  const roomLines = [...scripted, ...messages]
+    .sort((left, right) => left.at - right.at)
+    .flatMap((message) => {
+      const sender = bundleSender(message)
+      return sender === null
+        ? []
+        : [`- ${minutesAfter(message.at, startedAt)} ${sender}: ${message.body}`]
+    })
+  const alertLines = [...alerts]
+    .sort((left, right) => left.firedAt - right.firedAt)
+    .map((alert) =>
+      [
+        `- ${minutesAfter(alert.firedAt, startedAt)} [${alert.severity}] ${alert.name}:`,
+        alert.annotations.summary,
+        alert.annotations.description,
+      ]
+        .filter((part) => part !== '')
+        .join(' ')
+    )
+  return [
+    ...REMATCH_PROMPT,
+    [`Incident: ${incident.title}`, ...(incident.summary === null ? [] : [incident.summary])].join(
+      '\n'
+    ),
+    bundleSection('Alerts (time after the incident began)', alertLines, 'No alerts fired.'),
+    bundleSection(
+      'Incident room (time after the incident began)',
+      roomLines,
+      'Nobody wrote in the incident room.'
+    ),
+  ].join('\n\n')
 }
