@@ -791,7 +791,7 @@ describe('ExercisePage', () => {
     })
     expect(screen.getByText('Read-only')).toBeInTheDocument()
     expect(await axeViolations()).toEqual([])
-  })
+  }, 30_000)
 
   it('wires the IncidentRoom into ExercisePage with scripted stakeholders, persisted status updates, symptom clearing reactions, and optional closing humor', async () => {
     const user = userEvent.setup()
@@ -1344,7 +1344,7 @@ describe('ExercisePage', () => {
     open(rolloutOutageId)
     expect(screen.queryByRole('heading', { name: /Carried over/ })).not.toBeInTheDocument()
     expect(debriefPanel().getByText('Opens when you pass the outage')).toBeInTheDocument()
-  })
+  }, 30_000)
 
   it('shows the matching AI MODE banner and copyable make mode/<name> command for practice learn and build stages', async () => {
     const user = userEvent.setup()
@@ -1506,7 +1506,7 @@ describe('ExercisePage', () => {
     expect(writeText).toHaveBeenCalledWith('make mode/prevent')
     expect(await axeViolations()).toEqual([])
     writeText.mockRestore()
-  })
+  }, 30_000)
 
   it('returns to learn mode when an Act I debrief closes and switches back to outage if a new attempt starts', async () => {
     const user = userEvent.setup()

@@ -84,6 +84,7 @@ export {
   selectPostmortemRecord,
   selectRematchBundle,
   selectRemainingRestarts,
+  selectSavedAttempts,
   selectSilenceRemainingMs,
   selectStakeholdersActive,
   selectStatusUpdateHistory,

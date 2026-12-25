@@ -149,6 +149,12 @@ const attemptFromPhase = (phase: ExerciseState['phase']): Attempt | null => {
   }
 }
 
+export const selectSavedAttempts = (state: AppState): readonly Attempt[] =>
+  state.exercises.flatMap((exercise) => {
+    const attempt = attemptFromPhase(exercise.phase)
+    return attempt === null ? exercise.history : [...exercise.history, attempt]
+  })
+
 export const selectAttemptAlerts = (exercise: ExerciseState): readonly Alert[] => {
   const attempt = attemptFromPhase(exercise.phase)
   if (attempt === null || attempt.state.status === 'not_started') return []
@@ -218,8 +224,8 @@ export const selectIncidentTimeline = (exercise: ExerciseState): readonly Messag
   const apiMessages = selectAttemptMessages(exercise)
   const knownIds = new Set(apiMessages.map((message) => message.id))
   const combined = [
-    ...exercise.room.scriptedMessages.filter((message) => !knownIds.has(message.id)),
     ...apiMessages,
+    ...exercise.room.scriptedMessages.filter((message) => !knownIds.has(message.id)),
   ]
   return [...combined].sort((left, right) => left.at - right.at)
 }
