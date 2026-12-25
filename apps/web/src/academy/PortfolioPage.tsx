@@ -1,3 +1,6 @@
+import { loadOutline } from '@sra/content/outline'
+import type { Act } from '@sra/domain/course'
+
 import { COURSE } from '../course'
 import {
   buildPortfolio,
@@ -39,7 +42,16 @@ function Artifact({ entry }: { entry: PortfolioEntry }) {
   }
 }
 
-export function PortfolioPage() {
+const DEFAULT_ACTS: readonly Act[] = (() => {
+  const outline = loadOutline()
+  return outline.kind === 'ok' ? outline.value.acts : []
+})()
+
+export type PortfolioPageProps = {
+  readonly acts?: readonly Act[]
+}
+
+export function PortfolioPage({ acts = DEFAULT_ACTS }: PortfolioPageProps = {}) {
   const entries = buildPortfolio(COURSE, useProgress())
   function exportPortfolio() {
     const blob = new Blob([portfolioMarkdown(entries, new Date().toISOString().slice(0, 10))], {
@@ -86,6 +98,26 @@ export function PortfolioPage() {
             </p>
           </Card>
         ))}
+        {acts.length > 0 && (
+          <Card as="section" aria-labelledby="portfolio-act-reviews">
+            <Heading level={2} size="md" id="portfolio-act-reviews">
+              Act reviews
+            </Heading>
+            <p className={styles.paragraph}>
+              The postmortems, runbooks and prevention builds you commit during an act are listed in
+              that act&apos;s review, beside your own numbers for the act.
+            </p>
+            <ul className={styles.paragraph}>
+              {acts.map((act) => (
+                <li key={act.id}>
+                  <RouteLink to={`/acts/${act.id}/review`}>
+                    Act {act.number} review: {act.title}
+                  </RouteLink>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </div>
     </article>
   )
