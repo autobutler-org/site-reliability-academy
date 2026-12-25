@@ -356,6 +356,10 @@ describe('application effect interpreter and runtime', () => {
     })
 
     await runtime.dispatch({ type: 'attempt_start_requested', exerciseId })
+    // Practice starts with scripted stakeholders off by default
+    expect(scheduled.size).toBe(0)
+
+    await runtime.dispatch({ type: 'stakeholders_toggled', exerciseId, enabled: true, at: now })
     expect(scheduled.size).toBe(1)
     const firstEntry = [...scheduled.values()][0]
     expect(firstEntry?.delayMs).toBe(60_000)

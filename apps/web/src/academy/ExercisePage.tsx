@@ -3,10 +3,18 @@ import { useParams } from 'react-router'
 
 import { loadOutline } from '@sra/content/outline'
 import { formatFileError, type ContentFileError } from '@sra/content/parse'
-import type { AlertId, StatusPageUpdate } from '@sra/domain/contract'
+import {
+  calculateErrorBudget,
+  DEFAULT_PAGING_WINDOW,
+  evaluatePagingWindow,
+  notStarted,
+  type PagingWindow,
+  type VariantChoice,
+} from '@sra/domain/attempt'
+import type { AlertId, Hint, Slo, StatusPageUpdate } from '@sra/domain/contract'
 import type { Course } from '@sra/domain/course'
-import { parseExerciseId } from '@sra/domain/ids'
 import { pipe } from '@sra/domain/fn'
+import { parseExerciseId } from '@sra/domain/ids'
 import { match, type Result } from '@sra/domain/result'
 import type { RuntimeCapability } from '@sra/domain/runtime'
 
@@ -28,6 +36,8 @@ import {
   selectActiveAttempt,
   selectAttemptAlerts,
   selectEffectiveElapsedMs,
+  selectErrorBudget,
+  selectRemainingRestarts,
   useAppDispatch,
   useAppState,
   type ClockPreference,
@@ -38,12 +48,22 @@ import { AlertsInbox } from './AlertsInbox'
 import {
   attemptStatusBadge,
   findExerciseInCourse,
+  formatBudgetPercent,
   formatElapsedMs,
   formatExerciseError,
+  formatPagingHour,
+  formatPagingWindowStatus,
+  formatSloLabel,
+  hintsForExercise,
   historyAttemptStatus,
+  PAGING_END_HOURS,
+  PAGING_START_HOURS,
+  PAGING_TIME_ZONES,
+  pagingWindowBadge,
   PRESSURE_META,
   restartDialogCopy,
   RUNS_IN_META,
+  sloForExercise,
   type ExerciseEntry,
 } from './exerciseModel'
 import styles from './ExercisePage.module.css'
@@ -64,14 +84,20 @@ export type ExerciseViewProps = {
   readonly entry: ExerciseEntry
   readonly exercise: ExerciseState
   readonly now: number
+  readonly hints?: readonly Hint[]
+  readonly slo?: Slo
+  readonly pagingWindow?: PagingWindow
   readonly runtime?: LabRuntimeController
   readonly onStart: () => void
-  readonly onRestart: () => void
+  readonly onRestart: (variantChoice?: VariantChoice) => void
   readonly onSubmit: () => void
   readonly onPause: () => void
   readonly onResume: () => void
   readonly onDraftNoteChange: (note: string) => void
   readonly onClockPreferenceChange: (preference: ClockPreference) => void
+  readonly onRevealHint?: (totalHints: number) => void
+  readonly onToggleStakeholders?: (enabled: boolean) => void
+  readonly onPagingWindowChange?: (pagingWindow: PagingWindow) => void
   readonly onDismissError: () => void
   readonly onRefreshAlerts?: () => void
   readonly onAcknowledgeAlert?: (alertId: AlertId) => void
@@ -86,6 +112,8 @@ export type ExercisePageProps = {
   readonly now?: () => number
   readonly runtimeCapabilities?: readonly RuntimeCapability[]
   readonly runtimeProfileFor?: (entry: ExerciseEntry) => ExerciseRuntimeProfile
+  readonly hintsFor?: (entry: ExerciseEntry) => readonly Hint[]
+  readonly sloFor?: (entry: ExerciseEntry) => Slo
   readonly externalK8sProvider?: ExternalBrowserK8sProvider
 }
 
@@ -120,6 +148,9 @@ export function ExerciseView({
   entry,
   exercise,
   now,
+  hints: providedHints,
+  slo: providedSlo,
+  pagingWindow = DEFAULT_PAGING_WINDOW,
   runtime,
   onStart,
   onRestart,
@@ -128,6 +159,9 @@ export function ExerciseView({
   onResume,
   onDraftNoteChange,
   onClockPreferenceChange,
+  onRevealHint,
+  onToggleStakeholders,
+  onPagingWindowChange,
   onDismissError,
   onRefreshAlerts,
   onAcknowledgeAlert,
@@ -137,10 +171,23 @@ export function ExerciseView({
   onDismissRoomError,
 }: ExerciseViewProps) {
   const [restartDialogOpen, setRestartDialogOpen] = useState(false)
+  const [restartVariantChoice, setRestartVariantChoice] = useState<VariantChoice>('same')
+  const [pagingError, setPagingError] = useState<string | null>(null)
   const notesId = useId()
   const notesHintId = useId()
   const untimedId = useId()
   const untimedHintId = useId()
+  const stakeholdersId = useId()
+  const stakeholdersHintId = useId()
+  const aiNormId = useId()
+  const hintsHeadingId = useId()
+  const budgetMeterId = useId()
+  const variantChoiceName = useId()
+  const pagingHeadingId = useId()
+  const pagingEnabledId = useId()
+  const pagingZoneId = useId()
+  const pagingStartId = useId()
+  const pagingEndId = useId()
 
   const runsIn = RUNS_IN_META[entry.runsIn]
   const pressure = PRESSURE_META[entry.exercise.pressure]
@@ -157,10 +204,35 @@ export function ExerciseView({
   const canPause = canPauseExercise(exercise)
   const canRestart = canRestartExercise(exercise)
   const isPaused = exercise.phase.status === 'active' && exercise.phase.pause.status === 'paused'
-  const isFinal = entry.exercise.pressure !== 'practice'
+  const isPractice = entry.exercise.pressure === 'practice'
+  const isFinal = !isPractice
   const elapsedMs = selectEffectiveElapsedMs(exercise, now)
+  const remaining = selectRemainingRestarts(exercise)
+  const hints = isPractice ? (providedHints ?? hintsForExercise(entry)) : []
+  const revealedHints = hints.slice(0, exercise.hintsRevealed)
+  const slo = providedSlo ?? sloForExercise(entry)
+  const sloLabel = formatSloLabel(slo)
+  const errorBudget =
+    selectErrorBudget(exercise, slo, now) ??
+    calculateErrorBudget(
+      notStarted(entry.exercise.id, { pressure: 'module_final' }, 'preview'),
+      slo,
+      now
+    )
+  const pagingEvaluationResult = evaluatePagingWindow(pagingWindow, now)
+  const pagingEvaluation =
+    pagingEvaluationResult.kind === 'ok'
+      ? pagingEvaluationResult.value
+      : ({ status: 'opted_out' } as const)
+  const pagingBadge = pagingWindowBadge(pagingEvaluation)
+  const timeZoneOptions = PAGING_TIME_ZONES.includes(pagingWindow.timeZone)
+    ? PAGING_TIME_ZONES
+    : [pagingWindow.timeZone, ...PAGING_TIME_ZONES]
+  const effectiveVariantChoice: VariantChoice = isPractice ? restartVariantChoice : 'new'
   const dialogCopy =
-    activeAttempt && canRestart ? restartDialogCopy(activeAttempt, exercise.clockPreference) : null
+    activeAttempt && canRestart
+      ? restartDialogCopy(activeAttempt, exercise.clockPreference, effectiveVariantChoice)
+      : null
 
   const historyRows: readonly TableRow[] = exercise.history.map((item) => {
     const badge = historyAttemptStatus(item)
@@ -174,9 +246,23 @@ export function ExerciseView({
     }
   })
 
+  const openRestartDialog = () => {
+    setRestartVariantChoice(isPractice ? 'same' : 'new')
+    setRestartDialogOpen(true)
+  }
+
   const confirmRestart = () => {
     setRestartDialogOpen(false)
-    onRestart()
+    onRestart(effectiveVariantChoice)
+  }
+
+  const updatePagingWindow = (next: PagingWindow) => {
+    if (next.startHour >= next.endHour) {
+      setPagingError('Allowed until must be later than allowed from so nothing pages overnight.')
+      return
+    }
+    setPagingError(null)
+    onPagingWindowChange?.(next)
   }
 
   return (
@@ -227,6 +313,24 @@ export function ExerciseView({
         </dl>
       </header>
 
+      {isFinal && (
+        <Card as="section" aria-labelledby={aiNormId}>
+          <div className={styles.normBanner}>
+            <div className={styles.normHeader}>
+              <Heading level={2} size="sm" id={aiNormId}>
+                No AI during outages
+              </Heading>
+              <Badge tone="accent">Outage norm</Badge>
+            </div>
+            <p className={styles.notice}>
+              Keep AI assistants turned off during this{' '}
+              {entry.exercise.pressure === 'act_final' ? 'act final' : 'outage'}. Hints are disabled
+              and scripted stakeholders are active so you can form and test your own hypotheses.
+            </p>
+          </div>
+        </Card>
+      )}
+
       {exercise.lastError && (
         <Card role="alert">
           <div className={styles.alertBody}>
@@ -262,13 +366,25 @@ export function ExerciseView({
                   <dd className={styles.mono}>{activeAttempt.state.variant}</dd>
                 </div>
                 {activeAttempt.state.policy.pressure === 'act_final' ? (
-                  <div className={styles.metaRow}>
-                    <dt>Restarts</dt>
-                    <dd>
-                      {activeAttempt.state.restarts} of {activeAttempt.state.policy.restartLimit}{' '}
-                      used
-                    </dd>
-                  </div>
+                  <>
+                    <div className={styles.metaRow}>
+                      <dt>Restarts</dt>
+                      <dd>
+                        {activeAttempt.state.restarts} of {activeAttempt.state.policy.restartLimit}{' '}
+                        used
+                      </dd>
+                    </div>
+                    {remaining !== null && (
+                      <div className={styles.metaRow}>
+                        <dt>Remaining restarts</dt>
+                        <dd>
+                          <Badge tone={remaining === 0 ? 'danger' : 'neutral'}>
+                            {remaining} {remaining === 1 ? 'restart' : 'restarts'} remaining
+                          </Badge>
+                        </dd>
+                      </div>
+                    )}
+                  </>
                 ) : (
                   activeAttempt.state.restarts > 0 && (
                     <div className={styles.metaRow}>
@@ -276,6 +392,14 @@ export function ExerciseView({
                       <dd>{activeAttempt.state.restarts}</dd>
                     </div>
                   )
+                )}
+                {isPractice && hints.length > 0 && (
+                  <div className={styles.metaRow}>
+                    <dt>Hints used</dt>
+                    <dd>
+                      {exercise.hintsRevealed} of {hints.length}
+                    </dd>
+                  </div>
                 )}
               </>
             )}
@@ -285,6 +409,26 @@ export function ExerciseView({
             <p className={styles.notice} role="status">
               Practice is paused. Resume when you are ready to continue.
             </p>
+          )}
+
+          {isPractice && onToggleStakeholders && (
+            <div className={styles.practiceControl}>
+              <label htmlFor={stakeholdersId} className={styles.checkboxLabel}>
+                <input
+                  id={stakeholdersId}
+                  type="checkbox"
+                  className={styles.checkbox}
+                  checked={exercise.stakeholdersEnabled}
+                  aria-describedby={stakeholdersHintId}
+                  onChange={(event) => onToggleStakeholders(event.target.checked)}
+                />
+                Enable scripted stakeholders
+              </label>
+              <p id={stakeholdersHintId} className={styles.hint}>
+                Off by default in practice. Turn on to practice incident-room check-ins and status
+                nudges.
+              </p>
+            </div>
           )}
 
           {isFinal && (
@@ -304,35 +448,68 @@ export function ExerciseView({
                   Take this final without a clock
                 </label>
                 <p id={untimedHintId} className={styles.hint}>
-                  Request an untimed final for the same grade.
+                  Your grade is identical with or without the clock.
                 </p>
               </div>
 
               {exercise.clockPreference === 'timed' ? (
-                <div className={styles.clockReadout}>
-                  {activeAttempt &&
-                  (activeAttempt.state.status === 'submitted' ||
-                    activeAttempt.state.status === 'graded') ? (
-                    <>
-                      <span className={styles.clockLabel}>Recorded time</span>
-                      <time className={styles.clockValue}>
-                        {formatElapsedMs(
-                          activeAttempt.state.submittedAt - activeAttempt.state.startedAt
+                <>
+                  <div className={styles.clockReadout}>
+                    {activeAttempt &&
+                    (activeAttempt.state.status === 'submitted' ||
+                      activeAttempt.state.status === 'graded') ? (
+                      <>
+                        <span className={styles.clockLabel}>Recorded time</span>
+                        <time className={styles.clockValue}>
+                          {formatElapsedMs(
+                            activeAttempt.state.submittedAt - activeAttempt.state.startedAt
+                          )}
+                        </time>
+                      </>
+                    ) : (
+                      <>
+                        <span className={styles.clockLabel}>Elapsed time</span>
+                        <time role="timer" aria-label="Elapsed time" className={styles.clockValue}>
+                          {formatElapsedMs(elapsedMs ?? 0)}
+                        </time>
+                        {elapsedMs === null && !running && (
+                          <span className={styles.clockHint}>Starts when you begin.</span>
                         )}
-                      </time>
-                    </>
-                  ) : (
-                    <>
-                      <span className={styles.clockLabel}>Elapsed time</span>
-                      <time role="timer" aria-label="Elapsed time" className={styles.clockValue}>
-                        {formatElapsedMs(elapsedMs ?? 0)}
-                      </time>
-                      {elapsedMs === null && !running && (
-                        <span className={styles.clockHint}>Starts when you begin.</span>
-                      )}
-                    </>
-                  )}
-                </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className={styles.budgetPanel}>
+                    <div className={styles.budgetHeader}>
+                      <label htmlFor={budgetMeterId} className={styles.clockLabel}>
+                        Error budget spent
+                      </label>
+                      <Badge tone={errorBudget.exhausted ? 'danger' : 'neutral'}>{sloLabel}</Badge>
+                    </div>
+                    <meter
+                      id={budgetMeterId}
+                      className={styles.meter}
+                      min={0}
+                      max={100}
+                      low={25}
+                      high={75}
+                      optimum={0}
+                      value={Math.min(100, Number(errorBudget.budgetSpentPercent.toFixed(1)))}
+                      aria-valuetext={`${formatBudgetPercent(errorBudget.budgetSpentPercent)} of ${sloLabel} error budget spent, ${formatElapsedMs(errorBudget.budgetRemainingMs)} remaining`}
+                    />
+                    <p className={styles.budgetReadout}>
+                      <span className={styles.mono}>
+                        {formatBudgetPercent(errorBudget.budgetSpentPercent)}
+                      </span>{' '}
+                      of {sloLabel} spent ·{' '}
+                      <span className={styles.mono}>
+                        {formatElapsedMs(errorBudget.budgetRemainingMs)}
+                      </span>{' '}
+                      remaining
+                      {errorBudget.exhausted ? ' — error budget exhausted' : ''}
+                    </p>
+                  </div>
+                </>
               ) : (
                 <p className={styles.notice}>
                   Untimed mode is on. No clock is shown, for the same grade.
@@ -373,11 +550,7 @@ export function ExerciseView({
                 >
                   {exercise.phase.status === 'submitting' ? 'Submitting…' : 'Submit attempt'}
                 </Button>
-                <Button
-                  variant="danger"
-                  onClick={() => setRestartDialogOpen(true)}
-                  disabled={busy || !canRestart}
-                >
+                <Button variant="danger" onClick={openRestartDialog} disabled={busy || !canRestart}>
                   {exercise.phase.status === 'restarting' ? 'Restarting…' : 'Restart exercise'}
                 </Button>
               </>
@@ -392,6 +565,52 @@ export function ExerciseView({
           )}
         </div>
       </Card>
+
+      {isPractice && hints.length > 0 && onRevealHint && (
+        <Card as="section" aria-labelledby={hintsHeadingId}>
+          <div className={styles.sectionBody}>
+            <div className={styles.sectionHeader}>
+              <Heading level={2} id={hintsHeadingId}>
+                Hint ladder
+              </Heading>
+              <Badge tone="neutral">
+                {exercise.hintsRevealed} of {hints.length} hints used
+              </Badge>
+            </div>
+            <p className={styles.notice}>
+              Reveal one hint at a time from the scenario brief. Hints are available in practice
+              only and never appear in module or act finals.
+            </p>
+            {revealedHints.length > 0 && (
+              <ol className={styles.hintList} aria-label="Revealed hints">
+                {revealedHints.map((hint, index) => (
+                  <li key={hint.id} className={styles.hintItem}>
+                    <span className={styles.hintStep}>Hint {index + 1}</span>
+                    <p className={styles.hintText}>{hint.text}</p>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {!running ? (
+              <p className={styles.notice}>Start the exercise to reveal hints one at a time.</p>
+            ) : exercise.hintsRevealed < hints.length ? (
+              <div className={styles.actions}>
+                <Button
+                  variant="secondary"
+                  onClick={() => onRevealHint(hints.length)}
+                  disabled={busy}
+                >
+                  Reveal hint {exercise.hintsRevealed + 1} of {hints.length}
+                </Button>
+              </div>
+            ) : (
+              <p className={styles.notice} aria-live="polite">
+                All {hints.length} hints revealed.
+              </p>
+            )}
+          </div>
+        </Card>
+      )}
 
       {activeAttempt &&
         activeAttempt.state.status !== 'not_started' &&
@@ -491,6 +710,107 @@ export function ExerciseView({
         </div>
       </Card>
 
+      {onPagingWindowChange && (
+        <Card as="section" aria-labelledby={pagingHeadingId}>
+          <div className={styles.sectionBody}>
+            <div className={styles.sectionHeader}>
+              <Heading level={2} id={pagingHeadingId}>
+                Paging window preferences
+              </Heading>
+              <Badge tone={pagingBadge.tone}>{pagingBadge.label}</Badge>
+            </div>
+            <p className={styles.notice}>
+              Opt in to a paging window so nothing pages overnight or outside your chosen hours.
+            </p>
+            <label htmlFor={pagingEnabledId} className={styles.checkboxLabel}>
+              <input
+                id={pagingEnabledId}
+                type="checkbox"
+                className={styles.checkbox}
+                checked={pagingWindow.enabled}
+                onChange={(event) =>
+                  updatePagingWindow({ ...pagingWindow, enabled: event.target.checked })
+                }
+              />
+              Enable opt-in paging window
+            </label>
+            <div className={styles.pagingControls}>
+              <div className={styles.selectGroup}>
+                <label htmlFor={pagingZoneId} className={styles.fieldLabel}>
+                  Time zone
+                </label>
+                <select
+                  id={pagingZoneId}
+                  className={styles.select}
+                  value={pagingWindow.timeZone}
+                  onChange={(event) =>
+                    updatePagingWindow({ ...pagingWindow, timeZone: event.target.value })
+                  }
+                >
+                  {timeZoneOptions.map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className={styles.selectGroup}>
+                <label htmlFor={pagingStartId} className={styles.fieldLabel}>
+                  Allowed from
+                </label>
+                <select
+                  id={pagingStartId}
+                  className={styles.select}
+                  value={pagingWindow.startHour}
+                  onChange={(event) =>
+                    updatePagingWindow({
+                      ...pagingWindow,
+                      startHour: Number(event.target.value),
+                    })
+                  }
+                >
+                  {PAGING_START_HOURS.map((hour) => (
+                    <option key={hour} value={hour}>
+                      {formatPagingHour(hour)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className={styles.selectGroup}>
+                <label htmlFor={pagingEndId} className={styles.fieldLabel}>
+                  Allowed until
+                </label>
+                <select
+                  id={pagingEndId}
+                  className={styles.select}
+                  value={pagingWindow.endHour}
+                  onChange={(event) =>
+                    updatePagingWindow({
+                      ...pagingWindow,
+                      endHour: Number(event.target.value),
+                    })
+                  }
+                >
+                  {PAGING_END_HOURS.map((hour) => (
+                    <option key={hour} value={hour}>
+                      {formatPagingHour(hour)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {pagingError !== null && (
+              <p className={styles.alertText} role="alert">
+                {pagingError}
+              </p>
+            )}
+            <p className={styles.notice} aria-live="polite">
+              {formatPagingWindowStatus(pagingEvaluation, pagingWindow)}
+            </p>
+          </div>
+        </Card>
+      )}
+
       {historyRows.length > 0 && (
         <Card as="section" aria-labelledby="history-section-title">
           <div className={styles.sectionBody}>
@@ -514,6 +834,32 @@ export function ExerciseView({
       >
         {dialogCopy && (
           <div className={styles.dialogBody}>
+            {isPractice && activeAttempt && (
+              <fieldset className={styles.variantFieldset}>
+                <legend className={styles.variantLegend}>Variant for the restarted attempt</legend>
+                <label className={styles.radioLabel}>
+                  <input
+                    type="radio"
+                    name={variantChoiceName}
+                    value="same"
+                    checked={restartVariantChoice === 'same'}
+                    onChange={() => setRestartVariantChoice('same')}
+                  />
+                  Same variant (keep{' '}
+                  <span className={styles.mono}>{activeAttempt.state.variant}</span>)
+                </label>
+                <label className={styles.radioLabel}>
+                  <input
+                    type="radio"
+                    name={variantChoiceName}
+                    value="new"
+                    checked={restartVariantChoice === 'new'}
+                    onChange={() => setRestartVariantChoice('new')}
+                  />
+                  New variant (assign a different variant)
+                </label>
+              </fieldset>
+            )}
             <div className={styles.dialogSection}>
               <Heading level={3} size="sm">
                 What will be reset
@@ -568,12 +914,16 @@ function ConnectedExercise({
   now,
   runtimeCapabilities,
   runtimeProfileFor,
+  hintsFor,
+  sloFor,
   externalK8sProvider,
 }: {
   readonly entry: ExerciseEntry
   readonly now?: () => number
   readonly runtimeCapabilities?: readonly RuntimeCapability[]
   readonly runtimeProfileFor?: (entry: ExerciseEntry) => ExerciseRuntimeProfile
+  readonly hintsFor?: (entry: ExerciseEntry) => readonly Hint[]
+  readonly sloFor?: (entry: ExerciseEntry) => Slo
   readonly externalK8sProvider?: ExternalBrowserK8sProvider
 }) {
   const api = useApi()
@@ -620,21 +970,45 @@ function ConnectedExercise({
 
   const clockNow = useClock(timerActive, now)
   const readTimestamp = now ?? defaultNow
+  const resolvedHints = useMemo(
+    () => (hintsFor ? hintsFor(entry) : hintsForExercise(entry)),
+    [entry, hintsFor]
+  )
+  const resolvedSlo = useMemo(
+    () => (sloFor ? sloFor(entry) : sloForExercise(entry)),
+    [entry, sloFor]
+  )
 
   return (
     <ExerciseView
       entry={entry}
       exercise={exercise}
       now={now ? now() : clockNow}
+      hints={resolvedHints}
+      slo={resolvedSlo}
+      pagingWindow={state.pagingWindow}
       runtime={runtime}
       onStart={() => dispatch({ type: 'attempt_start_requested', exerciseId })}
-      onRestart={() => dispatch({ type: 'attempt_restart_requested', exerciseId })}
+      onRestart={(variantChoice) =>
+        dispatch({
+          type: 'attempt_restart_requested',
+          exerciseId,
+          ...(variantChoice === undefined ? {} : { variantChoice }),
+        })
+      }
       onSubmit={() => dispatch({ type: 'attempt_submit_requested', exerciseId })}
       onPause={() => dispatch({ type: 'attempt_paused', exerciseId, at: readTimestamp() })}
       onResume={() => dispatch({ type: 'attempt_resumed', exerciseId, at: readTimestamp() })}
       onDraftNoteChange={(note) => dispatch({ type: 'draft_note_changed', exerciseId, note })}
       onClockPreferenceChange={(preference) =>
         dispatch({ type: 'clock_preference_changed', exerciseId, preference })
+      }
+      onRevealHint={(totalHints) => dispatch({ type: 'hint_revealed', exerciseId, totalHints })}
+      onToggleStakeholders={(enabled) =>
+        dispatch({ type: 'stakeholders_toggled', exerciseId, enabled, at: readTimestamp() })
+      }
+      onPagingWindowChange={(pagingWindow) =>
+        dispatch({ type: 'paging_window_changed', pagingWindow })
       }
       onDismissError={() => dispatch({ type: 'exercise_error_dismissed', exerciseId })}
       onRefreshAlerts={() => dispatch({ type: 'alerts_load_requested', exerciseId })}
@@ -663,6 +1037,8 @@ export function ExercisePage({
   now,
   runtimeCapabilities,
   runtimeProfileFor,
+  hintsFor,
+  sloFor,
   externalK8sProvider,
 }: ExercisePageProps = {}) {
   const { exerciseId: rawId } = useParams<{ exerciseId: string }>()
@@ -697,6 +1073,8 @@ export function ExercisePage({
             now={now}
             runtimeCapabilities={runtimeCapabilities}
             runtimeProfileFor={runtimeProfileFor}
+            hintsFor={hintsFor}
+            sloFor={sloFor}
             externalK8sProvider={externalK8sProvider}
           />
         )

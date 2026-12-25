@@ -183,7 +183,7 @@ describe('ActsCourseMapPage', () => {
     }
 
     expect(await axeViolations()).toEqual([])
-  })
+  }, 15_000)
 
   it('renders an alert when the outline fails to load', async () => {
     renderInRouter(

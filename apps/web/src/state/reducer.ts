@@ -1,4 +1,10 @@
-import { transition } from '@sra/domain/attempt'
+import {
+  areStakeholdersActive,
+  DEFAULT_PAGING_WINDOW,
+  revealNextHint,
+  transition,
+  validatePagingWindow,
+} from '@sra/domain/attempt'
 import type {
   Alert,
   AlertId,
@@ -10,6 +16,7 @@ import type {
   Message,
   Sender,
   SignedPlaybackResponse,
+  StartAttemptRequest,
 } from '@sra/domain/contract'
 import { assertNever } from '@sra/domain/exhaustive'
 import { parseMessageId, parseStakeholderId } from '@sra/domain/ids'
@@ -56,6 +63,8 @@ export const emptyExerciseState = (exerciseId: ExerciseId): ExerciseState => ({
   history: [],
   draftNote: '',
   clockPreference: 'timed',
+  hintsRevealed: 0,
+  stakeholdersEnabled: false,
   lastError: null,
   alerts: emptyAlertsState(),
   room: emptyRoomState(),
@@ -80,6 +89,7 @@ export const initialAppState = (): AppState => ({
   exercises: [],
   videoManifest: { status: 'idle' },
   lectures: [],
+  pagingWindow: DEFAULT_PAGING_WINDOW,
   storage: { status: 'ok' },
 })
 
@@ -340,13 +350,23 @@ const replaceAttemptMessages = (attempt: Attempt, messages: readonly Message[]):
   }
 }
 
+const stakeholdersActiveForAttempt = (attempt: Attempt, stakeholdersEnabled: boolean): boolean =>
+  areStakeholdersActive(attempt.state.policy.pressure, stakeholdersEnabled)
+
 const evaluateTimedBeats = (
   attempt: Attempt,
   room: ExerciseRoomState,
   pause: PauseState,
+  stakeholdersEnabled: boolean,
   at: number
 ): ExerciseRoomState => {
-  if (attempt.state.status !== 'running' || pause.status === 'paused') return room
+  if (
+    attempt.state.status !== 'running' ||
+    pause.status === 'paused' ||
+    !stakeholdersActiveForAttempt(attempt, stakeholdersEnabled)
+  ) {
+    return room
+  }
   const activeElapsedMs = Math.max(0, at - attempt.state.startedAt - pause.totalPausedMs)
   const context: RoomConditionContext = {
     hasStatusUpdate: attemptHasStatusUpdate(attempt),
@@ -367,9 +387,14 @@ const nextRoomTickEffect = (
   attempt: Attempt,
   pause: PauseState,
   room: ExerciseRoomState,
+  stakeholdersEnabled: boolean,
   at: number
 ): AppEffect => {
-  if (attempt.state.status !== 'running' || pause.status === 'paused') {
+  if (
+    attempt.state.status !== 'running' ||
+    pause.status === 'paused' ||
+    !stakeholdersActiveForAttempt(attempt, stakeholdersEnabled)
+  ) {
     return { type: 'cancel_room_tick', exerciseId }
   }
   const context: RoomConditionContext = {
@@ -399,9 +424,15 @@ const nextRoomTickEffect = (
 const evaluateMessageReaction = (
   attempt: Attempt,
   room: ExerciseRoomState,
+  stakeholdersEnabled: boolean,
   message: Message
 ): ExerciseRoomState => {
-  if (message.sender.kind !== 'learner') return room
+  if (
+    message.sender.kind !== 'learner' ||
+    !stakeholdersActiveForAttempt(attempt, stakeholdersEnabled)
+  ) {
+    return room
+  }
   if (message.statusUpdate === undefined) {
     return attemptHasStatusUpdate(attempt)
       ? room
@@ -469,8 +500,10 @@ const evaluateMessageReaction = (
 const evaluateSymptomClearedReaction = (
   attempt: Attempt,
   room: ExerciseRoomState,
+  stakeholdersEnabled: boolean,
   at: number
 ): ExerciseRoomState => {
+  if (!stakeholdersActiveForAttempt(attempt, stakeholdersEnabled)) return room
   const withSystem = appendScriptedBeat(
     room,
     attempt.id,
@@ -639,13 +672,17 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         phase: { status: 'starting', previous },
         lastError: null,
       }
+      const request: StartAttemptRequest =
+        exercise.clockPreference === 'untimed'
+          ? { mode: 'start', clockMode: 'untimed' }
+          : { mode: 'start' }
       return {
         state: withExercise(state, nextExercise),
         effects: [
           {
             type: 'api_start_attempt',
             exerciseId: event.exerciseId,
-            request: { mode: 'start' },
+            request,
           },
         ],
       }
@@ -656,6 +693,13 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
       if (exercise.phase.status !== 'active' || exercise.phase.attempt.state.status !== 'running') {
         return noEffects(state)
       }
+      const pressure = exercise.phase.attempt.state.policy.pressure
+      const request: StartAttemptRequest =
+        pressure === 'practice'
+          ? event.variantChoice === undefined
+            ? { mode: 'restart' }
+            : { mode: 'restart', variantChoice: event.variantChoice }
+          : { mode: 'restart', variantChoice: 'new', clockMode: exercise.clockPreference }
       const nextExercise: ExerciseState = {
         ...exercise,
         phase: {
@@ -671,7 +715,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
           {
             type: 'api_start_attempt',
             exerciseId: event.exerciseId,
-            request: { mode: 'restart' },
+            request,
           },
         ],
       }
@@ -687,6 +731,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
               event.attempt,
               emptyRoomState(),
               pause,
+              exercise.stakeholdersEnabled,
               event.attempt.state.startedAt
             )
           : emptyRoomState()
@@ -694,6 +739,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         ...exercise,
         phase: { status: 'active', attempt: event.attempt, pause },
         history: appendHistory(exercise.history, previous, event.attempt.id),
+        hintsRevealed: 0,
         lastError: null,
         alerts: emptyAlertsState(),
         room,
@@ -705,6 +751,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
               event.attempt,
               pause,
               room,
+              exercise.stakeholdersEnabled,
               event.attempt.state.startedAt
             )
           : ({ type: 'cancel_room_tick', exerciseId: event.exerciseId } as const)
@@ -743,12 +790,14 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
               event.attempt,
               emptyRoomState(),
               pause,
+              exercise.stakeholdersEnabled,
               event.attempt.state.startedAt
             )
           : emptyRoomState()
       const nextExercise: ExerciseState = {
         ...exercise,
         phase: { status: 'active', attempt: event.attempt, pause },
+        hintsRevealed: 0,
         lastError: null,
         alerts: emptyAlertsState(),
         room,
@@ -760,6 +809,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
               event.attempt,
               pause,
               room,
+              exercise.stakeholdersEnabled,
               event.attempt.state.startedAt
             )
           : ({ type: 'cancel_room_tick', exerciseId: event.exerciseId } as const)
@@ -903,6 +953,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         exercise.phase.attempt,
         nextPause,
         exercise.room,
+        exercise.stakeholdersEnabled,
         event.at
       )
       return withSave(withExercise(state, nextExercise), [tickEffect])
@@ -918,6 +969,72 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
       const exercise = findOrCreateExercise(state, event.exerciseId)
       if (exercise.clockPreference === event.preference) return noEffects(state)
       return withSave(withExercise(state, { ...exercise, clockPreference: event.preference }))
+    }
+
+    case 'hint_revealed': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (exercise.phase.status !== 'active') return noEffects(state)
+      const revealed = revealNextHint(
+        exercise.phase.attempt.state,
+        exercise.hintsRevealed,
+        event.totalHints
+      )
+      if (revealed.kind === 'err') return noEffects(state)
+      return withSave(withExercise(state, { ...exercise, hintsRevealed: revealed.value }))
+    }
+
+    case 'stakeholders_toggled': {
+      const exercise = findOrCreateExercise(state, event.exerciseId)
+      if (
+        exercise.phase.status === 'active' &&
+        exercise.phase.attempt.state.policy.pressure !== 'practice'
+      ) {
+        return noEffects(state)
+      }
+      if (exercise.stakeholdersEnabled === event.enabled) return noEffects(state)
+      if (exercise.phase.status === 'active' && exercise.phase.attempt.state.status === 'running') {
+        const nextRoom = event.enabled
+          ? evaluateTimedBeats(
+              exercise.phase.attempt,
+              exercise.room,
+              exercise.phase.pause,
+              true,
+              event.at
+            )
+          : exercise.room
+        const tickEffect = nextRoomTickEffect(
+          event.exerciseId,
+          exercise.phase.attempt,
+          exercise.phase.pause,
+          nextRoom,
+          event.enabled,
+          event.at
+        )
+        return withSave(
+          withExercise(state, {
+            ...exercise,
+            stakeholdersEnabled: event.enabled,
+            room: nextRoom,
+          }),
+          [tickEffect]
+        )
+      }
+      return withSave(withExercise(state, { ...exercise, stakeholdersEnabled: event.enabled }))
+    }
+
+    case 'paging_window_changed': {
+      const validated = validatePagingWindow(event.pagingWindow)
+      if (validated.kind === 'err') return noEffects(state)
+      const nextWindow = validated.value
+      if (
+        state.pagingWindow.enabled === nextWindow.enabled &&
+        state.pagingWindow.timeZone === nextWindow.timeZone &&
+        state.pagingWindow.startHour === nextWindow.startHour &&
+        state.pagingWindow.endHour === nextWindow.endHour
+      ) {
+        return noEffects(state)
+      }
+      return withSave({ ...state, pagingWindow: nextWindow })
     }
 
     case 'exercise_error_dismissed': {
@@ -1209,6 +1326,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
           post: { status: 'idle' },
           error: null,
         },
+        exercise.stakeholdersEnabled,
         event.message
       )
       const nextExercise: ExerciseState = {
@@ -1224,6 +1342,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         nextAttempt,
         exercise.phase.pause,
         reactedRoom,
+        exercise.stakeholdersEnabled,
         event.message.at
       )
       return withSave(withExercise(state, nextExercise), [tickEffect])
@@ -1271,6 +1390,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         exercise.phase.attempt,
         exercise.room,
         exercise.phase.pause,
+        exercise.stakeholdersEnabled,
         event.at
       )
       const tickEffect = nextRoomTickEffect(
@@ -1278,6 +1398,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         exercise.phase.attempt,
         exercise.phase.pause,
         nextRoom,
+        exercise.stakeholdersEnabled,
         event.at
       )
       if (nextRoom === exercise.room) {
@@ -1301,7 +1422,12 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         symptomCleared: event.cleared,
       }
       const nextRoom = event.cleared
-        ? evaluateSymptomClearedReaction(exercise.phase.attempt, updatedRoom, event.at)
+        ? evaluateSymptomClearedReaction(
+            exercise.phase.attempt,
+            updatedRoom,
+            exercise.stakeholdersEnabled,
+            event.at
+          )
         : updatedRoom
       const nextExercise: ExerciseState = {
         ...exercise,
@@ -1312,6 +1438,7 @@ export const update = (state: AppState, event: AppEvent): UpdateResult => {
         exercise.phase.attempt,
         exercise.phase.pause,
         nextRoom,
+        exercise.stakeholdersEnabled,
         event.at
       )
       return withSave(withExercise(state, nextExercise), [tickEffect])

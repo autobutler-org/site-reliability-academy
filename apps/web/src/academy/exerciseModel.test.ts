@@ -17,10 +17,17 @@ import {
   actRunsIn,
   attemptStatusBadge,
   findExerciseInCourse,
+  formatBudgetPercent,
   formatElapsedMs,
   formatExerciseError,
+  formatPagingHour,
+  formatPagingWindowStatus,
+  formatSloLabel,
+  hintsForExercise,
   historyAttemptStatus,
+  pagingWindowBadge,
   restartDialogCopy,
+  sloForExercise,
 } from './exerciseModel'
 
 function must<T>(result: Result<T, unknown>): T {
@@ -282,9 +289,12 @@ describe('exerciseModel', () => {
   })
 
   it('explains what resets and what stays for every pressure level and clock preference', () => {
-    const practiceCopy = restartDialogCopy(makeAttempt('practice', 'running'), 'timed')
-    expect(practiceCopy.willKeep.join(' ')).toMatch(/notes are kept/i)
-    expect(practiceCopy.willReset.join(' ')).toMatch(/practice attempt/i)
+    const practiceSame = restartDialogCopy(makeAttempt('practice', 'running'), 'timed', 'same')
+    expect(practiceSame.willKeep.join(' ')).toMatch(/notes are kept/i)
+    expect(practiceSame.willReset.join(' ')).toMatch(/same variant \(variant-a\)/i)
+
+    const practiceNew = restartDialogCopy(makeAttempt('practice', 'running'), 'timed', 'new')
+    expect(practiceNew.willReset.join(' ')).toMatch(/new variant/i)
 
     const timedOutage = restartDialogCopy(makeAttempt('module_final', 'running'), 'timed')
     expect(timedOutage.willReset.join(' ')).toMatch(/clock resets/i)
@@ -297,8 +307,98 @@ describe('exerciseModel', () => {
 
     const timedFinal = restartDialogCopy(makeAttempt('act_final', 'running'), 'timed')
     expect(timedFinal.willReset.join(' ')).toMatch(/restart 1 of 2/i)
+    expect(timedFinal.willReset.join(' ')).toMatch(/1 remaining/i)
 
     const untimedFinal = restartDialogCopy(makeAttempt('act_final', 'running'), 'untimed')
     expect(untimedFinal.willKeep.join(' ')).toMatch(/Untimed mode stays active/i)
+  })
+
+  it('provides progressive hints only for practice and formats SLO and paging window status', () => {
+    const course: Course = {
+      acts: [
+        {
+          ...makeAct('a', ['browser']),
+          modules: [
+            {
+              ...makeAct('a', ['browser']).modules[0]!,
+              lectures: [
+                {
+                  id: lectureId('lec-brief'),
+                  title: 'Lecture with brief',
+                  brief:
+                    'Opening concept paragraph.\n\nIn the practice exercise, inspect the missing replica.',
+                  exercise: {
+                    pressure: 'practice',
+                    id: exerciseId('practice-brief'),
+                    title: 'Brief practice',
+                  },
+                },
+                {
+                  id: lectureId('lec-plain'),
+                  title: 'Lecture without brief',
+                  exercise: {
+                    pressure: 'practice',
+                    id: exerciseId('practice-plain'),
+                    title: 'Plain practice',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const withBrief = findExerciseInCourse(course, exerciseId('practice-brief'))!
+    const briefHints = hintsForExercise(withBrief)
+    expect(briefHints).toHaveLength(3)
+    expect(briefHints[0]?.text).toBe('Opening concept paragraph.')
+    expect(briefHints[1]?.text).toContain('inspect the missing replica')
+
+    const plainPractice = findExerciseInCourse(course, exerciseId('practice-plain'))!
+    expect(hintsForExercise(plainPractice)).toHaveLength(3)
+
+    const outage = findExerciseInCourse(course, exerciseId('outage-a-1'))!
+    const final = findExerciseInCourse(course, exerciseId('final-a'))!
+    expect(hintsForExercise(outage)).toEqual([])
+    expect(hintsForExercise(final)).toEqual([])
+
+    expect(formatSloLabel(sloForExercise(outage))).toBe('30-day 99.9% SLO')
+    expect(formatSloLabel(sloForExercise(final))).toBe('7-day 99.5% SLO')
+    expect(formatSloLabel({ target: 0.99, windowMs: 6 * 3_600_000 })).toBe('6-hour 99% SLO')
+    expect(formatBudgetPercent(12.34)).toBe('12.3%')
+    expect(formatBudgetPercent(-1)).toBe('0.0%')
+    expect(formatPagingHour(9)).toBe('09:00')
+
+    const window = { enabled: true, timeZone: 'America/New_York', startHour: 9, endHour: 18 }
+    expect(pagingWindowBadge({ status: 'opted_out' }).label).toBe('Opt-in paging off')
+    expect(pagingWindowBadge({ status: 'open', localHour: 10, timeZone: 'UTC' }).label).toBe(
+      'Within paging window'
+    )
+    expect(
+      pagingWindowBadge({
+        status: 'quiet',
+        localHour: 22,
+        timeZone: 'UTC',
+        startHour: 9,
+        endHour: 18,
+      }).label
+    ).toBe('Quiet hours')
+
+    expect(formatPagingWindowStatus({ status: 'opted_out' }, window)).toMatch(
+      /Opt-in paging is off/
+    )
+    expect(
+      formatPagingWindowStatus(
+        { status: 'open', localHour: 10, timeZone: 'America/New_York' },
+        window
+      )
+    ).toMatch(/Inside your paging window.*09:00–18:00 America\/New_York/)
+    expect(
+      formatPagingWindowStatus(
+        { status: 'quiet', localHour: 23, timeZone: 'America/New_York', startHour: 9, endHour: 18 },
+        window
+      )
+    ).toMatch(/Outside your paging window.*suppressed/)
   })
 })

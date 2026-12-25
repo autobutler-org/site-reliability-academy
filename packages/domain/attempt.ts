@@ -1,13 +1,77 @@
 import type { Grade, Pressure } from './course'
 import { assertNever } from './exhaustive'
-import type { AlertId, ExerciseId, MessageId, StakeholderId } from './ids'
+import type { AlertId, ExerciseId, MessageId, Seed, StakeholderId } from './ids'
 import { none, some, type Option } from './option'
+import { seedFromKey, variantFor, type VariantPool } from './random'
 import { err, flatMap, ok, type Result } from './result'
+import type { Slo } from './scenario'
 
 export type RestartPolicy =
   | { readonly pressure: Extract<Pressure, 'practice'> }
   | { readonly pressure: Extract<Pressure, 'module_final'> }
   | { readonly pressure: Extract<Pressure, 'act_final'>; readonly restartLimit: number }
+
+export type VariantChoice = 'same' | 'new'
+
+export type PressureRules = {
+  readonly hintsAllowed: boolean
+  readonly stakeholdersDefaultOn: boolean
+  readonly stakeholdersToggleable: boolean
+  readonly allowSameVariantRestart: boolean
+  readonly pauseable: boolean
+  readonly clockOptional: boolean
+  readonly untimedOptIn: boolean
+  readonly noAiDuringOutage: boolean
+}
+
+export type HintLadderRefusal =
+  | { readonly reason: 'hints_disabled'; readonly pressure: Pressure }
+  | { readonly reason: 'attempt_not_running'; readonly status: AttemptState['status'] }
+  | { readonly reason: 'no_more_hints'; readonly totalHints: number }
+
+export type PagingWindow = {
+  readonly enabled: boolean
+  readonly timeZone: string
+  readonly startHour: number
+  readonly endHour: number
+}
+
+export type PagingWindowError =
+  | { readonly reason: 'invalid_time_zone'; readonly timeZone: string }
+  | { readonly reason: 'invalid_hours'; readonly startHour: number; readonly endHour: number }
+
+export type PagingWindowEvaluation =
+  | { readonly status: 'opted_out' }
+  | { readonly status: 'open'; readonly localHour: number; readonly timeZone: string }
+  | {
+      readonly status: 'quiet'
+      readonly localHour: number
+      readonly timeZone: string
+      readonly startHour: number
+      readonly endHour: number
+    }
+
+export type ErrorBudgetSnapshot = {
+  readonly slo: Slo
+  readonly totalBudgetMs: number
+  readonly elapsedMs: number
+  readonly budgetSpentPercent: number
+  readonly budgetRemainingMs: number
+  readonly budgetRemainingPercent: number
+  readonly exhausted: boolean
+}
+
+export const DEFAULT_PAGING_WINDOW: PagingWindow = {
+  enabled: false,
+  timeZone: 'UTC',
+  startHour: 9,
+  endHour: 18,
+}
+
+export const DEFAULT_OUTAGE_SLO: Slo = {
+  target: 0.999,
+  windowMs: 30 * 24 * 60 * 60 * 1_000,
+}
 
 export type AlertDetails = {
   readonly id: AlertId
@@ -150,7 +214,9 @@ const restartRefusal = (state: Running, event: Restarted): Option<InvalidTransit
     case 'act_final':
       return state.restarts >= state.policy.restartLimit
         ? some({ reason: 'restart_limit_reached', restartLimit: state.policy.restartLimit })
-        : none
+        : event.variant === state.variant
+          ? some({ reason: 'restart_needs_new_variant', variant: state.variant })
+          : none
     default:
       return assertNever(state.policy)
   }
@@ -296,3 +362,175 @@ export const replacement = (abandoned: Abandoned): NotStarted => ({
   variant: abandoned.replacementVariant,
   restarts: abandoned.policy.pressure === 'practice' ? 0 : abandoned.restarts + 1,
 })
+
+export const pressureRulesFor = (pressure: Pressure): PressureRules => {
+  switch (pressure) {
+    case 'practice':
+      return {
+        hintsAllowed: true,
+        stakeholdersDefaultOn: false,
+        stakeholdersToggleable: true,
+        allowSameVariantRestart: true,
+        pauseable: true,
+        clockOptional: true,
+        untimedOptIn: false,
+        noAiDuringOutage: false,
+      }
+    case 'module_final':
+    case 'act_final':
+      return {
+        hintsAllowed: false,
+        stakeholdersDefaultOn: true,
+        stakeholdersToggleable: false,
+        allowSameVariantRestart: false,
+        pauseable: false,
+        clockOptional: false,
+        untimedOptIn: true,
+        noAiDuringOutage: true,
+      }
+    default:
+      return assertNever(pressure)
+  }
+}
+
+export const areStakeholdersActive = (pressure: Pressure, practicePreference: boolean): boolean => {
+  const rules = pressureRulesFor(pressure)
+  return rules.stakeholdersToggleable ? practicePreference : rules.stakeholdersDefaultOn
+}
+
+export const remainingRestarts = (policy: RestartPolicy, restarts: number): number | null => {
+  switch (policy.pressure) {
+    case 'practice':
+    case 'module_final':
+      return null
+    case 'act_final':
+      return Math.max(0, policy.restartLimit - restarts)
+    default:
+      return assertNever(policy)
+  }
+}
+
+export const restartVariantFor = (
+  state: Running,
+  pool: VariantPool<string>,
+  seed: Seed,
+  choice: VariantChoice,
+  salt = ''
+): string => {
+  if (pressureRulesFor(state.policy.pressure).allowSameVariantRestart && choice === 'same') {
+    return state.variant
+  }
+  const effectiveSeed = salt.length === 0 ? seed : seedFromKey(salt, seed)
+  const [first, ...rest] = pool.variants.filter((variant) => variant !== state.variant)
+  return first === undefined
+    ? state.variant
+    : variantFor(effectiveSeed, { exerciseId: pool.exerciseId, variants: [first, ...rest] })
+}
+
+export const revealNextHint = (
+  state: AttemptState,
+  revealedCount: number,
+  totalHints: number
+): Result<number, HintLadderRefusal> => {
+  if (!pressureRulesFor(state.policy.pressure).hintsAllowed) {
+    return err({ reason: 'hints_disabled', pressure: state.policy.pressure })
+  }
+  if (state.status !== 'running') {
+    return err({ reason: 'attempt_not_running', status: state.status })
+  }
+  const current = Math.max(0, Math.floor(revealedCount))
+  const total = Math.max(0, Math.floor(totalHints))
+  return current >= total ? err({ reason: 'no_more_hints', totalHints: total }) : ok(current + 1)
+}
+
+const isValidPagingHours = (startHour: number, endHour: number): boolean =>
+  Number.isInteger(startHour) &&
+  Number.isInteger(endHour) &&
+  startHour >= 0 &&
+  startHour <= 23 &&
+  endHour >= 1 &&
+  endHour <= 24 &&
+  startHour < endHour
+
+const localHourInTimeZone = (now: number, timeZone: string): Result<number, PagingWindowError> => {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(now))
+    return ok(Number(formatted) % 24)
+  } catch {
+    return err({ reason: 'invalid_time_zone', timeZone })
+  }
+}
+
+export const validatePagingWindow = (
+  window: PagingWindow
+): Result<PagingWindow, PagingWindowError> => {
+  if (!isValidPagingHours(window.startHour, window.endHour)) {
+    return err({ reason: 'invalid_hours', startHour: window.startHour, endHour: window.endHour })
+  }
+  const checked = localHourInTimeZone(0, window.timeZone)
+  return checked.kind === 'err' ? checked : ok(window)
+}
+
+export const evaluatePagingWindow = (
+  window: PagingWindow,
+  now: number
+): Result<PagingWindowEvaluation, PagingWindowError> => {
+  if (!isValidPagingHours(window.startHour, window.endHour)) {
+    return err({ reason: 'invalid_hours', startHour: window.startHour, endHour: window.endHour })
+  }
+  const hourResult = localHourInTimeZone(now, window.timeZone)
+  if (hourResult.kind === 'err') return hourResult
+  if (!window.enabled) return ok({ status: 'opted_out' })
+  const localHour = hourResult.value
+  return localHour >= window.startHour && localHour < window.endHour
+    ? ok({ status: 'open', localHour, timeZone: window.timeZone })
+    : ok({
+        status: 'quiet',
+        localHour,
+        timeZone: window.timeZone,
+        startHour: window.startHour,
+        endHour: window.endHour,
+      })
+}
+
+const outageElapsedMs = (state: AttemptState, now: number, totalPausedMs: number): number => {
+  switch (state.status) {
+    case 'not_started':
+      return 0
+    case 'running':
+      return Math.max(0, now - state.startedAt - totalPausedMs)
+    case 'submitted':
+    case 'graded':
+      return Math.max(0, state.submittedAt - state.startedAt - totalPausedMs)
+    case 'abandoned':
+      return Math.max(0, state.abandonedAt - state.startedAt - totalPausedMs)
+    default:
+      return assertNever(state)
+  }
+}
+
+export const calculateErrorBudget = (
+  state: AttemptState,
+  slo: Slo,
+  now: number,
+  totalPausedMs = 0
+): ErrorBudgetSnapshot => {
+  const totalBudgetMs = slo.windowMs * (1 - slo.target)
+  const elapsedMs = outageElapsedMs(state, now, Math.max(0, totalPausedMs))
+  const budgetSpentPercent = (elapsedMs / totalBudgetMs) * 100
+  const budgetRemainingMs = Math.max(0, totalBudgetMs - elapsedMs)
+  const budgetRemainingPercent = Math.max(0, 100 - budgetSpentPercent)
+  return {
+    slo,
+    totalBudgetMs,
+    elapsedMs,
+    budgetSpentPercent,
+    budgetRemainingMs,
+    budgetRemainingPercent,
+    exhausted: elapsedMs >= totalBudgetMs,
+  }
+}
