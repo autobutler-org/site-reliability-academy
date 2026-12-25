@@ -128,10 +128,10 @@ function moduleCard(module: Module): HTMLElement {
   return card
 }
 
-function renderInRouter(ui: ReactElement) {
+function renderInRouter(ui: ReactElement, signInUrl?: string) {
   const api = createMemoryApiClient()
   const wrap = (page: ReactElement) => (
-    <ApiProvider client={api}>
+    <ApiProvider client={api} signInUrl={signInUrl}>
       <AppStateProvider>
         <MemoryRouter>{page}</MemoryRouter>
       </AppStateProvider>
@@ -153,7 +153,8 @@ describe('ActsCourseMapPage', () => {
 
     const preview = screen.getByRole('note')
     expect(within(preview).getByText('Preview')).toBeInTheDocument()
-    expect(within(preview).getByText(/No learner is signed in/)).toBeInTheDocument()
+    expect(preview).toHaveTextContent(/appear here once your first exercise is graded/)
+    expect(preview).not.toHaveTextContent(/sign/i)
 
     for (const act of outline.value.acts) {
       const section = screen.getByRole('region', { name: `Act ${act.number}: ${act.title}` })
@@ -212,6 +213,17 @@ describe('ActsCourseMapPage', () => {
 })
 
 describe('ActsCourseMap', () => {
+  it('tells a visitor to sign in only when the site has an API to sign in to', () => {
+    renderInRouter(
+      <ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_out' }} />,
+      'https://api.example.test/auth/github'
+    )
+
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'No learner is signed in. You are viewing the full course map as a preview; sign in to track grades and unlock modules.'
+    )
+  })
+
   it('renders entirely from its course prop in signed-out preview mode', async () => {
     renderInRouter(<ActsCourseMap course={CUSTOM_COURSE} learner={{ status: 'signed_out' }} />)
 

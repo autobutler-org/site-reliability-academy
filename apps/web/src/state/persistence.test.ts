@@ -28,7 +28,12 @@ import {
   type MigrationStep,
 } from './persistence'
 import { initialAppState, update } from './reducer'
-import { getExerciseState, getLectureState, selectActiveAttempt } from './selectors'
+import {
+  getExerciseState,
+  getLectureState,
+  selectActiveAttempt,
+  selectSavedGradeRecords,
+} from './selectors'
 import { clearAppState, loadAppState, saveAppState, type StorageLike } from './storage'
 
 const must = <T>(
@@ -678,5 +683,70 @@ describe('application state persistence and migration', () => {
       startHour: 9,
       endHour: 18,
     })
+  })
+
+  it('loads a value saved before grade records were kept exactly as it was, and adds the records after', () => {
+    const lectureId = must(parseLectureId('lecture-1-1-1'))
+    const quizResult = {
+      lectureId,
+      gradedAt: 5_000,
+      outcome: 'passed',
+      correctCount: 1,
+      totalCount: 1,
+      results: [
+        { questionId: 'q-1', selectedOptionId: 'opt-a', correct: true, explanation: 'Correct.' },
+      ],
+    } as const
+    const savedBefore = {
+      version: 3,
+      learner: null,
+      grades: [{ exerciseId: PRACTICE_ID, outcome: 'passed' }],
+      exercises: [
+        {
+          exerciseId: OUTAGE_ID,
+          attempt: runningAttempt(ATTEMPT_2_ID, OUTAGE_ID, 'module_final'),
+          history: [],
+          draftNote: 'earlier note',
+          clockPreference: 'untimed',
+          pause: { status: 'running', totalPausedMs: 0 },
+          hintsRevealed: 0,
+          stakeholdersEnabled: false,
+          room: { scriptedMessages: [], firedBeatIds: ['beat-1'], symptomCleared: true },
+          debrief: { stage: 'outage' },
+        },
+      ],
+      lectures: [{ lectureId, positionSeconds: 12, lastQuizResult: quizResult }],
+      pagingWindow: { enabled: true, timeZone: 'Europe/London', startHour: 8, endHour: 19 },
+    }
+    const storage = createFakeStorage({ [APP_STATE_KEY]: JSON.stringify(savedBefore) })
+
+    expect(parseAppState(JSON.stringify(savedBefore))).toEqual({ kind: 'ok', value: savedBefore })
+    const loaded = loadAppState(storage)
+    expect(loaded.status).toBe('loaded')
+    expect(selectSavedGradeRecords(loaded.state)).toEqual([])
+    expect(toPersistedState(loaded.state)).toEqual({ ...savedBefore, gradeRecords: [] })
+
+    const graded = update(loaded.state, {
+      type: 'lecture_quiz_submitted',
+      lectureId,
+      result: { ...quizResult, gradedAt: 9_000 },
+    }).state
+    const record = {
+      component: 'lecture_quiz',
+      lectureId,
+      outcome: 'passed',
+      gradedBy: 'api',
+      gradedAt: 9_000,
+    }
+    expect(toPersistedState(graded).gradeRecords).toEqual([record])
+    const reloaded = parseAppState(serializeAppState(toPersistedState(graded)))
+    expect(
+      reloaded.kind === 'ok' && selectSavedGradeRecords(hydrateAppState(reloaded.value))
+    ).toEqual([record])
+
+    const malformed = parseAppState(
+      JSON.stringify({ ...savedBefore, gradeRecords: [{ component: 'postmortem' }] })
+    )
+    expect(malformed.kind === 'err' && malformed.error.reason).toBe('invalid_schema')
   })
 })

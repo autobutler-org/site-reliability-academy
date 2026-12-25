@@ -16,6 +16,7 @@ import { assertNever } from '@sra/domain/exhaustive'
 import { pipe } from '@sra/domain/fn'
 import { match, type Result } from '@sra/domain/result'
 
+import { useSignInUrl } from '../api'
 import { useAppState, type AppState } from '../state'
 import { Badge, Card, Heading, type BadgeTone } from '../ui'
 import styles from './ActsCourseMap.module.css'
@@ -221,6 +222,7 @@ function ActSection({
 
 export function ActsCourseMap({ course, learner = SIGNED_OUT }: ActsCourseMapProps) {
   const totalModules = course.acts.reduce((sum, act) => sum + act.modules.length, 0)
+  const signInUrl = useSignInUrl()
 
   return (
     <article className={styles.page}>
@@ -236,8 +238,9 @@ export function ActsCourseMap({ course, learner = SIGNED_OUT }: ActsCourseMapPro
             <div className={styles.notice}>
               <Badge tone="accent">Preview</Badge>
               <p className={styles.noticeText}>
-                No learner is signed in. You are viewing the full course map as a preview; sign in
-                to track grades and unlock modules.
+                {signInUrl === undefined
+                  ? 'You are viewing the full course map as a preview. Your grades and unlocked modules appear here once your first exercise is graded.'
+                  : 'No learner is signed in. You are viewing the full course map as a preview; sign in to track grades and unlock modules.'}
               </p>
             </div>
           </Card>

@@ -11,6 +11,7 @@ import type {
   AlertId,
   Attempt,
   ExerciseId,
+  GradeRecord,
   LectureId,
   LectureQuizQuestionResult,
   Message,
@@ -154,6 +155,9 @@ export const selectSavedAttempts = (state: AppState): readonly Attempt[] =>
     const attempt = attemptFromPhase(exercise.phase)
     return attempt === null ? exercise.history : [...exercise.history, attempt]
   })
+
+export const selectSavedGradeRecords = (state: AppState): readonly GradeRecord[] =>
+  state.gradeRecords
 
 export const selectAttemptAlerts = (exercise: ExerciseState): readonly Alert[] => {
   const attempt = attemptFromPhase(exercise.phase)

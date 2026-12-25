@@ -1,4 +1,4 @@
-import type { Attempt } from '@sra/domain/contract'
+import type { Attempt, GradeRecord } from '@sra/domain/contract'
 import { parseWith, type ParseIssue } from '@sra/domain/parse'
 import { err, ok, type Result } from '@sra/domain/result'
 import { z } from 'zod'
@@ -19,6 +19,7 @@ export type ApiConnectionDeps = {
   readonly fetch: FetchLike
   readonly now: () => number
   readonly savedAttempts?: readonly Attempt[]
+  readonly savedGradeRecords?: readonly GradeRecord[]
 }
 
 const LOCAL_HOSTS: readonly string[] = ['localhost', '127.0.0.1', '[::1]']
@@ -68,6 +69,10 @@ export const createApiConnection = (config: ApiConfig, deps: ApiConnectionDeps):
         signInUrl: `${config.baseUrl}${SIGN_IN_PATH}`,
       }
     : {
-        client: createMemoryApiClient({ now: deps.now, attempts: deps.savedAttempts }),
+        client: createMemoryApiClient({
+          now: deps.now,
+          attempts: deps.savedAttempts,
+          savedGradeRecords: deps.savedGradeRecords,
+        }),
         signInUrl: undefined,
       }

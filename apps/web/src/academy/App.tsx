@@ -6,7 +6,13 @@ import { assertNever } from '@sra/domain/exhaustive'
 import { ApiProvider, createApiConnection, parseApiConfig, type ApiConnection } from '../api'
 import { ProgressProvider } from '../progress/react'
 import type { ProgressStore } from '../progress/store'
-import { AppStateProvider, loadAppState, selectSavedAttempts, type StorageLike } from '../state'
+import {
+  AppStateProvider,
+  loadAppState,
+  selectSavedAttempts,
+  selectSavedGradeRecords,
+  type StorageLike,
+} from '../state'
 import styles from './App.module.css'
 import { Header } from './Header'
 import { ACADEMY_ROUTES, type AcademyRoute } from './routes'
@@ -58,10 +64,12 @@ function connectionFromEnv(env: unknown, appStorage: StorageLike | undefined): A
       config.error.map((issue) => issue.message).join('; ')
     )
   }
+  const saved = loadAppState(appStorage).state
   return createApiConnection(config.kind === 'ok' ? config.value : { mode: 'memory' }, {
     fetch: (input, init) => fetch(input, init),
     now: () => Date.now(),
-    savedAttempts: selectSavedAttempts(loadAppState(appStorage).state),
+    savedAttempts: selectSavedAttempts(saved),
+    savedGradeRecords: selectSavedGradeRecords(saved),
   })
 }
 

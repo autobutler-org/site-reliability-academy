@@ -3,6 +3,7 @@ import {
   AttemptIdSchema,
   AttemptSchema,
   ExerciseIdSchema,
+  GradeRecordSchema,
   GradeSchema,
   LearnerSchema,
   LectureIdSchema,
@@ -173,6 +174,7 @@ export const PersistedAppStateSchema = z
     exercises: z.array(PersistedExerciseSchema).readonly(),
     lectures: z.array(PersistedLectureSchema).readonly(),
     pagingWindow: PagingWindowSchema.optional(),
+    gradeRecords: z.array(GradeRecordSchema).readonly().optional(),
   })
   .readonly()
 
@@ -453,6 +455,7 @@ export const toPersistedState = (state: AppState): PersistedAppState => ({
     lastQuizResult: persistedQuizResult(lecture.quiz.phase),
   })),
   pagingWindow: state.pagingWindow,
+  gradeRecords: state.gradeRecords,
 })
 
 const normalizePauseForAttempt = (attempt: Attempt, pause: PauseState): PauseState => {
@@ -476,6 +479,7 @@ const hydratePagingWindow = (persisted: PersistedAppState['pagingWindow']) => {
 export const hydrateAppState = (persisted: PersistedAppState): AppState => ({
   session: { status: 'anonymous' },
   grades: persisted.grades,
+  gradeRecords: persisted.gradeRecords ?? [],
   exercises: persisted.exercises.map((entry): ExerciseState => ({
     exerciseId: entry.exerciseId,
     phase:
