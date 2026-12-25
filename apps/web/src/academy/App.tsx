@@ -6,7 +6,7 @@ import { assertNever } from '@sra/domain/exhaustive'
 import { ApiProvider, createApiConnection, parseApiConfig, type ApiConnection } from '../api'
 import { ProgressProvider } from '../progress/react'
 import type { ProgressStore } from '../progress/store'
-import { AppStateProvider, type StorageLike } from '../state'
+import { AppStateProvider, loadAppState, selectSavedAttempts, type StorageLike } from '../state'
 import styles from './App.module.css'
 import { Header } from './Header'
 import { ACADEMY_ROUTES, type AcademyRoute } from './routes'
@@ -50,7 +50,7 @@ export function AcademyRoutes() {
   )
 }
 
-function connectionFromEnv(env: unknown): ApiConnection {
+function connectionFromEnv(env: unknown, appStorage: StorageLike | undefined): ApiConnection {
   const config = parseApiConfig(env)
   if (config.kind === 'err') {
     console.error(
@@ -61,12 +61,13 @@ function connectionFromEnv(env: unknown): ApiConnection {
   return createApiConnection(config.kind === 'ok' ? config.value : { mode: 'memory' }, {
     fetch: (input, init) => fetch(input, init),
     now: () => Date.now(),
+    savedAttempts: selectSavedAttempts(loadAppState(appStorage).state),
   })
 }
 
 /** The academy shell (index.html): landing, course map, lessons. The game lives on play.html. */
 export function App({ store, connection, appStorage }: AppProps) {
-  const [configured] = useState(() => connectionFromEnv(import.meta.env))
+  const [configured] = useState(() => connectionFromEnv(import.meta.env, appStorage))
   const { client, signInUrl } = connection ?? configured
 
   return (

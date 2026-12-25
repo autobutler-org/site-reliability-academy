@@ -1,3 +1,4 @@
+import { parseExerciseId } from '@sra/domain/ids'
 import { describe, expect, it } from 'vitest'
 
 import { createApiConnection, parseApiConfig } from './config'
@@ -68,6 +69,22 @@ describe('createApiConnection', () => {
     expect(connection.signInUrl).toBeUndefined()
     expect((await connection.client.getMe()).kind).toBe('ok')
     expect(calls).toEqual([])
+  })
+
+  it('hands the attempts saved in this browser to the in-memory client', async () => {
+    const deps = { now: () => NOW, fetch: async () => new Response('{}') }
+    const exerciseId = parseExerciseId('outage-1-1')
+    if (exerciseId.kind === 'err') throw new Error('Bad exercise id')
+
+    const first = createApiConnection({ mode: 'memory' }, deps).client
+    const started = await first.startAttempt(exerciseId.value)
+    if (started.kind === 'err') throw new Error(started.error.message)
+
+    const reloaded = createApiConnection(
+      { mode: 'memory' },
+      { ...deps, savedAttempts: [started.value] }
+    ).client
+    expect(await reloaded.getAttempt(started.value.id)).toEqual(started)
   })
 
   it('gives an HTTP client on the configured base URL, and a sign-in link with no parameters', async () => {

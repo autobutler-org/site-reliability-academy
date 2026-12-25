@@ -137,6 +137,7 @@ export type MemoryApiClientOptions = {
   readonly videos?: readonly VideoManifestEntry[]
   readonly quizzes?: readonly MemoryLectureQuiz[]
   readonly entitlements?: readonly Entitlement[]
+  readonly attempts?: readonly Attempt[]
   readonly now?: () => number
   readonly gradeAttempt?: (
     attempt: Attempt,
@@ -428,6 +429,41 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 const mean = (values: readonly number[]): number =>
   values.length === 0 ? 0 : Math.round(sum(values) / values.length)
 
+type Grading = {
+  readonly grades: readonly Grade[]
+  readonly gradeRecords: readonly GradeRecord[]
+  readonly outageRuns: readonly OutageRun[]
+}
+
+const gradingOf = ({ state }: Attempt, commitSha?: string): Grading => {
+  if (state.status !== 'graded') return { grades: [], gradeRecords: [], outageRuns: [] }
+  const { exerciseId, outcome } = state
+  const score = errorBudgetOf(state, state.submittedAt)
+  return {
+    grades: [{ exerciseId, outcome }],
+    gradeRecords: [
+      {
+        component: score === undefined ? 'exercise' : 'outage',
+        exerciseId,
+        outcome,
+        ...(commitSha === undefined ? {} : { commitSha }),
+        ...(score === undefined ? {} : { errorBudget: score }),
+        gradedBy: 'api',
+        gradedAt: state.gradedAt,
+      },
+    ],
+    outageRuns: score === undefined ? [] : [{ exerciseId, score, pages: state.alerts.length }],
+  }
+}
+
+const numberAfter = (prefix: string, id: string): number =>
+  id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length))
+    ? Number(id.slice(prefix.length))
+    : 0
+
+const nextNumberAfter = (prefix: string, ids: readonly string[]): number =>
+  1 + Math.max(0, ...ids.map((id) => numberAfter(prefix, id)))
+
 const nextAttemptId = (attemptNumber: number): AttemptId =>
   requireValid(parseAttemptId(`attempt-${attemptNumber}`), 'attempt id')
 
@@ -476,13 +512,36 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     reports: new Map(),
   }
 
+  const resumed = [...(options.attempts ?? [])].sort(
+    (left, right) => numberAfter('attempt-', left.id) - numberAfter('attempt-', right.id)
+  )
+  const resumedGrading = resumed.map((attempt) => gradingOf(attempt))
+
   let state: MemoryState = {
     ...emptyState,
     signedIn: true,
-    grades: options.grades ?? [],
-    gradeRecords: options.gradeRecords ?? [],
+    nextAttemptNumber: nextNumberAfter(
+      'attempt-',
+      resumed.map((attempt) => attempt.id)
+    ),
+    nextMessageNumber: nextNumberAfter(
+      'message-',
+      resumed.flatMap((attempt) => messagesOf(attempt).map((message) => message.id))
+    ),
+    grades: options.grades ?? resumedGrading.flatMap((grading) => grading.grades),
+    gradeRecords: options.gradeRecords ?? resumedGrading.flatMap((grading) => grading.gradeRecords),
+    outageRuns: resumedGrading.flatMap((grading) => grading.outageRuns),
     favors: options.favors ?? [],
     entitlements: options.entitlements ?? [],
+    attempts: new Map(resumed.map((attempt) => [attempt.id, attempt] as const)),
+    activeByExercise: new Map(
+      resumed
+        .filter((attempt) => attempt.state.status === 'running')
+        .map((attempt) => [attempt.state.exerciseId, attempt.id] as const)
+    ),
+    lastVariantByExercise: new Map(
+      resumed.map((attempt) => [attempt.state.exerciseId, attempt.state.variant] as const)
+    ),
   }
 
   const whenSignedIn =
@@ -690,26 +749,13 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     const graded = applyEvents(attemptId, [{ type: 'graded', at: gradedAt, outcome }])
     if (graded.kind === 'err') return graded
 
-    const { exerciseId } = graded.value.state
-    const score = errorBudgetOf(graded.value.state, at)
-    const record: GradeRecord = {
-      component: score === undefined ? 'exercise' : 'outage',
-      exerciseId,
-      outcome,
-      ...(request.commitSha === undefined ? {} : { commitSha: request.commitSha }),
-      ...(score === undefined ? {} : { errorBudget: score }),
-      gradedBy: 'api',
-      gradedAt,
-    }
+    const grading = gradingOf(graded.value, request.commitSha)
     state = {
       ...state,
-      grades: [...state.grades, { exerciseId, outcome }],
-      gradeRecords: [...state.gradeRecords, record],
-      outageRuns:
-        score === undefined
-          ? state.outageRuns
-          : [...state.outageRuns, { exerciseId, score, pages: alertsOf(graded.value).length }],
-      activeByExercise: withoutMapEntry(state.activeByExercise, exerciseId),
+      grades: [...state.grades, ...grading.grades],
+      gradeRecords: [...state.gradeRecords, ...grading.gradeRecords],
+      outageRuns: [...state.outageRuns, ...grading.outageRuns],
+      activeByExercise: withoutMapEntry(state.activeByExercise, graded.value.state.exerciseId),
     }
     return graded
   }

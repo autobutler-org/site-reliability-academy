@@ -1207,6 +1207,7 @@ function ConnectedExercise({
     () => runtimeCapabilities ?? detectBrowserCapabilities({ externalK8sProvider }),
     [runtimeCapabilities, externalK8sProvider]
   )
+  const readTimestamp = now ?? defaultNow
   const runtime = useLabRuntime({
     exerciseId,
     profile,
@@ -1214,7 +1215,7 @@ function ConnectedExercise({
     api,
     availableCapabilities,
     externalK8sProvider,
-    now,
+    now: readTimestamp,
   })
 
   useRoomSymptomSync(exerciseId, exercise, runtime.state, dispatch)
@@ -1235,7 +1236,6 @@ function ConnectedExercise({
         activeAttempt?.state.status === 'running'))
 
   const clockNow = useClock(timerActive, now)
-  const readTimestamp = now ?? defaultNow
   const resolvedHints = useMemo(
     () => (hintsFor ? hintsFor(entry) : hintsForExercise(entry)),
     [entry, hintsFor]

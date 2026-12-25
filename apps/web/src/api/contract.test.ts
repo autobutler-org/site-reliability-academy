@@ -1,4 +1,5 @@
 import { loadOutline } from '@sra/content/outline'
+import { notStarted } from '@sra/domain/attempt'
 import {
   CheckoutSessionRequestSchema,
   DeleteAccountRequestSchema,
@@ -1772,5 +1773,64 @@ describe('createMemoryApiClient defaults', () => {
     if (actFinalStart.kind === 'ok') {
       expect(actFinalStart.value.state.policy).toEqual({ pressure: 'act_final', restartLimit: 2 })
     }
+  })
+})
+
+describe('createMemoryApiClient given the attempts an earlier client issued', () => {
+  it('carries a running attempt on, and numbers new attempts and messages after the saved ones', async () => {
+    const before = createMemoryApiClient()
+    const practice = must(await before.startAttempt(mustExerciseId('practice-1-1-1')))
+    must(await before.submitAttempt(practice.id))
+    const outage = must(await before.startAttempt(mustExerciseId('outage-1-1')))
+    const said = must(await before.postRoomMessage(outage.id, { body: 'Looking at web now.' }))
+    const savedOutage = must(await before.getAttempt(outage.id))
+    const savedPractice = must(await before.getAttempt(practice.id))
+
+    const after = createMemoryApiClient({ attempts: [savedOutage, savedPractice] })
+
+    expect(await after.getAttempt(outage.id)).toEqual({ kind: 'ok', value: savedOutage })
+    const reply = must(await after.postRoomMessage(outage.id, { body: 'Rolled back.' }))
+    expect(reply.id).not.toBe(said.id)
+
+    const secondStart = await after.startAttempt(mustExerciseId('outage-1-1'))
+    expect(isErr(secondStart) && secondStart.error.code).toBe('conflict')
+
+    const again = must(
+      await after.startAttempt(mustExerciseId('practice-1-1-1'), {
+        mode: 'start',
+        variantChoice: 'same',
+      })
+    )
+    expect([practice.id, outage.id]).not.toContain(again.id)
+    expect(again.state.variant).toBe(savedPractice.state.variant)
+
+    const graded = must(await after.submitAttempt(outage.id))
+    expect(graded.state.status).toBe('graded')
+    expect(must(await after.getActReview(actOneId)).outagesReviewed).toBe(1)
+  })
+
+  it('keeps the grades, grade records and act review numbers of attempts graded before', async () => {
+    const before = createMemoryApiClient()
+    const practiceAttemptId = await finishOutage(before, mustExerciseId('practice-1-1-1'))
+    const outageAttemptId = await finishOutage(before, mustExerciseId('outage-1-1'))
+    const neverBegun = {
+      id: mustAttemptId('saved-elsewhere'),
+      state: notStarted(mustExerciseId('outage-1-3'), { pressure: 'module_final' }, 'variant-a'),
+    }
+
+    const after = createMemoryApiClient({
+      attempts: [
+        must(await before.getAttempt(outageAttemptId)),
+        neverBegun,
+        must(await before.getAttempt(practiceAttemptId)),
+      ],
+    })
+
+    expect(await after.getMe()).toEqual(await before.getMe())
+    expect(await after.listGradeRecords()).toEqual(await before.listGradeRecords())
+    expect(await after.getActReview(actOneId)).toEqual(await before.getActReview(actOneId))
+    expect(must(await after.startAttempt(mustExerciseId('outage-1-2'))).id).toBe(
+      mustAttemptId('attempt-3')
+    )
   })
 })

@@ -56,6 +56,7 @@ import {
   selectPagingWindowStatus,
   selectPendingAlertAction,
   selectRemainingRestarts,
+  selectSavedAttempts,
   selectSilenceRemainingMs,
   selectStakeholdersActive,
   selectStatusUpdateHistory,
@@ -1424,10 +1425,13 @@ describe('application state reducer', () => {
     })
     state = plainPosted.state
     expect(
-      selectIncidentTimeline(getExerciseState(state, MODULE_FINAL_ID)).some((m) =>
-        m.body.includes('Remember to publish a status-page update')
-      )
-    ).toBe(true)
+      selectIncidentTimeline(getExerciseState(state, MODULE_FINAL_ID))
+        .slice(-2)
+        .map((m) => m.body)
+    ).toEqual([
+      'Checking pod logs now.',
+      expect.stringContaining('Remember to publish a status-page update'),
+    ])
     expect(plainPosted.effects).toContainEqual({
       type: 'schedule_room_tick',
       exerciseId: MODULE_FINAL_ID,
@@ -1815,5 +1819,30 @@ describe('application state reducer', () => {
         pagingWindow: { enabled: true, timeZone: 'America/New_York', startHour: 9, endHour: 18 },
       })
     ).toEqual({ state: updatedWindow.state, effects: [] })
+  })
+})
+
+describe('selectSavedAttempts', () => {
+  it("lists every attempt the state holds: each exercise's history, then its current attempt", () => {
+    const abandoned = runningAttempt(ATTEMPT_1_ID, PRACTICE_ID, 'practice')
+    const current = runningAttempt(ATTEMPT_2_ID, PRACTICE_ID, 'practice')
+    const state: AppState = {
+      ...initialAppState(),
+      exercises: [
+        {
+          ...emptyExerciseState(PRACTICE_ID),
+          phase: {
+            status: 'active',
+            attempt: current,
+            pause: { status: 'running', totalPausedMs: 0 },
+          },
+          history: [abandoned],
+        },
+        emptyExerciseState(MODULE_FINAL_ID),
+      ],
+    }
+
+    expect(selectSavedAttempts(state)).toEqual([abandoned, current])
+    expect(selectSavedAttempts(initialAppState())).toEqual([])
   })
 })
