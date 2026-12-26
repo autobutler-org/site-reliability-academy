@@ -1,3 +1,4 @@
+import { runtimeModeOf } from '@sra/domain/runtime'
 import { describe, expect, it } from 'vitest'
 
 import act1 from './outline/act-1.json'
@@ -164,6 +165,59 @@ describe('Act II in the outline', () => {
     expect(outage29Scenario).toBe('cert-missing-intermediate')
     expect(outage29Scenario).not.toEqual(actOneCertScenario)
     expect(actTwo?.final.runtime?.missionId).toBe('act2-oncall-capstone')
+  })
+})
+
+describe('Act III in the outline', () => {
+  const outline = loadOutline()
+  const actThree = outline.kind === 'ok' ? outline.value.acts[2] : undefined
+  const modules = actThree?.modules ?? []
+
+  it('gives every Act III module lectures, each with a written brief, a quiz and a paired practice exercise', () => {
+    expect(modules.map((module) => module.lectures.length)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
+    expect(
+      modules
+        .flatMap((module) => module.lectures)
+        .filter((lecture) => lecture.brief === undefined || lecture.quiz === undefined)
+        .map((lecture) => lecture.id)
+    ).toEqual([])
+  })
+
+  it('declares a live-telemetry cluster-runner runtime on every Act III exercise and final, and never lists a browser runtime', () => {
+    const final = actThree?.final
+    const exercises = [...modules.flatMap(exercisesOf), ...(final ? [final] : [])]
+
+    expect(exercises).toHaveLength(31)
+    expect(
+      exercises
+        .filter(
+          ({ runtime }) =>
+            runtime === undefined ||
+            runtime.mode !== 'cluster' ||
+            runtime.telemetry !== 'live' ||
+            runtime.fallbackOrder.length !== 1 ||
+            runtime.fallbackOrder[0] !== 'cluster-runner' ||
+            runtime.fallbackOrder.some((kind) => runtimeModeOf(kind) === 'browser')
+        )
+        .map((exercise) => exercise.id)
+    ).toEqual([])
+  })
+
+  it('gives every Act III exercise a concrete baseline and injectable fault specification', () => {
+    const final = actThree?.final
+    const exercises = [...modules.flatMap(exercisesOf), ...(final ? [final] : [])]
+
+    expect(
+      exercises
+        .filter(
+          ({ runtime }) =>
+            runtime === undefined ||
+            runtime.baseline.parameters === undefined ||
+            Object.keys(runtime.baseline.parameters).length === 0 ||
+            Object.keys(runtime.fault.parameters).length === 0
+        )
+        .map((exercise) => exercise.id)
+    ).toEqual([])
   })
 })
 
