@@ -9,12 +9,231 @@
       "title": "Instrumenting a service with OpenTelemetry",
       "runsIn": "cluster",
       "rounds": ["reliability"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-1-1",
+          "title": "Signals, the SDK and the Collector: what instrumentation is",
+          "brief": "Monitoring answers the questions someone thought to ask in advance: is the disk full, is the process up. **Observability** is being able to ask a new question about a running system and answer it from the telemetry it already emits, without shipping new code first (the *Site Reliability Engineering* book's [Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/) chapter is the background reading). A service that emits nothing can only be argued about. Instrumentation is how you replace the argument with data.\n\n**OpenTelemetry** (OTel) is a vendor-neutral standard for that telemetry. It defines three signals: **traces** (the path of one request), **metrics** (numbers aggregated over time) and **logs** (timestamped events). It also defines an API and SDK for each language and a wire protocol, **OTLP**. Services send OTLP to a **Collector**, a separate process that receives, batches and exports telemetry to whichever backend stores it. With the Collector between your code and the backend, changing backends is a configuration change, not a code change.\n\nEvery signal carries **resource attributes** that say who emitted it. `service.name` is the one you cannot skip: without it, every span and metric lands under `unknown_service` and cannot be told apart from its neighbors. Start with auto-instrumentation, which wraps HTTP servers, clients and database drivers without code changes, then add manual spans and attributes where the business logic lives.\n\nIn the practice exercise, an Inkwell service is running on your cluster and the telemetry backend shows nothing for it. Inspect the workload's configuration and the Collector pipeline, get its traces and metrics flowing, and confirm they arrive under the right service name.",
+          "quiz": [
+            {
+              "id": "collector-purpose",
+              "prompt": "What does putting a Collector between your services and the telemetry backend buy you?",
+              "options": [
+                {
+                  "id": "no-sdk",
+                  "label": "Services no longer need an SDK or any instrumentation"
+                },
+                {
+                  "id": "swap-backend",
+                  "label": "Batching and export live in one place, so changing backends is a configuration change rather than a code change"
+                },
+                {
+                  "id": "no-storage",
+                  "label": "Telemetry no longer needs to be stored anywhere"
+                }
+              ],
+              "correctOptionId": "swap-backend",
+              "explanation": "Services speak OTLP to the Collector, and the Collector decides where telemetry goes. The services still need instrumentation, and the backend still stores the data."
+            },
+            {
+              "id": "missing-service-name",
+              "prompt": "A service exports spans without setting the `service.name` resource attribute. What do you see in the backend?",
+              "options": [
+                {
+                  "id": "unknown-service",
+                  "label": "Its spans arrive under `unknown_service`, mixed with every other unnamed emitter"
+                },
+                {
+                  "id": "rejected",
+                  "label": "The Collector rejects the spans and restarts the pod"
+                },
+                {
+                  "id": "pod-name",
+                  "label": "The backend names the service after the node it runs on"
+                }
+              ],
+              "correctOptionId": "unknown-service",
+              "explanation": "The data arrives, but nobody can filter for it. `service.name` is what makes telemetry attributable."
+            },
+            {
+              "id": "observability-vs-monitoring",
+              "prompt": "Which question shows observability rather than monitoring?",
+              "options": [
+                {
+                  "id": "disk-full",
+                  "label": "Is the disk more than 90% full?"
+                },
+                {
+                  "id": "process-up",
+                  "label": "Is the process running?"
+                },
+                {
+                  "id": "new-question",
+                  "label": "Why are saves slow only for documents with more than 50 collaborators, a question nobody planned a check for?"
+                }
+              ],
+              "correctOptionId": "new-question",
+              "explanation": "Monitoring checks for failures someone predicted. Observability answers a question nobody planned for from telemetry that already exists."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-1-1",
+            "title": "Get a silent service's telemetry flowing under its own name",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-otel-notifications",
+                "description": "Local kind cluster with Inkwell web, checkout and notifications under steady synthetic load, an OpenTelemetry Collector and the tinyo11y backend receiving traces and metrics from web and checkout",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "telemetryNamespace": "inkwell-o11y",
+                  "collector": "otel-collector.inkwell-o11y:4317",
+                  "service": "notifications",
+                  "instrumentedServices": "web,checkout",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "otlp-export-misconfigured",
+                "target": "deployment/notifications",
+                "parameters": {
+                  "otlpEndpointEnv": "http://localhost:4317",
+                  "expectedOtlpEndpoint": "http://otel-collector.inkwell-o11y:4317",
+                  "serviceNameEnv": "unset",
+                  "expectedServiceName": "notifications",
+                  "exporterErrorsLogged": "true"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-1-2",
+          "title": "Context propagation, span attributes and the cost of cardinality",
+          "brief": "A trace is only useful if it stays in one piece. When `web` calls `checkout`, the caller writes the trace ID and its own span ID into the outgoing request (the W3C `traceparent` header), and the callee starts its span as a child of that one. This is **context propagation**. One service that drops the header, such as a hand-written HTTP client or a queue that does not carry headers, cuts the trace in two, and everything downstream shows up as a separate trace with no parent.\n\nPut on a span what you will want to ask about later: the route, the customer tier, the cart size, the feature flag that was on. Use the standard attribute names (`http.request.method`, `http.response.status_code`) so the same query works across every service. When an operation fails, set the span's status to error and record why.\n\nSpans can carry high-cardinality values such as a user ID. Metrics cannot. Every distinct combination of label values is its own time series, stored and queried separately. A request counter labeled by 3 methods, 5 status classes and 20 routes is 3 x 5 x 20 = 300 series. Add a user ID label with 50,000 users and it becomes 300 x 50,000 = 15,000,000 series, which is enough to take a metrics backend down. Put the user ID on the span and keep metric labels to small, fixed sets.\n\nIn the practice exercise, traces for an Inkwell purchase arrive in the backend as fragments that do not join up. Follow a request across the services, find where it loses its context, and prove the fix with a single trace that covers every hop.",
+          "quiz": [
+            {
+              "id": "cardinality-arithmetic",
+              "prompt": "A counter has 300 time series. Someone adds a `user_id` label, and Inkwell has 50,000 users who all make requests. How many series can the counter now have?",
+              "options": [
+                {
+                  "id": "fifty-thousand-three-hundred",
+                  "label": "50,300"
+                },
+                {
+                  "id": "fifteen-million",
+                  "label": "15,000,000"
+                },
+                {
+                  "id": "three-hundred",
+                  "label": "Still 300, because labels do not create series"
+                }
+              ],
+              "correctOptionId": "fifteen-million",
+              "explanation": "Each combination of label values is its own series: 300 x 50,000 = 15,000,000. High-cardinality values belong on spans, not metric labels."
+            },
+            {
+              "id": "broken-propagation",
+              "prompt": "Spans from `billing` appear as separate root traces instead of as children of the `checkout` span that called it. What is the most likely cause?",
+              "options": [
+                {
+                  "id": "clock-skew",
+                  "label": "The clocks on the two pods disagree by a few milliseconds"
+                },
+                {
+                  "id": "too-many-attributes",
+                  "label": "The `billing` spans carry too many attributes"
+                },
+                {
+                  "id": "header-dropped",
+                  "label": "The trace context header is not being sent on, or read from, the call between the two services"
+                }
+              ],
+              "correctOptionId": "header-dropped",
+              "explanation": "A child span needs its parent's trace ID and span ID. If the `traceparent` header is lost on one hop, everything after it starts a new trace."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-1-2",
+            "title": "Follow one request across services as a single trace",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-otel-purchase-path",
+                "description": "Local kind cluster with Inkwell web, checkout and billing instrumented with OpenTelemetry, steady synthetic purchases and complete three-service traces in tinyo11y",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "telemetryNamespace": "inkwell-o11y",
+                  "collector": "otel-collector.inkwell-o11y:4317",
+                  "services": "web,checkout,billing",
+                  "expectedServicesPerTrace": "3",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "trace-context-dropped",
+                "target": "deployment/checkout",
+                "parameters": {
+                  "brokenHop": "checkout->billing",
+                  "cause": "custom-http-client-without-propagator",
+                  "symptom": "billing-spans-arrive-as-root-traces",
+                  "expectedServicesPerTrace": "3"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-1",
         "title": "Module 4.1 outage",
-        "summary": "The failing service has no telemetry; add it to find the fault"
+        "summary": "The failing service has no telemetry; add it to find the fault",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-exports-uninstrumented",
+            "description": "Local kind cluster with Inkwell web, checkout and exports under live load; web and checkout send traces and metrics through the OpenTelemetry Collector, exports has no instrumentation and logs only its startup line",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "telemetryNamespace": "inkwell-o11y",
+              "collector": "otel-collector.inkwell-o11y:4317",
+              "service": "exports",
+              "instrumentedServices": "web,checkout",
+              "autoInstrumentationAvailable": "true",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "uninstrumented-service-failing",
+            "target": "deployment/exports",
+            "parameters": {
+              "userSymptom": "export-downloads-fail-intermittently",
+              "failureRatePercent": "12",
+              "hiddenFaultOperation": "render.fetch-fonts",
+              "hiddenFaultCause": "outbound-font-download-without-timeout",
+              "visibleWithoutTelemetry": "false",
+              "guardrailRequired": "telemetry-required-launch-check-and-export-failure-alert"
+            }
+          }
+        }
       }
     },
     {
@@ -23,12 +242,231 @@
       "title": "Metrics, queries and dashboards that answer a question",
       "runsIn": "cluster",
       "rounds": ["reliability"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-2-1",
+          "title": "Counters, gauges, histograms and the queries that read them",
+          "brief": "A metric is a number sampled over time. Metrics are cheap to store and fast to query, which is why most investigations start with them. Three types cover nearly everything. A **counter** only goes up (requests served, errors returned), and you read its rate, never its raw value: if `http_requests_total` goes from 1,200 to 1,500 in 60 seconds, the service is handling 5 requests a second. A **gauge** goes up and down (queue depth, memory in use). A **histogram** counts observations into buckets by size, which is what lets you ask for percentiles.\n\nIn PromQL, `rate(http_requests_total[5m])` is the per-second rate averaged over five minutes. An error ratio is one rate divided by another: `sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))`. Use the ratio, not the count: 50 errors a minute is a disaster at 100 requests a minute and noise at 100,000.\n\nAverages hide the tail. Take 100 requests: 95 take 100 ms and 5 take 4,000 ms. The mean is (95 x 100 + 5 x 4,000) / 100 = 295 ms, the median is 100 ms and the 99th percentile is 4,000 ms. Nobody waited 295 ms. Ask the histogram instead: `histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))`. Two cautions. A percentile is only as precise as the bucket boundaries around it. And never average percentiles from several pods: add the buckets together first, then take the quantile.\n\nIn the practice exercise, an Inkwell team says `search` looks fine on its graph while support tickets say otherwise. Query the live metrics on your cluster, work out what the existing queries can and cannot tell you, and write the queries that settle it.",
+          "quiz": [
+            {
+              "id": "counter-rate",
+              "prompt": "A counter reads 1,200 and, 60 seconds later, 1,500. What is the request rate over that minute?",
+              "options": [
+                {
+                  "id": "five-per-second",
+                  "label": "5 requests a second"
+                },
+                {
+                  "id": "three-hundred-per-second",
+                  "label": "300 requests a second"
+                },
+                {
+                  "id": "fifteen-hundred-per-second",
+                  "label": "1,500 requests a second"
+                }
+              ],
+              "correctOptionId": "five-per-second",
+              "explanation": "The counter rose by 300 in 60 seconds, and 300 / 60 = 5 a second. A counter's raw value means nothing on its own; its rate does."
+            },
+            {
+              "id": "mean-hides-tail",
+              "prompt": "Out of 100 requests, 90 take 200 ms and 10 take 2,200 ms. What is the mean, and what does it tell you?",
+              "options": [
+                {
+                  "id": "two-hundred",
+                  "label": "200 ms, which is what every user waited"
+                },
+                {
+                  "id": "four-hundred",
+                  "label": "400 ms, a time that no request actually took and that hides the slow tenth"
+                },
+                {
+                  "id": "twenty-two-hundred",
+                  "label": "2,200 ms, because the slowest requests set the mean"
+                }
+              ],
+              "correctOptionId": "four-hundred",
+              "explanation": "(90 x 200 + 10 x 2,200) / 100 = 400 ms. The median is 200 ms and one user in ten waited 2,200 ms; the mean describes neither group."
+            },
+            {
+              "id": "averaging-percentiles",
+              "prompt": "Why is `avg` over each pod's p99 latency the wrong way to get the service's p99?",
+              "options": [
+                {
+                  "id": "needs-gauge",
+                  "label": "Because percentiles can only be computed from gauges"
+                },
+                {
+                  "id": "too-slow",
+                  "label": "Because averaging takes too long to evaluate"
+                },
+                {
+                  "id": "not-additive",
+                  "label": "Because percentiles do not average: one slow pod's tail is diluted by the healthy pods, so you must add the buckets and take one quantile"
+                }
+              ],
+              "correctOptionId": "not-additive",
+              "explanation": "A percentile describes a distribution, and the average of several percentiles describes none. Sum the histogram buckets across pods by `le`, then compute the quantile once."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-2-1",
+            "title": "Query live metrics to settle whether a service is serving users well",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-metrics-search",
+                "description": "Local kind cluster with Inkwell search on six replicas under steady load, request-duration histograms scraped by Prometheus and a recorded service latency series",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "search",
+                  "replicas": "6",
+                  "healthyP99Ms": "180",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "averaged-percentile-query",
+                "target": "prometheusrule/search-latency",
+                "parameters": {
+                  "recordedExpression": "avg-of-per-pod-p99",
+                  "slowReplicas": "1",
+                  "slowReplicaP99Ms": "2500",
+                  "healthyReplicaP99Ms": "180",
+                  "recordedValueMs": "567",
+                  "slowReplicaCause": "cold-index-cache-after-restart"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-2-2",
+          "title": "Dashboards that answer a question",
+          "brief": "A dashboard is an answer to a question. Build one without a question and you get a wall of graphs that nobody can read at 3 a.m. Write the question first, and put it at the top: \"Are users of checkout being served well right now, and if not, where do I look next?\"\n\nFor a service that answers requests, the first row is rate, errors and duration, measured where users feel them, with the target drawn as a line so that good and bad need no interpretation. The rows below narrow the search: the same three by route, by version, by pod, by dependency. Each panel answers one question, and its title says which. Put units on every axis. Latency panels show percentiles (p50, p90, p99), not the mean.\n\nA dashboard is for a person who is diagnosing; it is not how you find out something is wrong. Alerts do that (Module 4.7). If someone has to be watching a dashboard for an outage to be noticed, detection has already failed. Keep dashboards in Git like every other piece of configuration (Act III), so they are reviewed and can be restored. After each incident, ask which panels were used and remove the ones that never are.\n\nA shared dashboard also settles arguments. When two people disagree about whether a service is slow, the graph both of them trust ends the discussion faster than either opinion.\n\nIn the practice exercise, Inkwell's `checkout` dashboard exists and is no help: during a live degradation it cannot tell you whether users are affected or where. Rebuild it on your cluster's telemetry stack so that its first row answers the question, then use it to locate the degradation.",
+          "quiz": [
+            {
+              "id": "first-row",
+              "prompt": "What belongs in the first row of a dashboard for a request-serving service?",
+              "options": [
+                {
+                  "id": "node-cpu",
+                  "label": "CPU and memory for every node in the cluster"
+                },
+                {
+                  "id": "rate-errors-duration",
+                  "label": "Request rate, error ratio and latency percentiles as users experience them, with the target marked"
+                },
+                {
+                  "id": "build-times",
+                  "label": "Build durations from the release pipeline"
+                }
+              ],
+              "correctOptionId": "rate-errors-duration",
+              "explanation": "Start with what users feel. Resource graphs are for narrowing down a cause once the first row shows there is a problem."
+            },
+            {
+              "id": "dashboard-vs-alert",
+              "prompt": "An outage went unnoticed for 40 minutes because nobody was looking at the dashboard. What is the lesson?",
+              "options": [
+                {
+                  "id": "alerts-detect",
+                  "label": "Detection is an alert's job; a dashboard is for diagnosis once someone has been told"
+                },
+                {
+                  "id": "bigger-screen",
+                  "label": "Put the dashboard on a larger screen in the office"
+                },
+                {
+                  "id": "more-panels",
+                  "label": "Add more panels so the problem is easier to spot"
+                }
+              ],
+              "correctOptionId": "alerts-detect",
+              "explanation": "People cannot watch graphs all day and should not have to. Alerts notice; dashboards help the person who was paged find where to look."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-2-2",
+            "title": "Rebuild a dashboard so its first row answers the question",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-dashboard-checkout",
+                "description": "Local kind cluster with Inkwell checkout serving several routes on two versions, Prometheus histograms labeled by route and version, and a provisioned checkout dashboard stored in Git",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "checkout",
+                  "dashboard": "dashboards/checkout-overview.json",
+                  "healthyP99Ms": "220",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "dashboard-cannot-locate-degradation",
+                "target": "dashboard/checkout-overview",
+                "parameters": {
+                  "existingPanels": "node-cpu,pod-memory,pod-restarts,mean-latency-all-routes",
+                  "degradedRoute": "/checkout/confirm",
+                  "degradedVersion": "2.4.1",
+                  "degradedP99Ms": "1800",
+                  "otherRoutesP99Ms": "220"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-2",
         "title": "Module 4.2 outage",
-        "summary": "A fault visible only in the tail"
+        "summary": "A fault visible only in the tail",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-web-latency",
+            "description": "Local kind cluster with Inkwell web serving document reads under live load, Prometheus request-duration histograms and a team dashboard with a single mean-latency panel",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "service": "web",
+              "healthyMeanLatencyMs": "120",
+              "healthyP99Ms": "300",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "tail-latency-hidden-by-mean",
+            "target": "deployment/web",
+            "parameters": {
+              "slowRequestPercent": "1",
+              "slowRequestLatencyMs": "3000",
+              "fastRequestLatencyMs": "120",
+              "resultingMeanLatencyMs": "149",
+              "resultingP99Ms": "3000",
+              "affectedCohort": "documents-with-long-revision-history",
+              "errorRatePercent": "0",
+              "guardrailRequired": "p99-latency-panel-and-tail-latency-alert"
+            }
+          }
+        }
       }
     },
     {
@@ -37,12 +475,233 @@
       "title": "Logs and traces, and moving between them",
       "runsIn": "cluster",
       "rounds": ["troubleshooting"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-3-1",
+          "title": "Structured logs that can be filtered and joined",
+          "brief": "A metric tells you that something is wrong and how much. A log line tells you what happened to one event. Logs only help under pressure if a machine can filter them. `payment failed for user 4411 after 3 tries` is a sentence you search for and hope. `{\"event\":\"payment_failed\",\"user_id\":\"4411\",\"attempts\":3,\"trace_id\":\"...\"}` is a record you can filter, count and join to other records.\n\nThe rules are short. Write one event per line, as JSON. Use the same field names in every service (`service`, `level`, `event`, `trace_id`, `span_id`). Make levels mean something: `error` is for what a person should look at, not for a 404 on a page that does not exist. Never log secrets, tokens or personal data, because logs are copied to more places and kept for longer than anyone remembers (Module 3.8).\n\nThe field that matters most is `trace_id`. With it, any log line leads to the whole request, and any slow span leads to the lines written while it ran. Without it, you are lining up timestamps by eye across services whose clocks disagree.\n\nLogs are billed by volume. Keep errors and the events you count; sample or drop debug output in production. If you find yourself counting log lines to draw a graph, that number wants to be a metric.\n\nIn the practice exercise, an Inkwell service logs plenty and none of it can be filtered or tied to a request. Work on its logging on your cluster until you can go from one failed request's log line to its trace, and count failures by cause with a single query.",
+          "quiz": [
+            {
+              "id": "why-trace-id",
+              "prompt": "Why should every log line written while handling a request carry that request's `trace_id`?",
+              "options": [
+                {
+                  "id": "smaller-logs",
+                  "label": "It makes the log files smaller"
+                },
+                {
+                  "id": "join-signals",
+                  "label": "It lets you go from a log line to the full trace, and from a span to the lines written during it, without matching timestamps by hand"
+                },
+                {
+                  "id": "required-by-json",
+                  "label": "JSON is not valid without it"
+                }
+              ],
+              "correctOptionId": "join-signals",
+              "explanation": "The trace ID is the join key between logs and traces. Without it, correlation means comparing timestamps across services."
+            },
+            {
+              "id": "what-not-to-log",
+              "prompt": "Which of these should never be written to a log?",
+              "options": [
+                {
+                  "id": "api-token",
+                  "label": "The API token a request authenticated with"
+                },
+                {
+                  "id": "route",
+                  "label": "The route that was requested"
+                },
+                {
+                  "id": "status",
+                  "label": "The response status code"
+                }
+              ],
+              "correctOptionId": "api-token",
+              "explanation": "Logs are copied, indexed and retained widely. A credential in a log is a credential leaked to everyone who can read the log."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-3-1",
+            "title": "Make a service's logs filterable and tie them to requests",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-logs-notifications",
+                "description": "Local kind cluster with Inkwell web and notifications under steady load, traces in tinyo11y and container logs collected into the tinyo11y log store",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "telemetryNamespace": "inkwell-o11y",
+                  "collector": "otel-collector.inkwell-o11y:4317",
+                  "service": "notifications",
+                  "logStore": "tinyo11y-logs",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "unstructured-logs-without-trace-id",
+                "target": "deployment/notifications",
+                "parameters": {
+                  "logFormat": "free-text",
+                  "traceIdInLogs": "absent",
+                  "liveFailureCause": "email-provider-rate-limited",
+                  "liveFailureRatePercent": "6",
+                  "expectedGroupByField": "error.kind"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-3-2",
+          "title": "Reading a trace, sampling, and moving between signals",
+          "brief": "A trace is a tree of spans. Each span has a name, a start time, a duration, a status, attributes and a parent. Read it as a waterfall. The root span is what the user waited for. Look for the widest bar, for spans marked as errors, and for gaps where no child accounts for the time. When several spans in a chain are marked as errors, start at the deepest one: the spans above it are usually services reporting what they were told.\n\nThe three signals are steps in one investigation. Metrics tell you which service and when. An **exemplar**, a trace ID stored alongside a histogram sample, takes you from a spike on a latency graph to one request that was in it. The trace shows which hop. The span's trace ID then pulls up the log lines for that hop. Metric, trace, log: each step narrows the search.\n\nKeeping every trace is expensive, so traces are sampled. **Head sampling** decides when the request starts. It is cheap and blind: at 1% it keeps one trace in 100, interesting or not. Suppose a service handles 1,000 requests a minute and 1 in 1,000 fails. That is one failure a minute, and head sampling at 1% keeps a failed trace about once every 100 minutes. **Tail sampling** decides in the Collector after the trace is complete, so it can keep every error, every slow request and a small share of the rest. It costs Collector memory, because whole traces wait there for the decision.\n\nIn the practice exercise, a latency graph for an Inkwell journey shows a problem, and the traces that would explain it are not there to open. Work through the telemetry pipeline on your cluster until you can go from the graph to a trace of an affected request, and from that trace to its logs.",
+          "quiz": [
+            {
+              "id": "sampling-arithmetic",
+              "prompt": "A service handles 2,000 requests a minute and 0.5% of them fail. Traces are head-sampled at 10%. About how many failed traces are kept each minute?",
+              "options": [
+                {
+                  "id": "ten",
+                  "label": "10"
+                },
+                {
+                  "id": "one",
+                  "label": "1"
+                },
+                {
+                  "id": "two-hundred",
+                  "label": "200"
+                }
+              ],
+              "correctOptionId": "one",
+              "explanation": "2,000 x 0.5% = 10 failures a minute, and head sampling keeps 10% of them without knowing they failed: about 1 a minute."
+            },
+            {
+              "id": "deepest-error",
+              "prompt": "A trace shows error status on spans in `web`, `checkout` and `billing`, each the parent of the next. Where do you look first?",
+              "options": [
+                {
+                  "id": "web-root",
+                  "label": "`web`, because it is the root span"
+                },
+                {
+                  "id": "checkout-middle",
+                  "label": "`checkout`, because it is in the middle"
+                },
+                {
+                  "id": "billing-deepest",
+                  "label": "`billing`, the deepest failing span, because the spans above it are most likely passing its failure on"
+                }
+              ],
+              "correctOptionId": "billing-deepest",
+              "explanation": "Errors travel up the call chain. The deepest span with an error is the closest to where the failure started."
+            },
+            {
+              "id": "exemplar",
+              "prompt": "What does an exemplar on a latency histogram give you?",
+              "options": [
+                {
+                  "id": "trace-link",
+                  "label": "A trace ID for a real request that fell in that bucket, so you can go from the graph to an example"
+                },
+                {
+                  "id": "exact-p99",
+                  "label": "An exact 99th percentile with no bucket error"
+                },
+                {
+                  "id": "longer-retention",
+                  "label": "Longer retention for the metric"
+                }
+              ],
+              "correctOptionId": "trace-link",
+              "explanation": "An exemplar ties one sample on a metric to the trace that produced it. It is the link from metrics to traces."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-3-2",
+            "title": "Move from a latency graph to a trace to its logs",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-signals-checkout",
+                "description": "Local kind cluster with Inkwell web, checkout and billing instrumented with OpenTelemetry, a Collector applying a sampling policy, structured logs with trace IDs and latency histograms in tinyo11y",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "telemetryNamespace": "inkwell-o11y",
+                  "collector": "otel-collector.inkwell-o11y:4317",
+                  "services": "web,checkout,billing",
+                  "requestsPerMinute": "1000",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "sampling-drops-the-traces-that-matter",
+                "target": "configmap/otel-collector-config",
+                "parameters": {
+                  "headSampleRatePercent": "1",
+                  "failingRequestRatePercent": "0.1",
+                  "requestsPerMinute": "1000",
+                  "keptFailedTracesPerHour": "0.6",
+                  "exemplars": "disabled",
+                  "expectedPolicy": "tail-sampling-keeping-errors-and-slow-traces"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-3",
         "title": "Module 4.3 outage",
-        "summary": "A request that fails three services away"
+        "summary": "A request that fails three services away",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 4096,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-four-service-chain",
+            "description": "Local kind cluster with Inkwell web, checkout, billing and ledger called in a chain for every purchase, all four instrumented with OpenTelemetry, with structured logs and tail-sampled traces in tinyo11y",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "telemetryNamespace": "inkwell-o11y",
+              "collector": "otel-collector.inkwell-o11y:4317",
+              "services": "web,checkout,billing,ledger",
+              "callChain": "web->checkout->billing->ledger",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "deep-dependency-failure-masked-upstream",
+            "target": "deployment/ledger",
+            "parameters": {
+              "userSymptom": "purchases-fail-with-a-generic-error-at-web",
+              "failingService": "ledger",
+              "failureMode": "rejects-entries-in-a-currency-missing-from-its-rate-table",
+              "affectedRequestPercent": "9",
+              "errorMasking": "billing-returns-generic-500-and-logs-at-info",
+              "retryAmplification": "checkout-retries-three-times",
+              "guardrailRequired": "error-status-propagation-check-and-per-dependency-error-alert"
+            }
+          }
+        }
       }
     },
     {
@@ -51,12 +710,258 @@
       "title": "Performance: where the time goes, by resource and by request",
       "runsIn": "cluster",
       "rounds": ["troubleshooting"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-4-1",
+          "title": "By resource: utilization, saturation and errors",
+          "brief": "\"Slow\" is a symptom. There are two ways to find where the time goes, and you need both. The first goes resource by resource. For everything a service depends on (CPU, memory, disk, network, connection pools, thread pools) ask three questions: how busy is it (**utilization**), how much work is waiting for it (**saturation**), and is it failing (**errors**). This checklist is known as the USE method.\n\nSaturation is the question people skip, and it is where latency hides. A resource can show modest average utilization while requests wait on it. Kubernetes CPU limits are the standard example. A container limited to `500m` gets 50 ms of CPU time in every 100 ms period. A request that needs 80 ms of CPU runs for 50 ms, is paused until the next period starts, then runs the remaining 30 ms: at least 130 ms on the clock for 80 ms of work. The average CPU graph can sit well under the limit the whole time. The throttling counter (`container_cpu_cfs_throttled_periods_total`) is what shows it.\n\nQueues behave the same way. Ten workers that each take 100 ms can serve 100 requests a second. At 50 a second almost nothing waits. At 90 a second, 90% utilization, ordinary bursts start to queue. Close to 100, waiting time grows without limit. Latency does not rise in a straight line with load, so \"we still have 10% headroom\" is less comfort than it sounds.\n\nIn the practice exercise, an Inkwell service has become slow under ordinary load, and its own dashboard says its resources are fine. Check each resource it depends on for utilization, saturation and errors, find where work is waiting, and bring latency back.",
+          "quiz": [
+            {
+              "id": "throttle-arithmetic",
+              "prompt": "A container has a CPU limit of `200m`, which is 20 ms of CPU in each 100 ms period. A request needs 50 ms of CPU and starts at the beginning of a period. What is the soonest it can finish?",
+              "options": [
+                {
+                  "id": "fifty-ms",
+                  "label": "50 ms"
+                },
+                {
+                  "id": "two-hundred-ten-ms",
+                  "label": "210 ms"
+                },
+                {
+                  "id": "one-hundred-ms",
+                  "label": "100 ms"
+                }
+              ],
+              "correctOptionId": "two-hundred-ten-ms",
+              "explanation": "It runs 20 ms, waits for the next period, runs 20 ms more, waits again, then runs the last 10 ms: 100 + 100 + 10 = 210 ms for 50 ms of work."
+            },
+            {
+              "id": "queue-utilization",
+              "prompt": "Eight workers each take 50 ms per request. Requests arrive at 144 a second. How busy is the pool?",
+              "options": [
+                {
+                  "id": "ninety-percent",
+                  "label": "90%: capacity is 8 x 20 = 160 requests a second, and 144 / 160 = 0.9"
+                },
+                {
+                  "id": "fifty-percent",
+                  "label": "50%, because each request takes 50 ms"
+                },
+                {
+                  "id": "eighteen-percent",
+                  "label": "18%, because 144 / 8 = 18"
+                }
+              ],
+              "correctOptionId": "ninety-percent",
+              "explanation": "Each worker serves 1,000 / 50 = 20 requests a second, so eight serve 160. At 144 a second the pool is 90% busy and bursts will queue."
+            },
+            {
+              "id": "saturation-meaning",
+              "prompt": "Which observation is a sign of saturation rather than utilization?",
+              "options": [
+                {
+                  "id": "cpu-sixty",
+                  "label": "The container's average CPU use is 60% of its limit"
+                },
+                {
+                  "id": "memory-half",
+                  "label": "Half of the node's memory is in use"
+                },
+                {
+                  "id": "waiting-work",
+                  "label": "Requests are waiting in a queue for a free worker"
+                }
+              ],
+              "correctOptionId": "waiting-work",
+              "explanation": "Utilization is how busy a resource is. Saturation is work that cannot be served yet and has to wait, which is what users feel as latency."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-4-1",
+            "title": "Check a slow service resource by resource",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-perf-search",
+                "description": "Local kind cluster with Inkwell search under steady load, cAdvisor and kube-state-metrics scraped by Prometheus, and a service dashboard showing average CPU and memory",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "search",
+                  "requestsPerSecond": "40",
+                  "healthyP99Ms": "180",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "work-waiting-on-a-limited-resource",
+                "target": "deployment/search",
+                "parameters": {
+                  "cpuLimit": "250m",
+                  "averageCpuPercentOfLimit": "55",
+                  "throttledPeriodsPercent": "60",
+                  "p99BeforeMs": "180",
+                  "p99AfterMs": "950",
+                  "errorRatePercent": "0"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-4-2",
+          "title": "By request: where one request's time goes",
+          "brief": "The second way to find the time follows one request. A trace is a time budget: the root span is what the user waited, and its children say where that time went. Add up the children. Whatever is left over was spent in the service's own code or waiting on something that has no span yet, which is a good place to add one.\n\nSome shapes are worth knowing on sight. A staircase of many short, identical spans is usually one query for a list followed by one more query per item. Forty of those at 5 ms each is 200 ms that a single query could do in a fraction of the time. Calls that could overlap but run one after another are another: three independent 100 ms calls take 300 ms in series and about 100 ms in parallel. A long gap before a span starts is waiting (for a connection, a lock, a place in a queue), not work.\n\nFix the biggest slice first, and measure before and after. If a request takes 800 ms and 600 ms of it is the database, making the other 200 ms twice as fast saves 100 ms, an eighth of the total. Halving the database time saves 300 ms. People's guesses about which code is slow are wrong often enough that experienced engineers read the trace before they form a view.\n\nJudge the fix on live traffic at the same percentile you started with, not on one request you tried by hand.\n\nIn the practice exercise, one Inkwell page has grown slow as its data has grown, while the cluster's resources look healthy. Use traces from live traffic to account for where a slow request's time goes, fix the largest share, and show the before and after at p95.",
+          "quiz": [
+            {
+              "id": "biggest-slice",
+              "prompt": "A request takes 1,000 ms: 700 ms in one downstream call and 300 ms in everything else. Which change saves more time?",
+              "options": [
+                {
+                  "id": "triple-the-rest",
+                  "label": "Making the 300 ms part three times faster"
+                },
+                {
+                  "id": "halve-downstream",
+                  "label": "Halving the 700 ms downstream call"
+                },
+                {
+                  "id": "same",
+                  "label": "They save the same amount"
+                }
+              ],
+              "correctOptionId": "halve-downstream",
+              "explanation": "Halving 700 ms saves 350 ms. Making 300 ms three times faster leaves 100 ms and saves 200 ms. Work on the biggest slice."
+            },
+            {
+              "id": "staircase",
+              "prompt": "A trace for a list page shows one database span followed by 50 near-identical database spans of 4 ms each. What are you looking at, and what does it cost?",
+              "options": [
+                {
+                  "id": "per-item-queries",
+                  "label": "One query per list item on top of the first: about 50 x 4 = 200 ms that a single query could replace"
+                },
+                {
+                  "id": "network-loss",
+                  "label": "Packet loss between the service and the database, costing 4 ms"
+                },
+                {
+                  "id": "cache-hit",
+                  "label": "A cache working as intended, costing nothing"
+                }
+              ],
+              "correctOptionId": "per-item-queries",
+              "explanation": "The staircase is the list query followed by one query for each row. Fifty spans of 4 ms add about 200 ms, and the cost grows with the list."
+            },
+            {
+              "id": "gap-before-span",
+              "prompt": "In a trace, 400 ms passes between a handler starting and its first database span starting, with no child span in between. What does the gap most likely show?",
+              "options": [
+                {
+                  "id": "clock-error",
+                  "label": "A rendering error in the trace viewer"
+                },
+                {
+                  "id": "fast-query",
+                  "label": "A very fast query"
+                },
+                {
+                  "id": "waiting",
+                  "label": "The request waiting for something, such as a free connection or a lock, or doing work that has no span yet"
+                }
+              ],
+              "correctOptionId": "waiting",
+              "explanation": "Time that no span accounts for is either waiting or uninstrumented work. Both are worth a span so the next trace says which."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-4-2",
+            "title": "Account for a slow request's time span by span",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-perf-library",
+                "description": "Local kind cluster with Inkwell web serving the library page from a seeded database, OpenTelemetry traces including database spans, and steady load across accounts of different sizes",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "telemetryNamespace": "inkwell-o11y",
+                  "collector": "otel-collector.inkwell-o11y:4317",
+                  "service": "web",
+                  "route": "/library",
+                  "healthyP95Ms": "250",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "request-time-grows-with-data",
+                "target": "deployment/web",
+                "parameters": {
+                  "route": "/library",
+                  "queriesPerRequest": "one-plus-one-per-document",
+                  "perQueryMs": "6",
+                  "medianDocumentsPerAccount": "60",
+                  "p95DocumentsPerAccount": "200",
+                  "p95LatencyMs": "1200",
+                  "nodeCpuPercent": "25"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-4",
         "title": "Module 4.4 outage",
-        "summary": "Slow, with no errors anywhere"
+        "summary": "Slow, with no errors anywhere",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-billing-latency",
+            "description": "Local kind cluster with Inkwell checkout and billing under live load, billing backed by a PostgreSQL instance, with traces, request metrics and resource metrics in tinyo11y",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "telemetryNamespace": "inkwell-o11y",
+              "collector": "otel-collector.inkwell-o11y:4317",
+              "service": "billing",
+              "database": "billing-db",
+              "healthyP99Ms": "250",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "latency-from-waiting-without-errors",
+            "target": "deployment/billing",
+            "parameters": {
+              "dbPoolMaxConnections": "4",
+              "connectionHoldMs": "150",
+              "peakRequestsPerSecond": "24",
+              "poolUtilizationPercent": "90",
+              "poolWaitP99Ms": "1900",
+              "cpuUtilizationPercent": "20",
+              "errorRatePercent": "0",
+              "requestTimeoutSeconds": "30",
+              "guardrailRequired": "pool-wait-metric-and-latency-slo-alert"
+            }
+          }
+        }
       }
     },
     {
@@ -65,12 +970,250 @@
       "title": "Choosing SLIs from what a user is trying to do",
       "runsIn": "cluster",
       "rounds": ["reliability"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-5-1",
+          "title": "From a user journey to an SLI",
+          "brief": "So far you have measured what the system does. A **service level indicator** (SLI) measures what a user gets. Start from a user journey, something a person came to do: open a document, save a change, publish. Do not start from what is easy to graph. CPU at 40% and every pod Ready are facts about machines. A user sees neither, and can be failing while both hold.\n\nWrite an SLI as a ratio: good events divided by valid events, as a percentage. \"The proportion of save requests that succeeded within 400 ms.\" If 995,000 of 1,000,000 valid requests were good, the SLI is 99.5%. The ratio forces two decisions into the open: what counts as good, and what counts at all.\n\nThere is a short menu of SLI types to choose from. For a service that answers requests: **availability** (did it succeed), **latency** (was it fast enough) and **quality** (was the answer complete rather than degraded). For a pipeline that processes data: **freshness** (how old is the result), **correctness** (is it right) and **coverage** (how much of the input was processed). For storage: **durability**. Pick the two or three a user of this journey would notice. This menu is adapted from Google's SRE Classroom workshop [The Art of SLOs](https://sre.google/resources/practices-and-processes/art-of-slos/) (CC BY 4.0).\n\nAn SLI is where \"data over opinion\" starts. When product and engineering disagree about whether a service is good enough, the SLI is the number both agreed beforehand to believe, so write it in words a product manager would recognize. The *Site Reliability Engineering* book's [Service Level Objectives](https://sre.google/sre-book/service-level-objectives/) chapter is the background reading.\n\nIn the practice exercise, an Inkwell team's reliability report says one thing and its users say another. Starting from what a user of the journey is trying to do, define SLIs as good events over valid events, implement them from the live telemetry on your cluster, and compare them with the team's existing number.",
+          "quiz": [
+            {
+              "id": "sli-arithmetic",
+              "prompt": "In a window, a journey had 2,000,000 valid requests, and 6,000 of them were not good. What is the SLI?",
+              "options": [
+                {
+                  "id": "ninety-nine-seven",
+                  "label": "99.7%"
+                },
+                {
+                  "id": "ninety-nine-nine-seven",
+                  "label": "99.97%"
+                },
+                {
+                  "id": "ninety-four",
+                  "label": "94%"
+                }
+              ],
+              "correctOptionId": "ninety-nine-seven",
+              "explanation": "1,994,000 good out of 2,000,000 valid is 0.997, or 99.7%. Equivalently, 6,000 / 2,000,000 = 0.3% were bad."
+            },
+            {
+              "id": "journey-sli",
+              "prompt": "Which of these is an SLI for the journey \"save a change to a document\"?",
+              "options": [
+                {
+                  "id": "pods-ready",
+                  "label": "The proportion of `web` pods that are Ready"
+                },
+                {
+                  "id": "cpu",
+                  "label": "Average CPU use of the nodes running `web`"
+                },
+                {
+                  "id": "saves-succeeded",
+                  "label": "The proportion of save requests that succeeded within 400 ms"
+                }
+              ],
+              "correctOptionId": "saves-succeeded",
+              "explanation": "An SLI counts events a user experiences. Ready pods and CPU are facts about machines that can look healthy while saves fail."
+            },
+            {
+              "id": "pipeline-sli",
+              "prompt": "Inkwell's search index is rebuilt from documents by a pipeline. A user searches for a document they saved an hour ago and it is not found. Which SLI type covers this?",
+              "options": [
+                {
+                  "id": "latency",
+                  "label": "Latency of the search request"
+                },
+                {
+                  "id": "freshness",
+                  "label": "Freshness: how old the newest data in the index is"
+                },
+                {
+                  "id": "durability",
+                  "label": "Durability of the stored documents"
+                }
+              ],
+              "correctOptionId": "freshness",
+              "explanation": "The search answered quickly and the document is safely stored; the index is stale. For data pipelines, freshness is the SLI users feel."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-5-1",
+            "title": "Define SLIs for a journey from what its users are trying to do",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-sli-save-journey",
+                "description": "Local kind cluster with Inkwell web serving document saves under live load, ingress and application request metrics in Prometheus, and a team reliability report built from a recorded availability series",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "web",
+                  "journey": "save-document",
+                  "ingressMetrics": "enabled",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "sli-measures-machines-not-users",
+                "target": "prometheusrule/web-availability",
+                "parameters": {
+                  "existingSli": "ready-pods-over-desired-pods",
+                  "existingSliPercent": "100",
+                  "liveUserFailure": "HTTP 500 on 3% of PUT /documents/{id}",
+                  "userVisibleSuccessPercent": "97",
+                  "podsReady": "all"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-5-2",
+          "title": "Valid events, and where you measure",
+          "brief": "The same journey gives very different SLIs depending on two choices that look like implementation details. The first is what counts as a **valid event**. Health-check probes, synthetic monitors, load tests and blocked bots are not users. Leave them in and they dilute the truth. If 9,000 of 10,000 counted requests are probes that always pass, and 200 of the 1,000 real requests fail, the SLI reads (9,000 + 800) / 10,000 = 98% while one real user in five is failing.\n\nClient errors need the same care. A 404 for a document that does not exist is the service working, and usually should not count against it. But exclude every 4xx and a release that breaks sign-in, turning every request into a 401, will never show.\n\nThe second choice is where you measure. The service's own metrics are cheap and detailed, and blind to any request that never reached it. The load balancer or ingress sees every request, including those refused or timed out before a pod answered, and is usually the best default. A synthetic probe tests the whole path from outside, but only the paths you scripted, and gives few data points. Telemetry from the user's own device is closest to the truth and the noisiest. Each step toward the user sees more failures and costs more to run. Whatever you choose, write down what the SLI cannot see.\n\nA status code is not the outcome. A response that says success and does not contain what the user asked for is a failure, so where a journey has an answer that can be wrong, the SLI should check the answer.\n\nIn the practice exercise, an Inkwell SLI has read comfortably above its target all week while support reports failures. Examine what the SLI counts and where it is measured, correct it on your cluster, and state what the corrected SLI still cannot see.",
+          "quiz": [
+            {
+              "id": "dilution-arithmetic",
+              "prompt": "An SLI counts 5,000 requests: 4,000 health probes that all pass and 1,000 user requests, of which 100 fail. What does the SLI report, and what do users experience?",
+              "options": [
+                {
+                  "id": "ninety-ninety",
+                  "label": "It reports 90%, and users experience 90%"
+                },
+                {
+                  "id": "ninety-eight-ninety",
+                  "label": "It reports 98%, and users experience 90%"
+                },
+                {
+                  "id": "ninety-eight-ninety-eight",
+                  "label": "It reports 98%, and users experience 98%"
+                }
+              ],
+              "correctOptionId": "ninety-eight-ninety",
+              "explanation": "(4,000 + 900) / 5,000 = 98% reported. Among real users, 900 / 1,000 = 90%. Probes are not valid events for a user-facing SLI."
+            },
+            {
+              "id": "where-to-measure",
+              "prompt": "Requests are being refused before any pod receives them. Which measuring point shows this?",
+              "options": [
+                {
+                  "id": "app-metrics",
+                  "label": "The application's own request metrics"
+                },
+                {
+                  "id": "app-logs",
+                  "label": "The application's logs"
+                },
+                {
+                  "id": "load-balancer",
+                  "label": "The load balancer or ingress in front of the service"
+                }
+              ],
+              "correctOptionId": "load-balancer",
+              "explanation": "The application cannot count a request it never saw. Measuring at the load balancer includes requests that failed before reaching a pod."
+            },
+            {
+              "id": "client-errors",
+              "prompt": "A team excludes every 4xx response from its availability SLI. What can that hide?",
+              "options": [
+                {
+                  "id": "broken-auth",
+                  "label": "A release that breaks sign-in, so that legitimate users all get 401 responses"
+                },
+                {
+                  "id": "slow-requests",
+                  "label": "Requests that succeed slowly"
+                },
+                {
+                  "id": "nothing",
+                  "label": "Nothing; 4xx responses are always the client's fault"
+                }
+              ],
+              "correctOptionId": "broken-auth",
+              "explanation": "Most 4xx responses are the service working correctly, but a server-side fault can produce them too. Excluding the whole class makes that fault invisible."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-5-2",
+            "title": "Audit what an SLI counts and where it is measured",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-sli-checkout",
+                "description": "Local kind cluster with Inkwell checkout behind an ingress under live user load, kubelet probes and a synthetic monitor, and an availability SLI recorded in Prometheus against a 99.5% target",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "checkout",
+                  "sloTargetPercent": "99.5",
+                  "ingressMetrics": "enabled",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "sli-counts-events-that-are-not-users",
+                "target": "prometheusrule/checkout-availability-sli",
+                "parameters": {
+                  "probeRequestsPerMinute": "900",
+                  "userRequestsPerMinute": "100",
+                  "userFailureRatePercent": "20",
+                  "reportedSliPercent": "98",
+                  "userSuccessPercent": "80",
+                  "measuredAt": "application-server",
+                  "nonUserAgents": "kube-probe,inkwell-synthetic"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-5",
         "title": "Module 4.5 outage",
-        "summary": "An SLI that stays green while users fail"
+        "summary": "An SLI that stays green while users fail",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-publish-journey",
+            "description": "Local kind cluster with Inkwell web, a publish queue and a publish worker under live load, an availability SLI recorded at the ingress, and an SLO dashboard and burn-rate alert built on that SLI",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "services": "web,publish-worker",
+              "journey": "publish-document",
+              "sloTargetPercent": "99.9",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "sli-green-while-journey-fails",
+            "target": "deployment/web",
+            "parameters": {
+              "sliDefinition": "non-5xx-responses-over-all-responses-at-ingress",
+              "reportedSliPercent": "99.98",
+              "maskedFailure": "HTTP 200 returned while the publish message is dropped on a full queue",
+              "affectedPublishPercent": "15",
+              "alertsFiring": "none",
+              "guardrailRequired": "outcome-based-publish-sli-and-synthetic-publish-probe"
+            }
+          }
+        }
       }
     },
     {
@@ -79,12 +1222,257 @@
       "title": "Setting an SLO and doing the error budget arithmetic, including dependencies",
       "runsIn": "cluster",
       "rounds": ["reliability"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-6-1",
+          "title": "Setting a target and doing the error budget arithmetic",
+          "brief": "A **service level objective** (SLO) is an SLI, a target and a window: \"99.9% of save requests succeed within 400 ms, over 30 days.\" The target is a decision, not a wish. 100% is the wrong target for everything: users cannot tell 100% from 99.99% through their own network, and each extra nine costs far more than the one before it (see the *Site Reliability Engineering* book's [Embracing Risk](https://sre.google/sre-book/embracing-risk/) chapter). Set the target where users are satisfied, and start from evidence: what the service actually delivered in weeks when nobody complained.\n\nThe **error budget** is what the target leaves over: 100% minus the SLO. Thirty days is 30 x 24 x 60 = 43,200 minutes. At 99.9% the budget is 0.1% of that, 43.2 minutes. At 99.95% it is 21.6 minutes. At 99.99% it is 4.32 minutes, less time than it takes most people to reach a laptop. At 99% it is 432 minutes, or 7.2 hours.\n\nCounting requests gives a budget in requests. With 10,000,000 requests in the window and a 99.9% target, 10,000 may fail. An incident that fails 4,000 has spent 40% of the budget and leaves 6,000. A request budget weighs a failure at the busiest hour more heavily than one at 4 a.m., which is how users weigh it too.\n\nThe budget is there to be spent, on releases, experiments and maintenance. A team that ends every window with the whole budget untouched is either moving more slowly than its users need or holding a target too loose to mean anything. This is the incentive product and SRE share: one number that tells both when to ship faster and when to stop.\n\nIn the practice exercise, an Inkwell service has an SLO on paper, and nobody can say whether it is being met. Using the service's measured history on your cluster, set a target and window you can defend, record the SLO and its remaining budget as queries, and work out how much budget the last four weeks spent.",
+          "quiz": [
+            {
+              "id": "budget-minutes",
+              "prompt": "How many minutes of error budget does a 99.95% SLO allow over 30 days?",
+              "options": [
+                {
+                  "id": "four-point-three-two",
+                  "label": "4.32 minutes"
+                },
+                {
+                  "id": "forty-three-point-two",
+                  "label": "43.2 minutes"
+                },
+                {
+                  "id": "twenty-one-point-six",
+                  "label": "21.6 minutes"
+                }
+              ],
+              "correctOptionId": "twenty-one-point-six",
+              "explanation": "Thirty days is 43,200 minutes, and 0.05% of 43,200 is 21.6. (43.2 minutes is the budget at 99.9%, and 4.32 at 99.99%.)"
+            },
+            {
+              "id": "budget-requests",
+              "prompt": "A service has a 99.9% SLO and serves 5,000,000 requests in its window. So far 1,500 have failed. How much of the budget is spent?",
+              "options": [
+                {
+                  "id": "thirty-percent",
+                  "label": "30%"
+                },
+                {
+                  "id": "fifteen-percent",
+                  "label": "15%"
+                },
+                {
+                  "id": "three-percent",
+                  "label": "3%"
+                }
+              ],
+              "correctOptionId": "thirty-percent",
+              "explanation": "The budget is 0.1% of 5,000,000 = 5,000 failed requests. 1,500 / 5,000 = 30% spent, with 3,500 left."
+            },
+            {
+              "id": "why-not-hundred",
+              "prompt": "Why is 100% the wrong availability target?",
+              "options": [
+                {
+                  "id": "too-easy",
+                  "label": "Because it is too easy to reach"
+                },
+                {
+                  "id": "no-budget",
+                  "label": "Because users cannot tell the difference from a slightly lower target, the cost of approaching it keeps rising, and it leaves no budget for any change"
+                },
+                {
+                  "id": "illegal",
+                  "label": "Because service agreements forbid it"
+                }
+              ],
+              "correctOptionId": "no-budget",
+              "explanation": "A 100% target has an error budget of zero, so every release is a violation waiting to happen, and users gain nothing they can perceive."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-6-1",
+            "title": "Set a defensible SLO from measured history and compute its budget",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-slo-search",
+                "description": "Local kind cluster with Inkwell search under live load, 28 days of replayed request history in Prometheus, an availability SLI measured at the ingress and an SLO document in the service repository",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "search",
+                  "historyDays": "28",
+                  "sloDocument": "docs/slo/search.md",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "slo-target-never-measured",
+                "target": "prometheusrule/search-slo",
+                "parameters": {
+                  "declaredTargetPercent": "99.99",
+                  "measuredAvailabilityPercent": "99.93",
+                  "requestsInWindow": "8000000",
+                  "failedRequestsInWindow": "5600",
+                  "budgetRecordingRule": "absent",
+                  "userComplaintsInWindow": "0"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-6-2",
+          "title": "Dependencies: the arithmetic of serial and redundant parts",
+          "brief": "A service cannot be more reliable than the things it cannot work without. If a request needs A and B and C to succeed, and they fail independently, multiply their availabilities. Three hard dependencies at 99.9% each give 0.999 x 0.999 x 0.999, about 99.70%, before your own service has failed once. Over 30 days that is a budget of 129.6 minutes already spoken for, three times the 43.2 minutes any one of them is allowed.\n\nNow include your own code. A service that is 99.95% available by itself, on top of those three, delivers about 0.9995 x 0.9970 = 99.65%. If that service has promised 99.95%, it has promised something the arithmetic does not allow, however well its own team runs it.\n\nThere are three honest ways out. Lower the target to what the chain can support. Add redundancy: two independent replicas at 99% each are both down 0.01 x 0.01 = 0.0001 of the time, so together they give 99.99%, but only if they really fail independently, and two replicas reading the same bad configuration do not. Or turn a hard dependency into a soft one with a cache, a sensible default, a queue that retries later or a page that leaves out the optional part. A soft dependency that fails makes the result worse; it does not make the request fail, so it drops out of the multiplication.\n\nAs a rule of thumb, anything you depend on absolutely should offer about one nine more than you promise. Have that conversation with numbers. A dependency's published SLO and measured history are data; \"billing never goes down\" is an opinion.\n\nIn the practice exercise, an Inkwell page fails more often than its own service's error rate explains. Map what the page depends on from live traces, compute the availability the chain can deliver, and change how the page treats a dependency so that its measured availability moves.",
+          "quiz": [
+            {
+              "id": "serial-arithmetic",
+              "prompt": "A request needs two dependencies to succeed, one 99.9% available and one 99.5% available, failing independently. What is the most the request can achieve?",
+              "options": [
+                {
+                  "id": "ninety-nine-nine",
+                  "label": "99.9%, the better of the two"
+                },
+                {
+                  "id": "ninety-nine-five",
+                  "label": "99.5%, the worse of the two"
+                },
+                {
+                  "id": "ninety-nine-four",
+                  "label": "About 99.4%"
+                }
+              ],
+              "correctOptionId": "ninety-nine-four",
+              "explanation": "0.999 x 0.995 = 0.994005. A chain of hard dependencies is less available than its weakest link."
+            },
+            {
+              "id": "redundant-arithmetic",
+              "prompt": "Two replicas are each 99.9% available and fail independently. A request succeeds if either is up. What is their combined availability?",
+              "options": [
+                {
+                  "id": "six-nines",
+                  "label": "99.9999%"
+                },
+                {
+                  "id": "three-nines",
+                  "label": "99.9%"
+                },
+                {
+                  "id": "ninety-nine-eight",
+                  "label": "99.8%"
+                }
+              ],
+              "correctOptionId": "six-nines",
+              "explanation": "Both are down 0.001 x 0.001 = 0.000001 of the time, so one is up 99.9999% of the time. This holds only if their failures are independent."
+            },
+            {
+              "id": "soft-dependency",
+              "prompt": "Why does putting a cached fallback in front of a dependency raise the availability of the service that calls it?",
+              "options": [
+                {
+                  "id": "faster-dependency",
+                  "label": "Because the cache makes the dependency itself fail less often"
+                },
+                {
+                  "id": "out-of-multiplication",
+                  "label": "Because the request no longer fails when the dependency does, so the dependency stops multiplying into the request's availability"
+                },
+                {
+                  "id": "fewer-metrics",
+                  "label": "Because cached calls are not counted by the SLI"
+                }
+              ],
+              "correctOptionId": "out-of-multiplication",
+              "explanation": "A soft dependency degrades the answer without failing the request. Only hard dependencies multiply into the ceiling."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-6-2",
+            "title": "Compute what a dependency chain can deliver and change it",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-home-dependencies",
+                "description": "Local kind cluster with Inkwell web serving the home page from its own data plus calls to search and recommendations, traces in tinyo11y and per-route availability SLIs at the ingress",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "telemetryNamespace": "inkwell-o11y",
+                  "collector": "otel-collector.inkwell-o11y:4317",
+                  "service": "web",
+                  "route": "/home",
+                  "dependencies": "search,recommendations",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "route-availability-below-own-service",
+                "target": "deployment/web",
+                "parameters": {
+                  "route": "/home",
+                  "optionalDependency": "recommendations",
+                  "optionalDependencyAvailabilityPercent": "99",
+                  "coupling": "synchronous-call-without-timeout-or-fallback",
+                  "webOwnAvailabilityPercent": "99.95",
+                  "observedRouteAvailabilityPercent": "98.95"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-6",
         "title": "Module 4.6 outage",
-        "summary": "A target the dependencies cannot meet"
+        "summary": "A target the dependencies cannot meet",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 4096,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-checkout-dependencies",
+            "description": "Local kind cluster with Inkwell checkout calling billing, inventory and auth on every purchase, each with a published 99.9% SLO, traces and per-service SLIs in tinyo11y, and a checkout SLO document in the repository",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "telemetryNamespace": "inkwell-o11y",
+              "collector": "otel-collector.inkwell-o11y:4317",
+              "service": "checkout",
+              "dependencies": "billing,inventory,auth",
+              "sloDocument": "docs/slo/checkout.md",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "slo-above-dependency-ceiling",
+            "target": "deployment/checkout",
+            "parameters": {
+              "declaredSloPercent": "99.95",
+              "hardDependencies": "billing,inventory,auth",
+              "dependencySloPercentEach": "99.9",
+              "dependencyFailureInjection": "each dependency fails independently for 0.1% of requests",
+              "checkoutOwnAvailabilityPercent": "99.95",
+              "serialCeilingPercent": "99.70",
+              "observedAvailabilityPercent": "99.65",
+              "dependencyThatCanDegrade": "inventory",
+              "guardrailRequired": "dependency-budget-check-in-slo-review-and-fallback-for-inventory"
+            }
+          }
+        }
       }
     },
     {
@@ -93,12 +1481,254 @@
       "title": "Alerting on burn rate, and alert quality",
       "runsIn": "cluster",
       "rounds": ["reliability"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-7-1",
+          "title": "Burn rate and multi-window alerts",
+          "brief": "An alert that says \"error rate above 1% for five minutes\" asks the wrong question. The right question is: at this rate, how soon do we break our promise? **Burn rate** answers it. It is how many times faster than allowed the service is spending its error budget. A burn rate of 1 spends exactly the whole budget over the SLO window. For a 99.9% SLO the allowed error rate is 0.1%, so an error rate of 1.44% is a burn rate of 14.4.\n\nDivide the window by the burn rate to get the time until the budget is gone. A 30-day window is 720 hours. At a burn rate of 14.4 the budget lasts 50 hours; at 6, 120 hours, which is five days; at 2, 15 days. The share of budget spent in a period is the burn rate times the period, divided by the window: 14.4 for one hour is 14.4 / 720 = 2%; 6 for six hours is 36 / 720 = 5%; 1 for three days is 72 / 720 = 10%.\n\nThose three make the usual starting set: page when 2% of the budget goes in an hour or 5% in six hours, and open a ticket when 10% goes in three days. The reasoning is worked through in *The Site Reliability Workbook* chapter [Alerting on SLOs](https://sre.google/workbook/alerting-on-slos/). Each alert also checks a short window, one twelfth of the long one (5 minutes for the hour, 30 minutes for the six hours), and fires only when both are over the threshold. The long window shows the spend is significant. The short window shows it is still happening, so the alert clears soon after the fix and not up to an hour later.\n\nAn alert tied to the budget pages for what product and engineering already agreed matters, not for a threshold somebody picked on a bad afternoon.\n\nIn the practice exercise, Inkwell's `web` on-call was paged overnight and found nothing to do. Work out what the alert rule measured and how much error budget the event spent, then replace the rule on your cluster with burn-rate alerts and replay the event against them.",
+          "quiz": [
+            {
+              "id": "burn-rate-exhaustion",
+              "prompt": "A service with a 99.9% SLO over 30 days is failing 0.6% of requests. What is the burn rate, and how long does a full budget last at that rate?",
+              "options": [
+                {
+                  "id": "six-five-days",
+                  "label": "Burn rate 6; the budget lasts 5 days"
+                },
+                {
+                  "id": "point-six-fifty-days",
+                  "label": "Burn rate 0.6; the budget lasts 50 days"
+                },
+                {
+                  "id": "sixty-twelve-hours",
+                  "label": "Burn rate 60; the budget lasts 12 hours"
+                }
+              ],
+              "correctOptionId": "six-five-days",
+              "explanation": "0.6% is six times the allowed 0.1%, so the burn rate is 6, and 30 days / 6 = 5 days."
+            },
+            {
+              "id": "budget-share",
+              "prompt": "With a 30-day window, how much of the error budget does a burn rate of 3 held for 24 hours spend?",
+              "options": [
+                {
+                  "id": "three-percent",
+                  "label": "3%"
+                },
+                {
+                  "id": "ten-percent",
+                  "label": "10%"
+                },
+                {
+                  "id": "thirty-percent",
+                  "label": "30%"
+                }
+              ],
+              "correctOptionId": "ten-percent",
+              "explanation": "Burn rate times period over window: 3 x 24 / 720 = 0.1, or 10% of the budget."
+            },
+            {
+              "id": "short-window",
+              "prompt": "Why does a burn-rate alert check a short window as well as a long one?",
+              "options": [
+                {
+                  "id": "still-happening",
+                  "label": "So it fires only while the problem is still happening and clears soon after the fix"
+                },
+                {
+                  "id": "fewer-queries",
+                  "label": "So the alerting system has fewer queries to run"
+                },
+                {
+                  "id": "longer-history",
+                  "label": "So the alert can look further back in time"
+                }
+              ],
+              "correctOptionId": "still-happening",
+              "explanation": "A long window alone keeps firing long after recovery, because the bad period is still inside it. The short window confirms the burn is current."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-7-1",
+            "title": "Replace a threshold alert with multi-window burn-rate alerts",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-alerting-web",
+                "description": "Local kind cluster with Inkwell web under live load, a 99.9% availability SLO over 30 days recorded in Prometheus, Alertmanager routing pages to the console and seven days of alert history",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "web",
+                  "sloPercent": "99.9",
+                  "sloWindowDays": "30",
+                  "alertmanager": "enabled",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "page-without-budget-significance",
+                "target": "prometheusrule/web-alerts",
+                "parameters": {
+                  "existingRule": "error ratio above 5% for 1m",
+                  "replayedSpikeErrorPercent": "20",
+                  "replayedSpikeMinutes": "2",
+                  "budgetSpentPercent": "0.93",
+                  "pagesFromExistingRule": "1",
+                  "expectedPagesAfterFix": "0"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-7-2",
+          "title": "Alert quality: every page is a claim on a person",
+          "brief": "A page says that a person must act now. Every page that turns out not to mean that teaches the people on call to trust the pager a little less, until the page that matters gets the same slow walk to the laptop. Alert quality can be measured, and in this act that means it should be.\n\nFour measures describe an alert. **Precision** is the share of its firings that were real, significant events. **Recall** is the share of significant events that it caught. **Detection time** is how long it takes to fire once the problem starts. **Reset time** is how long it keeps firing after the problem ends. They pull against each other: a short window detects quickly and fires on blips, and a long window is precise, slow to fire and slow to clear. If a rotation was paged 40 times last month and 10 of those needed action, precision was 25%.\n\nPage on symptoms users feel, not on causes. High CPU, a restarted pod and a disk at 70% are causes that may or may not hurt anyone, and they belong in a ticket queue or on a dashboard. Every page should be actionable and urgent, and should link to a runbook. If the honest response to a page is to wait and see whether it clears, it should not have been a page. Route by urgency: page on a fast burn, ticket on a slow one, and stay silent about what heals itself within budget.\n\nReview pager load the way you review an incident, without blame (the *Site Reliability Engineering* book's [Being On-Call](https://sre.google/sre-book/being-on-call/) chapter is the background reading). For each page last week: was it real, was it urgent, what did the responder do? Remove or demote the ones that fail. A person woken for nothing is a cost, and the rule that woke them is a defect with an owner.\n\nIn the practice exercise, your cluster's alert history holds a week of pages sent to Inkwell's on-call rotation. Classify each one with evidence from the telemetry, compute the precision of the current rules, and change the rules and routing so that what pages is what users felt.",
+          "quiz": [
+            {
+              "id": "precision-arithmetic",
+              "prompt": "An on-call rotation received 50 pages in a month, and 8 of them needed someone to act. What was the precision of its paging alerts?",
+              "options": [
+                {
+                  "id": "eighty-four",
+                  "label": "84%"
+                },
+                {
+                  "id": "sixteen",
+                  "label": "16%"
+                },
+                {
+                  "id": "eight",
+                  "label": "8%"
+                }
+              ],
+              "correctOptionId": "sixteen",
+              "explanation": "Precision is real events over all firings: 8 / 50 = 16%. The other 42 pages interrupted someone for nothing."
+            },
+            {
+              "id": "what-should-page",
+              "prompt": "Which of these should page a person?",
+              "options": [
+                {
+                  "id": "cpu-high",
+                  "label": "A node's CPU has been above 80% for ten minutes"
+                },
+                {
+                  "id": "pod-restarted",
+                  "label": "One pod restarted once and is serving again"
+                },
+                {
+                  "id": "fast-burn",
+                  "label": "Checkout is burning its error budget at 14.4 times the allowed rate over the last hour and the last five minutes"
+                }
+              ],
+              "correctOptionId": "fast-burn",
+              "explanation": "The burn-rate alert is a symptom users feel, significant and still happening. The other two are causes that may hurt nobody and belong in a ticket or on a dashboard."
+            },
+            {
+              "id": "recall-arithmetic",
+              "prompt": "Last quarter there were 5 incidents that cost users significant error budget. Alerts fired for 4 of them; the fifth was reported by a customer. What was recall?",
+              "options": [
+                {
+                  "id": "eighty",
+                  "label": "80%"
+                },
+                {
+                  "id": "twenty",
+                  "label": "20%"
+                },
+                {
+                  "id": "one-hundred",
+                  "label": "100%"
+                }
+              ],
+              "correctOptionId": "eighty",
+              "explanation": "Recall is significant events caught over significant events: 4 / 5 = 80%. The missed one is a gap in detection worth its own review."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-7-2",
+            "title": "Review a week of pages and change what pages",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-alert-review",
+                "description": "Local kind cluster with Inkwell web, checkout and billing under live load, platform and service alert rules in Prometheus, Alertmanager routing every alert to the on-call pager, and seven days of replayed alert history and telemetry",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "services": "web,checkout,billing",
+                  "alertHistoryDays": "7",
+                  "alertmanager": "enabled",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "pager-load-without-user-impact",
+                "target": "prometheusrule/platform-alerts",
+                "parameters": {
+                  "pagesInWindow": "24",
+                  "actionablePages": "3",
+                  "precisionPercent": "12.5",
+                  "pagingRules": "NodeCpuHigh,PodRestarted,DiskUsageAbove70Percent,CheckoutErrorRatioHigh",
+                  "recurringNoiseSource": "nightly-batch-job-cpu-spike",
+                  "eventWithoutAlert": "six-hour-checkout-burn-at-rate-6",
+                  "routing": "all-alerts-page"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-7",
         "title": "Module 4.7 outage",
-        "summary": "A slow burn no threshold alert catches"
+        "summary": "A slow burn no threshold alert catches",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-web-slo-alerting",
+            "description": "Local kind cluster with Inkwell web under live load, a 99.9% availability SLO over 30 days with its budget recorded in Prometheus, and a single threshold alert routed to the on-call pager",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "service": "web",
+              "sloPercent": "99.9",
+              "sloWindowDays": "30",
+              "alertmanager": "enabled",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "slow-burn-under-alert-threshold",
+            "target": "deployment/web",
+            "parameters": {
+              "errorRatePercent": "0.3",
+              "burnRate": "3",
+              "budgetExhaustedInDays": "10",
+              "existingRule": "error ratio above 1% for 5m",
+              "alertsFiring": "none",
+              "errorSource": "saves fail on a pooled connection reused after the database's idle timeout",
+              "guardrailRequired": "multi-window-burn-rate-alerts-including-slow-burn-ticket"
+            }
+          }
+        }
       }
     },
     {
@@ -107,12 +1737,255 @@
       "title": "Error budget policy, and the conversation with product when it is spent",
       "runsIn": "cluster",
       "rounds": ["reliability", "behavioral"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-8-1",
+          "title": "Writing an error budget policy before you need it",
+          "brief": "An SLO with no consequence is a graph. An **error budget policy** is the written agreement about what happens as the budget is spent. It is made while everyone is calm, by product and engineering together, and approved by someone with authority over both roadmaps. *The Site Reliability Workbook* publishes [an example policy](https://sre.google/workbook/error-budget-policy/) worth reading before you write your own.\n\nA policy needs four things. Thresholds with actions: for example, with more than half the budget left, ship normally; with less than a quarter left, every risky change needs a canary and a second reviewer; with none left, feature releases stop and the team works on reliability until the service is back within its SLO. A list of what may always ship, which is security patches and changes that reduce the burn. A named person who decides exceptions, and a place where exceptions are recorded. And a rule for single large incidents: any incident that spends more than, say, 20% of the budget gets a postmortem with a prevention item that is actually scheduled. For a 43.2-minute budget, 20% is 8.64 minutes.\n\nThe budget cuts both ways, and that is the point. While there is plenty left, the policy says ship, and SRE does not get to say no on a feeling. When it is gone, the policy says stop, and product does not get to say \"just this once\" on a feeling. Neither side is asked to trust the other's judgment. Both trust a number they chose together.\n\nA policy that a machine cannot evaluate will be argued about. Express its thresholds as queries on the same SLI the alerts use, and show the remaining budget in the place where releases are approved.\n\nIn the practice exercise, Inkwell's `checkout` has an agreed error budget policy in its repository and a release process that has never read it. Compare the budget remaining on your cluster with what the policy says should happen at that level, and connect the two so that the release process follows the agreement.",
+          "quiz": [
+            {
+              "id": "when-to-agree",
+              "prompt": "When should an error budget policy be agreed?",
+              "options": [
+                {
+                  "id": "during-incident",
+                  "label": "During the incident that spends the budget, when the stakes are clear"
+                },
+                {
+                  "id": "before-needed",
+                  "label": "In advance, while the budget is healthy, by product and engineering together"
+                },
+                {
+                  "id": "after-quarter",
+                  "label": "At the end of each quarter, looking back"
+                }
+              ],
+              "correctOptionId": "before-needed",
+              "explanation": "A rule made in the middle of a dispute is one side's position. A rule made in advance is an agreement both sides can hold each other to."
+            },
+            {
+              "id": "single-incident-clause",
+              "prompt": "A policy requires a postmortem for any incident that spends more than 20% of a 43.2-minute error budget. Which incident triggers it?",
+              "options": [
+                {
+                  "id": "five-minutes",
+                  "label": "A complete outage lasting 5 minutes"
+                },
+                {
+                  "id": "eight-minutes",
+                  "label": "A complete outage lasting 8 minutes"
+                },
+                {
+                  "id": "ten-minutes",
+                  "label": "A complete outage lasting 10 minutes"
+                }
+              ],
+              "correctOptionId": "ten-minutes",
+              "explanation": "20% of 43.2 minutes is 8.64 minutes. Only the 10-minute outage spends more than that."
+            },
+            {
+              "id": "budget-cuts-both-ways",
+              "prompt": "The service has 60% of its budget left. An SRE has a bad feeling about a launch but no evidence of a specific risk. What does a sound policy say?",
+              "options": [
+                {
+                  "id": "ship",
+                  "label": "The launch ships through the normal release process"
+                },
+                {
+                  "id": "sre-veto",
+                  "label": "SRE can block the launch until the feeling passes"
+                },
+                {
+                  "id": "freeze",
+                  "label": "All releases freeze until the budget is back to 100%"
+                }
+              ],
+              "correctOptionId": "ship",
+              "explanation": "The budget is the shared decision rule. With budget to spend and no evidence of risk, a feeling is not grounds to block, just as a deadline is not grounds to ship when the budget is gone."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-8-1",
+            "title": "Connect an error budget policy to the release process",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-policy-checkout",
+                "description": "Local kind cluster with Inkwell checkout deployed through the release pipeline and GitOps from Act III, a 99.9% SLO over 28 days with remaining budget recorded in Prometheus, and a signed error budget policy in the repository",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "checkout",
+                  "sloPercent": "99.9",
+                  "sloWindowDays": "28",
+                  "policyDocument": "docs/slo/checkout-error-budget-policy.md",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "release-process-ignores-budget-policy",
+                "target": "pipeline/checkout-release",
+                "parameters": {
+                  "budgetRemainingPercent": "18",
+                  "policyCanaryRequiredBelowPercent": "25",
+                  "policyFeatureFreezeAtPercent": "0",
+                  "queuedChange": "full-rollout-of-a-feature-without-canary",
+                  "releaseGateReadsBudget": "false",
+                  "expectedOutcome": "queued-change-requires-canary-and-second-reviewer"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-8-2",
+          "title": "The conversation with product when the budget is spent",
+          "brief": "The day the budget runs out is the day the policy is tested, and the test is a conversation between people. The product manager has a launch date and customers who were promised something. You have a number. The aim is not to win. It is to make, together, the decision the two of you already agreed to make.\n\nBring data, not adjectives. \"The service has been flaky\" starts an argument. \"We promised 99.9% over 28 days and delivered 99.84%, which is 160% of the budget, and most of the overspend came from two releases\" starts a decision. Break the spend down by cause, because the cause decides the remedy. A budget spent by risky releases argues for slower, safer releases. A budget spent by a dependency argues for work on that dependency, not for freezing unrelated features.\n\nOffer options, each with its cost. Stop feature releases and fix the largest cause. Ship the launch dark, behind a flag, to 1% of users with a canary gate. Or, if the evidence shows users did not notice the misses, the SLO may be tighter than they need, and it can be renegotiated through the policy's own process, not in a hallway on launch day. Say which option you recommend and why. Then listen for what product knows that you do not: a contract deadline changes the cost of waiting.\n\nIf you cannot agree, take it to the person the policy names, calmly, and write down the decision and its reasons. SRE holds no veto. It holds a shared rule and the evidence. A freeze that was imposed gets worked around, and a freeze that was agreed gets kept.\n\nIn the practice exercise, Inkwell's `web` budget is most of the way gone and product has asked for an exception for a launch. From the telemetry on your cluster, build the account of where the budget went, decide what the policy allows, and write the message to the product manager with your recommendation and the evidence for it.",
+          "quiz": [
+            {
+              "id": "overspend-arithmetic",
+              "prompt": "A service promised 99.9% and delivered 99.85% over its window. How much of its error budget did it spend?",
+              "options": [
+                {
+                  "id": "fifty",
+                  "label": "50%"
+                },
+                {
+                  "id": "fifteen",
+                  "label": "15%"
+                },
+                {
+                  "id": "one-fifty",
+                  "label": "150%"
+                }
+              ],
+              "correctOptionId": "one-fifty",
+              "explanation": "The budget was 0.1% and the service failed 0.15% of the time: 0.15 / 0.1 = 150% of the budget."
+            },
+            {
+              "id": "cause-decides-remedy",
+              "prompt": "Most of this window's budget was spent by an outage in a dependency owned by another team. What does that suggest?",
+              "options": [
+                {
+                  "id": "freeze-all",
+                  "label": "Freeze every feature in the service until the window ends"
+                },
+                {
+                  "id": "work-on-dependency",
+                  "label": "Put the effort into the dependency: a fallback, a tighter agreement with its owners, or both"
+                },
+                {
+                  "id": "ignore",
+                  "label": "Ignore it, because it was not this team's fault"
+                }
+              ],
+              "correctOptionId": "work-on-dependency",
+              "explanation": "Users were hurt, so it counts. But the remedy should match the cause, and freezing unrelated features does nothing about a dependency."
+            },
+            {
+              "id": "users-did-not-notice",
+              "prompt": "The budget is overspent, but support tickets, usage and customer feedback show no sign that users noticed. What is a sound next step?",
+              "options": [
+                {
+                  "id": "quietly-relax",
+                  "label": "Quietly stop enforcing the policy this once"
+                },
+                {
+                  "id": "renegotiate",
+                  "label": "Propose revisiting the SLO through the policy's process, with that evidence"
+                },
+                {
+                  "id": "tighten",
+                  "label": "Tighten the SLO so it is missed less often"
+                }
+              ],
+              "correctOptionId": "renegotiate",
+              "explanation": "An SLO stricter than users need wastes effort. The fix is to change it openly, with data, through the agreed process, not to ignore the policy."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-8-2",
+            "title": "Account for a spent budget and answer a launch exception request",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-budget-conversation",
+                "description": "Local kind cluster with Inkwell web under live load, a 99.9% SLO over 28 days, 28 days of replayed telemetry including deploy markers and dependency metrics, a signed error budget policy and a console inbox for stakeholder messages",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "web",
+                  "sloPercent": "99.9",
+                  "sloWindowDays": "28",
+                  "policyDocument": "docs/slo/web-error-budget-policy.md",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "budget-spend-unattributed",
+                "target": "slo/web-availability",
+                "parameters": {
+                  "budgetSpentPercent": "70",
+                  "spentByOneReleasePercent": "45",
+                  "spentByDependencyOutagePercent": "15",
+                  "spentByBackgroundErrorsPercent": "10",
+                  "productRequest": "exception-to-launch-shared-comments-without-canary",
+                  "policyCanaryRequiredBelowPercent": "50",
+                  "spendReportByCause": "absent"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-8",
         "title": "Module 4.8 outage",
-        "summary": "The budget is gone; decide what ships"
+        "summary": "The budget is gone; decide what ships",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-budget-exhausted",
+            "description": "Local kind cluster with Inkwell checkout under live load, a 99.9% SLO over 28 days, a signed error budget policy, a release queue in the pipeline from Act III and a console inbox carrying a request from the product manager",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "service": "checkout",
+              "sloPercent": "99.9",
+              "sloWindowDays": "28",
+              "policyDocument": "docs/slo/checkout-error-budget-policy.md",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "error-budget-exhausted-with-release-queue",
+            "target": "slo/checkout-availability",
+            "parameters": {
+              "budgetSpentPercent": "130",
+              "activeErrorRatePercent": "0.4",
+              "activeBurnSource": "checkout 2.7.0 changed payment retries and fails 0.4% of payments",
+              "queuedReleases": "feature:gift-cards,security:tls-library-patch,reliability:payment-retry-fix",
+              "productRequest": "ship-gift-cards-before-a-campaign-deadline",
+              "policyAlwaysAllowed": "security-patches-and-burn-reducing-fixes",
+              "guardrailRequired": "budget-aware-release-gate-with-recorded-exceptions"
+            }
+          }
+        }
       }
     },
     {
@@ -121,18 +1994,299 @@
       "title": "Audit logs and security signals: seeing what should not happen",
       "runsIn": "cluster",
       "rounds": ["security"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-4-9-1",
+          "title": "Audit logs: who did what, when, and from where",
+          "brief": "Application telemetry tells you what the system did for its users. An **audit log** tells you who did what to the system, and it is the only signal that answers questions like \"who deleted that?\" or \"has this credential been used?\". On Kubernetes, every request goes through the API server, which can record each one: who made it (`user.username`, for a workload something like `system:serviceaccount:inkwell-prod:exports`), the `verb`, the object (`objectRef`), the source address, the response code and the time.\n\nWhat gets recorded is set by an audit policy: an ordered list of rules, where the first match decides the level. `None` records nothing. `Metadata` records who, what and when, without bodies. `Request` adds the request body, and `RequestResponse` adds the response as well. Recording everything at the highest level buries you, and it copies the contents of every Secret into the log. A sensible policy records Secrets and ConfigMaps at `Metadata` only, records changes to access rules and workloads in full, and drops the constant read-only chatter of system components. The Kubernetes documentation on [auditing](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/) has the details.\n\nAn audit log is evidence, so treat it like evidence. Send it off the cluster as it is written, to storage that the cluster's own administrators cannot quietly edit, and keep it long enough to investigate something discovered late. A log that the person under investigation could have deleted proves nothing.\n\nRead it without blame. A name in the audit log is where the investigation starts asking how the system allowed the action, not where it ends.\n\nIn the practice exercise, something in Inkwell's production namespace changed, and nobody on the team says they changed it. Use the cluster's audit trail to establish what was changed, by which identity and from where. If the trail cannot answer, make it able to, and show the answer when the event happens again.",
+          "quiz": [
+            {
+              "id": "level-for-secrets",
+              "prompt": "Which audit level is appropriate for requests that read or write Secrets?",
+              "options": [
+                {
+                  "id": "request-response",
+                  "label": "`RequestResponse`, so the full Secret is in the log"
+                },
+                {
+                  "id": "metadata",
+                  "label": "`Metadata`: who, what and when, without the Secret's contents"
+                },
+                {
+                  "id": "none",
+                  "label": "`None`, because Secrets are private"
+                }
+              ],
+              "correctOptionId": "metadata",
+              "explanation": "You need to know who touched a Secret and when. Recording bodies would copy the Secret into the audit log; recording nothing would hide misuse."
+            },
+            {
+              "id": "service-account-username",
+              "prompt": "An audit event has `user.username` set to `system:serviceaccount:inkwell-prod:exports`. Who made the request?",
+              "options": [
+                {
+                  "id": "human-admin",
+                  "label": "A human administrator named exports"
+                },
+                {
+                  "id": "node",
+                  "label": "The node named inkwell-prod"
+                },
+                {
+                  "id": "service-account",
+                  "label": "The service account `exports` in the namespace `inkwell-prod`"
+                }
+              ],
+              "correctOptionId": "service-account",
+              "explanation": "Service account identities have the form `system:serviceaccount:<namespace>:<name>`. The request used that account's token, wherever it came from."
+            },
+            {
+              "id": "off-cluster",
+              "prompt": "Why ship audit logs off the cluster to storage its administrators cannot edit?",
+              "options": [
+                {
+                  "id": "evidence",
+                  "label": "So that someone with control of the cluster cannot alter or delete the record of what they did"
+                },
+                {
+                  "id": "faster-api",
+                  "label": "So that the API server answers requests faster"
+                },
+                {
+                  "id": "smaller-nodes",
+                  "label": "So that nodes need less memory"
+                }
+              ],
+              "correctOptionId": "evidence",
+              "explanation": "An audit trail is only evidence if the party being audited cannot change it."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-9-1",
+            "title": "Establish who changed production from the audit trail",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-audit-web",
+                "description": "Local kind cluster with API server audit logging enabled and shipped to the tinyo11y log store, Inkwell web and checkout deployed through GitOps, and human and pipeline identities with namespaced roles",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "web",
+                  "auditLogStore": "tinyo11y-logs",
+                  "auditPolicy": "audit/policy.yaml",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "unattributed-production-change",
+                "target": "kube-apiserver/audit-policy",
+                "parameters": {
+                  "auditLevelForConfigWrites": "None",
+                  "unexplainedChange": "configmap/web-config PAYMENT_TIMEOUT_MS changed from 3000 to 300",
+                  "actor": "system:serviceaccount:inkwell-ci:deployer",
+                  "sourceAddress": "10.244.3.17",
+                  "changeRepeatsAfterSeconds": "600",
+                  "expectedPolicy": "metadata-for-secrets-and-full-records-for-config-and-workload-writes"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-4-9-2",
+          "title": "Security signals: knowing normal well enough to see abnormal",
+          "brief": "Reliability alerts ask whether users are hurting. Security signals ask whether something is happening that should not be. You cannot list every attack in advance, but you can know what normal looks like. The service account for `exports` reads its own ConfigMap, from a pod address inside the cluster, in step with its traffic. The same identity listing Secrets in other namespaces, from an address outside the cluster, at an hour when nothing is being exported, is abnormal in four ways, and you needed no knowledge of any particular attack to say so.\n\nSignals worth collecting from the audit log: a burst of `403` responses to one identity, which is something testing what it is allowed to do; reads of Secrets by an identity that has never read them; `exec` into production pods; new role bindings, above all cluster-wide ones; a token used from a new source address; and workloads started from images outside your registry (Module 3.10).\n\nEverything in Module 4.7 applies. A rule that fires 200 times a week when 4 firings were worth a look has a precision of 2%, and it trains people to ignore it. Tune each rule against your own baseline, page only on the few signals that are both near-certain and urgent, and send the rest to a queue that someone reviews.\n\nWhen a signal is real, order matters. Contain first: revoke or rotate the credential and narrow what it may do. Preserve the evidence: do not delete the pod or the logs that tell the story. Then work out how it happened. Module 5.12 covers the full response. Least privilege (Module 3.6) is what keeps the signal sharp: an identity allowed to do three things is loud the moment it tries a fourth.\n\nIn the practice exercise, the audit trail on your cluster holds a day of ordinary Inkwell activity and something that is not ordinary. Establish what normal looks like for each identity, find the activity that departs from it, and write a detection rule that catches it again without firing on the ordinary day.",
+          "quiz": [
+            {
+              "id": "detection-precision",
+              "prompt": "A detection rule fired 150 times last week, and 3 of those firings were worth investigating. What is its precision, and what follows?",
+              "options": [
+                {
+                  "id": "two-percent",
+                  "label": "2%; it needs tuning against the baseline before anyone should be paged by it"
+                },
+                {
+                  "id": "fifty-percent",
+                  "label": "50%; it is ready to page"
+                },
+                {
+                  "id": "ninety-eight-percent",
+                  "label": "98%; it is nearly perfect"
+                }
+              ],
+              "correctOptionId": "two-percent",
+              "explanation": "3 / 150 = 2%. A rule that is wrong 49 times in 50 teaches responders to dismiss it, including on the day it is right."
+            },
+            {
+              "id": "first-response",
+              "prompt": "You confirm that a service account's token is being used by someone outside the cluster. What comes first?",
+              "options": [
+                {
+                  "id": "delete-everything",
+                  "label": "Delete the pod, its logs and the audit records so nothing more can leak"
+                },
+                {
+                  "id": "contain-preserve",
+                  "label": "Contain it by revoking the credential and narrowing its permissions, while keeping the pod and logs as evidence"
+                },
+                {
+                  "id": "wait",
+                  "label": "Watch for a few days to learn what the intruder wants"
+                }
+              ],
+              "correctOptionId": "contain-preserve",
+              "explanation": "Stop the harm, and keep what you will need to understand it. Deleting evidence makes the investigation impossible; waiting lets the harm continue."
+            },
+            {
+              "id": "least-privilege-signal",
+              "prompt": "How does least privilege make security signals easier to see?",
+              "options": [
+                {
+                  "id": "more-logs",
+                  "label": "It makes the API server write more audit events"
+                },
+                {
+                  "id": "no-need",
+                  "label": "It removes the need for audit logs"
+                },
+                {
+                  "id": "narrow-normal",
+                  "label": "An identity with few permissions has a narrow normal, so anything outside it is denied and stands out"
+                }
+              ],
+              "correctOptionId": "narrow-normal",
+              "explanation": "When an identity may do only what its job needs, an attempt at anything else fails loudly instead of blending into permitted activity."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-4-9-2",
+            "title": "Baseline normal API activity and detect what departs from it",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-audit-signals",
+                "description": "Local kind cluster with API server audit logging shipped to the tinyo11y log store, Inkwell web, checkout and notifications running with namespaced service accounts, and 24 hours of replayed ordinary audit activity",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "services": "web,checkout,notifications",
+                  "auditLogStore": "tinyo11y-logs",
+                  "baselineHours": "24",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "identity-acting-outside-its-baseline",
+                "target": "serviceaccount/notifications",
+                "parameters": {
+                  "baselineActivity": "get and watch on its own configmap in inkwell-prod",
+                  "injectedActivity": "denied list of secrets and denied pods/exec across three namespaces",
+                  "deniedRequestsPerMinute": "40",
+                  "baselineDeniedRequestsPerMinute": "0",
+                  "sourcePod": "notifications",
+                  "detectionRuleRequired": "denied-request-burst-per-identity-against-baseline"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-4-9",
         "title": "Module 4.9 outage",
-        "summary": "A service account is busy at 3 a.m."
+        "summary": "A service account is busy at 3 a.m.",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-audit-prod",
+            "description": "Local kind cluster with API server audit logging shipped to the tinyo11y log store, Inkwell web, checkout and exports running with their own service accounts, Secrets synced from the secrets store from Act III and seven days of ordinary audit history",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "services": "web,checkout,exports",
+              "auditLogStore": "tinyo11y-logs",
+              "baselineDays": "7",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "service-account-credential-misuse",
+            "target": "serviceaccount/exports",
+            "parameters": {
+              "activityWindowUtc": "03:00-03:40",
+              "sourceAddress": "203.0.113.54",
+              "verbs": "list,get",
+              "resources": "secrets",
+              "namespacesTouched": "inkwell-prod,inkwell-staging,inkwell-ci",
+              "excessGrant": "clusterrolebinding/exports-read-all granting secrets read cluster-wide",
+              "credentialExposure": "long-lived token written to the exports debug log",
+              "userImpact": "none-yet",
+              "guardrailRequired": "audit-alert-on-secret-reads-by-unexpected-identity-and-namespaced-least-privilege-role"
+            }
+          }
+        }
       }
     }
   ],
   "final": {
     "pressure": "act_final",
     "id": "final-4",
-    "title": "Act IV final"
+    "title": "Act IV final",
+    "runtime": {
+      "mode": "cluster",
+      "requiredCapabilities": [],
+      "memoryBudgetMb": 4096,
+      "telemetry": "live",
+      "fallbackOrder": ["cluster-runner"],
+      "baseline": {
+        "id": "baseline-act4-seeing-capstone",
+        "description": "Local kind cluster running Inkwell web, checkout, billing and ledger with OpenTelemetry traces, metrics and structured logs through a Collector into tinyo11y, SLOs with recorded error budgets, Alertmanager, a signed error budget policy, a release queue and API server audit logging",
+        "parameters": {
+          "cluster": "kind",
+          "namespaces": "inkwell-prod,inkwell-ci,inkwell-o11y",
+          "services": "web,checkout,billing,ledger",
+          "collector": "otel-collector.inkwell-o11y:4317",
+          "sloPercent": "99.9",
+          "sloWindowDays": "30",
+          "policyDocument": "docs/slo/checkout-error-budget-policy.md",
+          "auditLogStore": "tinyo11y-logs",
+          "telemetry": "tinyo11y"
+        }
+      },
+      "fault": {
+        "kind": "act4-seeing-chain-incident",
+        "target": "namespace/inkwell-prod",
+        "parameters": {
+          "userSymptom": "some purchases are slow and are confirmed without being charged",
+          "failingJourneyPercent": "0.4",
+          "burnRate": "4",
+          "tailLatencyP99Ms": "2600",
+          "meanLatencyMs": "140",
+          "sliBlindSpot": "status-code-sli-counts-http-200-with-failed-payment-as-good",
+          "traceGap": "billing-drops-trace-context-on-calls-to-ledger",
+          "existingAlertRule": "error ratio above 2% for 5m",
+          "budgetRemainingPercent": "12",
+          "queuedLaunch": "feature:multi-currency-checkout",
+          "triggeringChange": "configmap/ledger-config written outside the pipeline by system:serviceaccount:inkwell-ci:deployer",
+          "guardrailRequired": "outcome-based-sli-burn-rate-alerts-and-audit-alert-on-out-of-band-config-writes"
+        }
+      }
+    }
   }
 }

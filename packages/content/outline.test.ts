@@ -168,13 +168,20 @@ describe('Act II in the outline', () => {
   })
 })
 
-describe('Act III in the outline', () => {
+describe.each([
+  { act: 'Act III', index: 2, moduleCount: 10, exerciseCount: 31 },
+  { act: 'Act IV', index: 3, moduleCount: 9, exerciseCount: 28 },
+])('$act in the outline', ({ index, moduleCount, exerciseCount }) => {
   const outline = loadOutline()
-  const actThree = outline.kind === 'ok' ? outline.value.acts[2] : undefined
-  const modules = actThree?.modules ?? []
+  const clusterAct = outline.kind === 'ok' ? outline.value.acts[index] : undefined
+  const modules = clusterAct?.modules ?? []
+  const final = clusterAct?.final
+  const exercises = [...modules.flatMap(exercisesOf), ...(final ? [final] : [])]
 
-  it('gives every Act III module lectures, each with a written brief, a quiz and a paired practice exercise', () => {
-    expect(modules.map((module) => module.lectures.length)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 2])
+  it('gives every module two lectures, each with a written brief, a quiz and a paired practice exercise', () => {
+    expect(modules.map((module) => module.lectures.length)).toEqual(
+      Array.from({ length: moduleCount }, () => 2)
+    )
     expect(
       modules
         .flatMap((module) => module.lectures)
@@ -183,11 +190,8 @@ describe('Act III in the outline', () => {
     ).toEqual([])
   })
 
-  it('declares a live-telemetry cluster-runner runtime on every Act III exercise and final, and never lists a browser runtime', () => {
-    const final = actThree?.final
-    const exercises = [...modules.flatMap(exercisesOf), ...(final ? [final] : [])]
-
-    expect(exercises).toHaveLength(31)
+  it('declares a live-telemetry cluster-runner runtime on every exercise and the final, and never lists a browser runtime', () => {
+    expect(exercises).toHaveLength(exerciseCount)
     expect(
       exercises
         .filter(
@@ -203,10 +207,7 @@ describe('Act III in the outline', () => {
     ).toEqual([])
   })
 
-  it('gives every Act III exercise a concrete baseline and injectable fault specification', () => {
-    const final = actThree?.final
-    const exercises = [...modules.flatMap(exercisesOf), ...(final ? [final] : [])]
-
+  it('gives every exercise a concrete baseline and injectable fault specification', () => {
     expect(
       exercises
         .filter(
@@ -217,6 +218,15 @@ describe('Act III in the outline', () => {
             Object.keys(runtime.fault.parameters).length === 0
         )
         .map((exercise) => exercise.id)
+    ).toEqual([])
+  })
+
+  it('pairs every lecture with the practice exercise that shares its number', () => {
+    expect(
+      modules
+        .flatMap((module) => module.lectures)
+        .filter((lecture) => lecture.exercise.id !== lecture.id.replace('lecture-', 'practice-'))
+        .map((lecture) => lecture.id)
     ).toEqual([])
   })
 })
