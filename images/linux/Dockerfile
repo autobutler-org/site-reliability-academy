@@ -2,7 +2,7 @@
 # The initramfs is the whole root filesystem, so a v86 snapshot holds everything a mission needs.
 # `make build/linux-image` builds it; README.md says what comes out.
 
-ARG ALPINE=i386/alpine:3.22.8
+ARG ALPINE=i386/alpine:3.25.1
 
 FROM ${ALPINE} AS daemon
 RUN apk add --no-cache gcc musl-dev
