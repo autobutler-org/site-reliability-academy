@@ -14,6 +14,7 @@ export {
   type MemoryExercise,
   type MemoryLectureQuiz,
   type MemoryScriptedAlert,
+  type RunnerReportPolicy,
 } from './memory'
 export { useApi } from './useApi'
 export { useSignInUrl } from './useSignInUrl'

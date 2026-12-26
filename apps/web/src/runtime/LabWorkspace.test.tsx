@@ -177,6 +177,37 @@ describe('LabWorkspace and useLabRuntime', () => {
     expect(screen.getByRole('button', { name: 'Place it here' })).toBeVisible()
   })
 
+  it('tells the learner when a cluster exercise needs the unavailable lab runner and shows no lab commands', async () => {
+    const api = createMemoryApiClient({
+      exercises: EXERCISES,
+      now: createDeterministicClock(2_000, 100),
+    })
+    const attempt = must(await api.startAttempt(EXERCISE_ID))
+    const clusterProfile: ExerciseRuntimeProfile = {
+      spec: {
+        requiredCapabilities: [],
+        memoryBudgetMb: 4096,
+        telemetry: 'live',
+        fallbackOrder: ['cluster-runner'],
+      },
+      baseline: { id: 'b', description: 'Cluster baseline' },
+      fault: { kind: 'retry-storm', target: 'orders', parameters: {} },
+    }
+
+    render(<Harness profile={clusterProfile} attempt={attempt} api={api} />)
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Cluster lab runner unavailable' })
+    ).toBeVisible()
+    expect(screen.getByText('Not available yet')).toBeVisible()
+    expect(screen.getByText(/needs the lab runner on your own Kubernetes cluster/i)).toBeVisible()
+    expect(
+      screen.queryByRole('heading', { name: 'Cluster runner handoff' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/lab start --exercise/)).not.toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+  })
+
   it('supports cluster runner token rotation, symptom report updates via ApiClient, and paused lockouts', async () => {
     const user = userEvent.setup()
     const api = createMemoryApiClient({
@@ -194,8 +225,16 @@ describe('LabWorkspace and useLabRuntime', () => {
       baseline: { id: 'b', description: 'Cluster baseline' },
       fault: { kind: 'retry-storm', target: 'orders', parameters: {} },
     }
+    const runnerCapabilities = detectBrowserCapabilities({ includeClusterRunner: true })
 
-    const { rerender } = render(<Harness profile={clusterProfile} attempt={attempt} api={api} />)
+    const { rerender } = render(
+      <Harness
+        profile={clusterProfile}
+        attempt={attempt}
+        api={api}
+        capabilities={runnerCapabilities}
+      />
+    )
 
     await waitFor(() => {
       expect(screen.getAllByText(/runner-token-1/)).toHaveLength(3)
@@ -212,7 +251,15 @@ describe('LabWorkspace and useLabRuntime', () => {
       expect(screen.getByText('Cleared')).toBeVisible()
     })
 
-    rerender(<Harness profile={clusterProfile} attempt={attempt} api={api} paused />)
+    rerender(
+      <Harness
+        profile={clusterProfile}
+        attempt={attempt}
+        api={api}
+        capabilities={runnerCapabilities}
+        paused
+      />
+    )
     expect(screen.getByRole('button', { name: 'Reset lab' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Rotate token' })).toBeDisabled()
     expect(await axeViolations()).toEqual([])
@@ -239,7 +286,14 @@ describe('LabWorkspace and useLabRuntime', () => {
       fault: { kind: 'retry-storm', target: 'orders', parameters: {} },
     }
 
-    render(<Harness profile={clusterProfile} attempt={attempt} api={failingApi} />)
+    render(
+      <Harness
+        profile={clusterProfile}
+        attempt={attempt}
+        api={failingApi}
+        capabilities={detectBrowserCapabilities({ includeClusterRunner: true })}
+      />
+    )
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Runner broker offline')

@@ -4,6 +4,7 @@ export {
   formatRuntimeError,
   formatRuntimeLabel,
   formatSelectionError,
+  isClusterRunnerUnavailable,
   MODE_LABELS,
   RUNTIME_LABELS,
   TELEMETRY_LABELS,

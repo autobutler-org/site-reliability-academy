@@ -85,7 +85,7 @@ async function unlockActThree(page: Page) {
   await backToCourseMap(page)
 }
 
-test('Act III module 3.1 from /acts: lecture brief, quiz and cluster-runner practice handoff', async ({
+test('Act III module 3.1 from /acts: lecture brief, quiz and cluster-runner unavailable notice', async ({
   page,
 }) => {
   test.setTimeout(120_000)
@@ -95,7 +95,6 @@ test('Act III module 3.1 from /acts: lecture brief, quiz and cluster-runner prac
   const lecture311 = need(module31.lectures[0], 'lecture 3.1.1')
   const quiz = need(lecture311.quiz, 'lecture 3.1.1 quiz')
   const practice = lecture311.exercise
-  const runtime = need(practice.runtime, 'practice 3.1.1 runtime')
 
   await unlockActThree(page)
   await expect(actThree(page).getByText('0 of 10 modules passed')).toBeVisible()
@@ -123,33 +122,38 @@ test('Act III module 3.1 from /acts: lecture brief, quiz and cluster-runner prac
   await page.getByRole('link', { name: `Start practice: ${practice.title}` }).click()
   await expect(page.getByRole('heading', { level: 1, name: practice.title })).toBeVisible()
   await expect(page.getByText('Cluster — Runs on your cluster.')).toBeVisible()
+  const runnerNotice = page.getByRole('region', { name: 'Lab runner not available yet' })
+  await expect(runnerNotice).toBeVisible()
+  await expect(
+    runnerNotice.getByText(
+      /This exercise needs the lab runner on your own Kubernetes cluster, and the runner is not available yet\./
+    )
+  ).toBeVisible()
 
   const panel = lab(page)
-  await expect(panel.getByText('Cluster lab runner')).toBeVisible()
-  await expect(panel.getByText(`${runtime.memoryBudgetMb} MB`)).toBeVisible()
-  await expect(panel.getByText('Live', { exact: true })).toBeVisible()
-  await expect(panel.getByText('Start the exercise to launch the lab environment.')).toBeVisible()
+  await expect(
+    panel.getByRole('heading', { level: 3, name: 'Cluster lab runner unavailable' })
+  ).toBeVisible()
+  await expect(panel.getByText('Not available yet', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Cluster runner handoff' })).toHaveCount(0)
+  await expect(panel.locator('pre')).toHaveCount(0)
   await noAxeViolations(page, 'module 3.1: practice 3.1.1 before starting')
 
   await page.getByRole('button', { name: 'Start exercise' }).click()
-  await expect(page.getByRole('button', { name: 'Submit attempt' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Submit attempt' })).toBeDisabled()
   await expect(
-    panel.getByRole('heading', { level: 3, name: 'Cluster runner handoff' })
-  ).toBeVisible()
-  await expect(
-    panel.getByText(
-      'Cluster runner will apply the scenario fault when you run lab start. Run lab verify to report symptom status.'
+    page.getByText(
+      'Cannot submit because this exercise needs the cluster lab runner on your own cluster, and the runner is not available yet.'
     )
   ).toBeVisible()
   await expect(
-    panel.locator('pre').filter({ hasText: new RegExp(`^lab start --exercise ${practice.id} `) })
+    page.getByRole('heading', { level: 2, name: 'Lab runner not available yet' })
   ).toBeVisible()
-  await expect(panel.locator('pre').filter({ hasText: /^lab verify --attempt / })).toBeVisible()
-  await expect(panel.locator('pre').filter({ hasText: /^lab reset --attempt / })).toBeVisible()
   await expect(
-    panel.getByText('Waiting for a lab verify report from your cluster runner.')
+    panel.getByRole('heading', { level: 3, name: 'Cluster lab runner unavailable' })
   ).toBeVisible()
-  await expect(panel.getByRole('rowheader', { name: 'runner-report' })).toBeVisible()
-  await expect(panel.getByText('Pending', { exact: true })).toBeVisible()
-  await noAxeViolations(page, 'module 3.1: practice 3.1.1 cluster runner handoff')
+  await expect(panel.getByRole('heading', { name: 'Cluster runner handoff' })).toHaveCount(0)
+  await expect(panel.locator('pre')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 2, name: 'Attempt passed' })).toHaveCount(0)
+  await noAxeViolations(page, 'module 3.1: practice 3.1.1 after starting without runner')
 })

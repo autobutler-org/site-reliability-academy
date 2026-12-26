@@ -90,6 +90,17 @@ export function formatFallbackNotice(selected: SelectedRuntime): string | null {
   return `Using ${formatRuntimeLabel(selected.runtime)} instead: ${reasons}.`
 }
 
+export function isClusterRunnerUnavailable(error: RuntimeSelectionError): boolean {
+  return (
+    error.kind === 'no_compatible_runtime' &&
+    error.attempts.some(
+      (attempt) =>
+        attempt.runtime === 'cluster-runner' &&
+        attempt.missingCapabilities.includes('cluster-runner')
+    )
+  )
+}
+
 export function formatSelectionError(error: RuntimeSelectionError): string {
   switch (error.kind) {
     case 'no_runtime_candidates':

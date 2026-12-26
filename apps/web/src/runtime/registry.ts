@@ -56,7 +56,7 @@ export function detectBrowserCapabilities(
     'linux-shell',
     'netpath',
     'telemetry',
-    ...(options.includeClusterRunner === false ? [] : (['cluster-runner'] as const)),
+    ...(options.includeClusterRunner === true ? (['cluster-runner'] as const) : []),
   ]
   return options.externalK8sProvider?.isSupported() ? [...base, 'browser-k8s'] : base
 }

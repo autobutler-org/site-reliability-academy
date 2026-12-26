@@ -26,9 +26,10 @@ import { parseExerciseId, type ExerciseId } from '@sra/domain/ids'
 import { match, type Result } from '@sra/domain/result'
 import type { RuntimeCapability } from '@sra/domain/runtime'
 
-import { useApi } from '../api'
+import { useApi, useSignInUrl } from '../api'
 import {
   detectBrowserCapabilities,
+  isClusterRunnerUnavailable,
   LabWorkspace,
   resolveExerciseRuntimeProfile,
   useLabRuntime,
@@ -419,6 +420,7 @@ export function ExerciseView({
   const untimedHintId = useId()
   const stakeholdersId = useId()
   const stakeholdersHintId = useId()
+  const runnerUnavailableId = useId()
   const aiNormId = useId()
   const hintsHeadingId = useId()
   const budgetMeterId = useId()
@@ -444,6 +446,19 @@ export function ExerciseView({
   const canPause = canPauseExercise(exercise)
   const canRestart = canRestartExercise(exercise)
   const isPaused = exercise.phase.status === 'active' && exercise.phase.pause.status === 'paused'
+  const clusterRunnerUnavailable =
+    runtime !== undefined &&
+    runtime.state.phase === 'unsupported' &&
+    isClusterRunnerUnavailable(runtime.state.selectionError)
+  const submitBlockedReason = clusterRunnerUnavailable
+    ? 'Cannot submit because this exercise needs the cluster lab runner on your own cluster, and the runner is not available yet.'
+    : null
+  const clusterRunnerNeedsReport =
+    runtime !== undefined &&
+    runtime.state.phase === 'ready' &&
+    runtime.state.selected.runtime === 'cluster-runner' &&
+    (runtime.state.symptoms.symptoms.length === 0 ||
+      !runtime.state.symptoms.symptoms.every((symptom) => symptom.state === 'absent'))
   const isPractice = entry.exercise.pressure === 'practice'
   const isFinal = !isPractice
   const assistantMode = deriveAssistantMode(entry.exercise.pressure, exercise)
@@ -553,6 +568,24 @@ export function ExerciseView({
           </div>
         </dl>
       </header>
+
+      {clusterRunnerUnavailable && (
+        <Card as="section" aria-labelledby={runnerUnavailableId}>
+          <div className={styles.normBanner}>
+            <div className={styles.normHeader}>
+              <Heading level={2} size="sm" id={runnerUnavailableId}>
+                Lab runner not available yet
+              </Heading>
+              <Badge tone="accent">Cluster required</Badge>
+            </div>
+            <p className={styles.notice}>
+              This exercise needs the lab runner on your own Kubernetes cluster, and the runner is
+              not available yet. Lectures, briefs, and quizzes stay fully usable, and this exercise
+              cannot be passed until the runner ships and verifies your cluster.
+            </p>
+          </div>
+        </Card>
+      )}
 
       {isFinal && (
         <Card as="section" aria-labelledby={aiNormId}>
@@ -797,7 +830,7 @@ export function ExerciseView({
                 <Button
                   variant={isPaused ? 'secondary' : 'primary'}
                   onClick={onSubmit}
-                  disabled={busy}
+                  disabled={busy || submitBlockedReason !== null}
                 >
                   {exercise.phase.status === 'submitting' ? 'Submitting…' : 'Submit attempt'}
                 </Button>
@@ -807,6 +840,19 @@ export function ExerciseView({
               </>
             )}
           </div>
+
+          {running && submitBlockedReason !== null && (
+            <p className={styles.notice} role="status">
+              {submitBlockedReason}
+            </p>
+          )}
+
+          {running && submitBlockedReason === null && clusterRunnerNeedsReport && (
+            <p className={styles.notice}>
+              Run lab verify on your cluster before submitting; attempts without a runner report
+              showing all symptoms cleared will not pass.
+            </p>
+          )}
 
           {running && !canRestart && activeAttempt?.state.policy.pressure === 'act_final' && (
             <p className={styles.limitNote}>
@@ -1192,6 +1238,7 @@ function ConnectedExercise({
   readonly externalK8sProvider?: ExternalBrowserK8sProvider
 }) {
   const api = useApi()
+  const signInUrl = useSignInUrl()
   const state = useAppState()
   const dispatch = useAppDispatch()
   const exerciseId = entry.exercise.id
@@ -1204,8 +1251,13 @@ function ConnectedExercise({
     [entry, runtimeProfileFor]
   )
   const availableCapabilities = useMemo(
-    () => runtimeCapabilities ?? detectBrowserCapabilities({ externalK8sProvider }),
-    [runtimeCapabilities, externalK8sProvider]
+    () =>
+      runtimeCapabilities ??
+      detectBrowserCapabilities({
+        externalK8sProvider,
+        includeClusterRunner: signInUrl !== undefined,
+      }),
+    [runtimeCapabilities, externalK8sProvider, signInUrl]
   )
   const readTimestamp = now ?? defaultNow
   const runtime = useLabRuntime({
