@@ -9,12 +9,227 @@
       "title": "Pipelines: from commit to artifact",
       "runsIn": "cluster",
       "rounds": ["release"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-1-1",
+          "title": "Reproducible builds, pinned toolchains and immutable artifacts",
+          "brief": "Most production outages begin with a change, and an unreliable build process makes every change a gamble. If building the same commit on Tuesday produces a different binary than building it on Monday, you cannot trust what you tested and you cannot trust what you roll back to. The first rule of release engineering (see the *Site Reliability Engineering* book's [Release Engineering](https://sre.google/sre-book/release-engineering/) chapter) is **hermetic, reproducible builds**: pin the toolchain, lock every dependency in a lockfile, and pin container base images by cryptographic digest rather than floating tags.\n\nTreat every build output as an **immutable artifact**. Tagging images only as `:latest` or overwriting an existing version tag hides which code is actually running on the cluster and breaks rollback, because pulling the old tag no longer returns the old bytes. Instead, name artifacts after the commit SHA or deploy them by immutable digest so every copy in staging and production points to the exact same bytes.\n\nPrefer simplicity over clever build scripts. A short, deterministic pipeline that anyone on the team can read eliminates the toil of debugging mystery differences between a developer's laptop and the build server.\n\nIn the practice exercise, Inkwell's `web` release pipeline produces inconsistent artifacts across rebuilds of the same commit. Inspect the build definition and registry state on your cluster, make the build reproducible, and verify that an immutable artifact is published by digest.",
+          "quiz": [
+            {
+              "id": "why-immutable-digest",
+              "prompt": "Why should a deployment pipeline reference container images by commit SHA or immutable digest rather than overwriting a `:latest` tag?",
+              "options": [
+                {
+                  "id": "exact-bytes",
+                  "label": "So every deploy and rollback refers to the exact same tested bytes without silently pulling a newer rebuild"
+                },
+                {
+                  "id": "smaller-image",
+                  "label": "Because digest references compress container layers to half their size"
+                },
+                {
+                  "id": "skip-registry",
+                  "label": "Because Kubernetes does not contact a container registry when a digest is used"
+                }
+              ],
+              "correctOptionId": "exact-bytes",
+              "explanation": "Mutable tags like `:latest` can change underneath you, breaking both reproducibility and rollback. Immutable digests guarantee identical bytes."
+            },
+            {
+              "id": "reproducible-inputs",
+              "prompt": "Two builds of the exact same Git commit produce different runtime behavior. What is the most likely cause?",
+              "options": [
+                {
+                  "id": "floating-deps",
+                  "label": "Unpinned base images or unlocked dependencies fetched newer versions during the second build"
+                },
+                {
+                  "id": "git-sha-changed",
+                  "label": "Git automatically rewrites source files between builds"
+                },
+                {
+                  "id": "cpu-count",
+                  "label": "Container builds only work identically on a single developer's laptop"
+                }
+              ],
+              "correctOptionId": "floating-deps",
+              "explanation": "Floating base tags and unlocked dependency ranges let upstream updates sneak into builds without any change in Git."
+            },
+            {
+              "id": "hermetic-simplicity",
+              "prompt": "What operational problem does a hermetic build pipeline solve?",
+              "options": [
+                {
+                  "id": "laptop-drift",
+                  "label": "It removes dependence on whatever tools or caches happen to be installed on a local workstation"
+                },
+                {
+                  "id": "no-tests-needed",
+                  "label": "It removes the need to test code before deploying"
+                },
+                {
+                  "id": "zero-latency",
+                  "label": "It guarantees zero network latency once the service runs in production"
+                }
+              ],
+              "correctOptionId": "laptop-drift",
+              "explanation": "Hermetic builds declare every input explicitly so any runner produces the same artifact, eliminating manual build toil."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-1-1",
+            "title": "Make a service build reproducible and immutable",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 2048,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-ci-web",
+                "description": "Local kind cluster with Inkwell web deployment, local OCI registry, Git repository and CI runner producing digest-pinned images",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "ciNamespace": "inkwell-ci",
+                  "service": "web",
+                  "registry": "registry.inkwell.local",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "floating-build-dependency",
+                "target": "pipeline/web-build",
+                "parameters": {
+                  "dockerfile": "services/web/Dockerfile",
+                  "unpinnedBase": "node:lts-alpine",
+                  "mutableTag": "web:latest",
+                  "lockfileMode": "unlocked",
+                  "injectedMinorBump": "true"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-1-2",
+          "title": "Pipeline stages, fast feedback and keeping the build green",
+          "brief": "A release pipeline is your emergency exit during an outage. If the main build is already red when production breaks, your team cannot ship a fix until someone repairs the pipeline under fire. Keeping `main` green and releasable at all times is not pedantry — it is what preserves your ability to respond.\n\nStructure pipeline stages from cheapest and fastest to slowest: lint and compile first, then fast unit tests, then immutable artifact packaging and registry push, then cluster smoke checks. Fast early failures save minutes on every pull request and prevent queues of broken commits from piling up. Keep the pipeline graph simple and linear so failures point to one clear stage.\n\nWhen a pipeline blocks an urgent fix, resist the temptation to turn off gates or push manually from a laptop. Bypassing the pipeline solves today's rush by planting tomorrow's unrepeatable outage. Fix the pipeline cause cleanly, ship through the normal path, and add a prevention check so the same break surfaces before merge next time.\n\nIn the practice exercise, Inkwell's `checkout` release pipeline is failing before new artifacts reach the registry. Inspect the pipeline logs and cluster configuration, restore a green build without disabling checks, and confirm a fresh commit ships cleanly.",
+          "quiz": [
+            {
+              "id": "stage-order",
+              "prompt": "Why should fast lint, type-check and unit-test stages run before building and pushing container images?",
+              "options": [
+                {
+                  "id": "fast-feedback",
+                  "label": "They catch common mistakes in seconds instead of wasting runner time and delaying feedback"
+                },
+                {
+                  "id": "registry-rule",
+                  "label": "Container registries refuse images unless lint ran in the same process"
+                },
+                {
+                  "id": "avoid-git",
+                  "label": "Running lint first removes the need for version control"
+                }
+              ],
+              "correctOptionId": "fast-feedback",
+              "explanation": "Ordering fast checks first shortens the feedback loop and keeps CI runners free for builds that actually have a chance to ship."
+            },
+            {
+              "id": "no-bypass-under-pressure",
+              "prompt": "Production needs a small fix, and the release pipeline is failing in the packaging stage. What is the safest response?",
+              "options": [
+                {
+                  "id": "build-on-laptop",
+                  "label": "Build the image on a laptop, skip CI checks and push it straight to production"
+                },
+                {
+                  "id": "fix-pipeline-ship-cleanly",
+                  "label": "Diagnose and repair the pipeline stage so the fix ships through the normal verified path"
+                },
+                {
+                  "id": "disable-all-stages",
+                  "label": "Delete every check in the pipeline file permanently so builds never fail again"
+                }
+              ],
+              "correctOptionId": "fix-pipeline-ship-cleanly",
+              "explanation": "Bypassing the pipeline creates untracked, unrepeatable production state and often compounds the outage. Fixing the pipeline keeps recovery reliable."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-1-2",
+            "title": "Unblock a failing release pipeline without skipping checks",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 2048,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-ci-checkout",
+                "description": "Local kind cluster with checkout service, CI runner pool, artifact cache and local OCI registry",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "ciNamespace": "inkwell-ci",
+                  "service": "checkout",
+                  "registry": "registry.inkwell.local",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "pipeline-stage-failure",
+                "target": "pipeline/checkout-release",
+                "parameters": {
+                  "failingStage": "build-and-push",
+                  "registryAuthSecret": "ci-registry-credentials",
+                  "brokenField": "registryHost",
+                  "wrongValue": "registry.inkwell.invalid"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-1",
         "title": "Module 3.1 outage",
-        "summary": "The build is broken and the fix cannot ship"
+        "summary": "The build is broken and the fix cannot ship",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-release-pipeline",
+            "description": "Local kind cluster serving Inkwell billing@3.1.0 with a green CI pipeline publishing digest-pinned images to the local registry",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "ciNamespace": "inkwell-ci",
+              "service": "billing",
+              "version": "3.1.0",
+              "registry": "registry.inkwell.local",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "broken-build-blocking-hotfix",
+            "target": "pipeline/billing-release",
+            "parameters": {
+              "prodSymptom": "billing-5xx-on-invoice",
+              "prodBugVersion": "3.1.1",
+              "pipelineFailureStage": "image-build",
+              "brokenToolchainPin": "alpine-apk-repo-stale",
+              "guardrailRequired": "ci-hermetic-build-check"
+            }
+          }
+        }
       }
     },
     {
@@ -23,12 +238,220 @@
       "title": "Testing for reliability",
       "runsIn": "cluster",
       "rounds": ["release"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-2-1",
+          "title": "Beyond unit tests: contract, integration and migration tests",
+          "brief": "Every SRE has lived through the same sentence: \"All tests were green.\" Unit tests are fast and valuable for isolated logic, yet they mock out the network, the database and every neighboring service. When two real services disagree about a JSON field name, a timeout or a database column default, heavily mocked unit suites stay bright green while production throws 500s.\n\nReliable release pipelines layer tests to match how systems actually fail. **Contract tests** verify that a service's API responses still match what its callers expect. **Integration tests** exercise real serialization, HTTP routing and database queries against ephemeral containers instead of hand-written fakes. **Migration tests** verify expand-and-contract schema changes so both the old and new versions of a service can run side-by-side during a rolling deploy without crashing.\n\nIn Act III, **prevention** becomes part of closing every failure: after fixing a bug that slipped through mocks, add the smallest targeted contract, integration or migration test that would have failed before deployment.\n\nIn the practice exercise, a recent release passed its unit suite yet produces request failures between Inkwell services on the cluster. Trace the failing calls in live telemetry, resolve the mismatch, and add an automated check that fails before a broken build can ship.",
+          "quiz": [
+            {
+              "id": "why-mocks-miss-outages",
+              "prompt": "Why can a service with 100% unit-test pass rate still fail immediately after deployment to production?",
+              "options": [
+                {
+                  "id": "mocked-boundaries",
+                  "label": "Mocked dependencies can drift from real API contracts, database schemas and network behavior"
+                },
+                {
+                  "id": "unit-tests-slow",
+                  "label": "Unit tests only run after traffic reaches production"
+                },
+                {
+                  "id": "kubernetes-ignores-tests",
+                  "label": "Kubernetes changes API field names when starting pods"
+                }
+              ],
+              "correctOptionId": "mocked-boundaries",
+              "explanation": "Mocks encode what the author assumed a dependency does, not what the real dependency actually returns or requires."
+            },
+            {
+              "id": "expand-contract-migration",
+              "prompt": "Why should database schema changes use an expand-and-contract sequence during rolling deployments?",
+              "options": [
+                {
+                  "id": "old-and-new-coexist",
+                  "label": "Because old and new application replicas run at the same time during rollout and both must work against the database"
+                },
+                {
+                  "id": "avoid-indexes",
+                  "label": "Because relational databases cannot create indexes online"
+                },
+                {
+                  "id": "skip-backups",
+                  "label": "Because expand-and-contract removes the need for database backups"
+                }
+              ],
+              "correctOptionId": "old-and-new-coexist",
+              "explanation": "Dropping or renaming a column while older pods still read it causes immediate errors; expanding first keeps both versions compatible."
+            },
+            {
+              "id": "prevention-test",
+              "prompt": "After mitigating an outage caused by an undocumented response-field rename between `billing` and `web`, what is the best prevention guardrail?",
+              "options": [
+                {
+                  "id": "contract-test",
+                  "label": "Add a shared API contract test in CI that runs on changes to both services"
+                },
+                {
+                  "id": "email-reminder",
+                  "label": "Send a team email reminding engineers not to rename JSON fields"
+                },
+                {
+                  "id": "mock-both",
+                  "label": "Add another unit test with a hand-coded fake response"
+                }
+              ],
+              "correctOptionId": "contract-test",
+              "explanation": "Hope and reminders fade; an automated contract check in CI catches breaking schema changes before merge."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-2-1",
+            "title": "Catch a cross-service contract break before deploy",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 2048,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-contracts",
+                "description": "Local kind cluster running web, billing and postgres in inkwell-staging with CI unit and integration test stages",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-staging",
+                  "services": "web,billing,postgres",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "untested-api-contract-drift",
+                "target": "service/billing",
+                "parameters": {
+                  "endpoint": "/v1/invoices",
+                  "expectedField": "totalCents",
+                  "actualField": "amountCents",
+                  "unitTestsMocked": "true"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-2-2",
+          "title": "Eliminating flaky tests and matching production realism",
+          "brief": "A flaky test suite is worse than a slow one: it teaches engineers to stop believing red builds. Once a team learns to click \"Re-run failed jobs\" until CI turns green, a genuine regression gets retried right into production — and engineers burn hours every week babysitting builds. That is pure toil, and ignoring it erodes reliability culture.\n\nMost flakiness comes from a small set of causes: fixed `sleep` calls racing against background work, tests sharing mutable files or database rows across parallel runs, wall-clock assumptions around midnight or time zones, and calls to live external services. Fix flakiness at the root by isolating test state, polling deterministically with bounded timeouts, and quarantining broken tests with an owner and deadline instead of letting them poison the main signal.\n\nPair deterministic pre-merge tests with a short **post-deploy smoke test** against real cluster endpoints. Smoke checks verify routing, wiring, configuration and readiness against the live environment where unit tests never run.\n\nIn the practice exercise, CI runs for `search` fail intermittently and retries have started hiding real breakage. Inspect the test runs and live cluster endpoints, eliminate the nondeterminism, and verify a realistic post-deploy smoke gate.",
+          "quiz": [
+            {
+              "id": "flaky-danger",
+              "prompt": "What is the biggest reliability risk of leaving flaky tests in a release pipeline?",
+              "options": [
+                {
+                  "id": "retries-hide-real-bugs",
+                  "label": "Engineers get trained to blindly retry red builds and ignore genuine failures until they hit production"
+                },
+                {
+                  "id": "disk-full",
+                  "label": "Flaky tests immediately fill the production database"
+                },
+                {
+                  "id": "too-much-coverage",
+                  "label": "Flaky tests produce too much code coverage"
+                }
+              ],
+              "correctOptionId": "retries-hide-real-bugs",
+              "explanation": "Unreliable test signals destroy trust in the pipeline and waste engineering hours in retry toil."
+            },
+            {
+              "id": "replace-sleep",
+              "prompt": "An integration test starts an async indexing job, sleeps for 200 ms and fails whenever CI runners are busy. What is the cleanest fix?",
+              "options": [
+                {
+                  "id": "sleep-ten-seconds",
+                  "label": "Increase the sleep to 30 seconds on every test"
+                },
+                {
+                  "id": "poll-condition",
+                  "label": "Poll the job's readiness or completion condition with a short interval and bounded timeout in an isolated test namespace"
+                },
+                {
+                  "id": "auto-retry-ten",
+                  "label": "Configure CI to retry the test ten times before reporting failure"
+                }
+              ],
+              "correctOptionId": "poll-condition",
+              "explanation": "Waiting on an explicit readiness condition with isolated state keeps tests both fast and deterministic under varying CPU load."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-2-2",
+            "title": "Stabilize an intermittent test suite and add a smoke gate",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 2048,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-search-ci",
+                "description": "Local kind cluster running Inkwell search in inkwell-staging with CI test runner and live telemetry",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-staging",
+                  "service": "search",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "flaky-test-masking-regression",
+                "target": "pipeline/search-test",
+                "parameters": {
+                  "flakyCause": "shared-index-dir-race",
+                  "ciAutoRetries": "3",
+                  "smokeEndpoint": "/healthz/ready",
+                  "regressionHidden": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-2",
         "title": "Module 3.2 outage",
-        "summary": "Tests pass and production fails"
+        "summary": "Tests pass and production fails",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-checkout-prod",
+            "description": "Local kind cluster running Inkwell checkout@3.2.0, billing and postgres in inkwell-prod with green CI tests",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "services": "checkout,billing,postgres",
+              "version": "3.2.0",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "migration-breaks-live-traffic",
+            "target": "deployment/checkout",
+            "parameters": {
+              "releaseVersion": "3.2.1",
+              "schemaChange": "drop-nullable-default-on-currency",
+              "mockedInCi": "true",
+              "errorRatePercent": "35",
+              "guardrailRequired": "ci-migration-integration-test"
+            }
+          }
+        }
       }
     },
     {
@@ -37,12 +460,226 @@
       "title": "GitOps: sync, drift and rollback",
       "runsIn": "cluster",
       "rounds": ["release"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-3-1",
+          "title": "Declarative state in Git and the reconciliation loop",
+          "brief": "In Act I you saw Kubernetes reconcile pods inside a cluster against a Deployment manifest. **GitOps** applies the exact same control-loop idea to the manifests themselves: a Git repository holds the complete desired state of the cluster, and an in-cluster controller continuously compares live cluster objects against Git and closes any gap.\n\nThis pull-based model is both simpler and safer than running imperative `kubectl apply` scripts from laptops or CI pipelines. Your CI runner never needs cluster-admin credentials to push changes; every change goes through a reviewed Git commit with a clear author and timestamp; and if someone accidentally deletes or alters a live resource, the controller detects the **drift** and heals it automatically.\n\nKeep the repository layout simple and predictable. When Git is the single source of truth, answering \"what is running in production right now?\" takes one glance at `main` instead of inspecting five engineers' shell histories.\n\nIn the practice exercise, live state for `web` in the cluster does not match the desired state declared in `inkwell-ops`. Inspect the GitOps controller status, live resources and repository history, and bring the workload cleanly back into sync.",
+          "quiz": [
+            {
+              "id": "gitops-source-of-truth",
+              "prompt": "In a GitOps workflow, what defines the desired state of the cluster?",
+              "options": [
+                {
+                  "id": "git-repo",
+                  "label": "The declarative manifests committed to the tracked branch of the Git repository"
+                },
+                {
+                  "id": "last-kubectl",
+                  "label": "Whatever `kubectl edit` command an engineer ran most recently"
+                },
+                {
+                  "id": "running-pods",
+                  "label": "The current set of running pods, exported once a week"
+                }
+              ],
+              "correctOptionId": "git-repo",
+              "explanation": "GitOps treats Git as the single source of truth; the in-cluster controller reconciles live resources toward what Git declares."
+            },
+            {
+              "id": "pull-vs-push",
+              "prompt": "What is a major security and operational advantage of pull-based GitOps over pushing `kubectl apply` from CI?",
+              "options": [
+                {
+                  "id": "no-ci-cluster-admin",
+                  "label": "The CI runner does not need broad write credentials to the production cluster, and drift is continuously detected"
+                },
+                {
+                  "id": "no-yaml",
+                  "label": "Pull-based GitOps removes Kubernetes manifests entirely"
+                },
+                {
+                  "id": "no-git-history",
+                  "label": "Changes no longer need to be committed to Git"
+                }
+              ],
+              "correctOptionId": "no-ci-cluster-admin",
+              "explanation": "An in-cluster reconciler pulls signed commits from Git, keeping cluster credentials inside the cluster and healing drift continuously."
+            },
+            {
+              "id": "self-heal-drift",
+              "prompt": "With GitOps self-healing enabled, someone manually scales a Deployment from 3 replicas to 1 using `kubectl scale`. What happens next?",
+              "options": [
+                {
+                  "id": "controller-reverts",
+                  "label": "The GitOps controller detects the drift and restores the Deployment to 3 replicas on its next reconciliation"
+                },
+                {
+                  "id": "git-updated",
+                  "label": "Kubernetes automatically commits the change back to `main`"
+                },
+                {
+                  "id": "pods-stay-one",
+                  "label": "The cluster stays at 1 replica permanently"
+                }
+              ],
+              "correctOptionId": "controller-reverts",
+              "explanation": "Self-healing treats manual out-of-band edits as drift and reconciles live state back to the Git declaration."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-3-1",
+            "title": "Reconcile a drifted workload back to Git",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-gitops",
+                "description": "Local kind cluster running a GitOps controller syncing inkwell-ops main into inkwell-prod",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "gitopsController": "reconciler",
+                  "repo": "inkwell-ops",
+                  "branch": "main",
+                  "syncIntervalSeconds": "30",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "gitops-sync-drift",
+                "target": "gitops/inkwell-web",
+                "parameters": {
+                  "liveReplicas": "1",
+                  "gitReplicas": "3",
+                  "autoSync": "paused",
+                  "outOfBandEditor": "kubectl-patch"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-3-2",
+          "title": "Safe Git rollbacks, pull-request hotfixes and prevention",
+          "brief": "During an active outage, running `kubectl edit` on a broken Deployment feels faster than opening a Git commit. Under GitOps, that shortcut backfires almost immediately: on the very next sync cycle, the reconciler overwrites your live hotfix with the broken manifest still sitting in `main`, making customer errors return in waves.\n\nInstead of fighting the controller, work with it. Rolling back a bad release in GitOps means running `git revert` on the offending commit so `main` points back to the last known-good revision. The reconciler applies the rollback deterministically, every responder sees the exact change in Git history, and nothing gets silently undone thirty seconds later. If you ever must pause auto-sync during a complex recovery, treat it as a brief, visible exception and reconcile Git back to reality before closing the incident.\n\nAs a prevention guardrail, make Git rollback a single low-friction command and alert when manual out-of-band edits or prolonged paused syncs occur. Eliminating manual hotfix toil keeps production predictable.\n\nIn the practice exercise, error rates for `billing` jumped right after a recent commit landed in `inkwell-ops`. Inspect the live cluster, telemetry and Git history, restore healthy service through Git, and verify the controller remains synced and healthy.",
+          "quiz": [
+            {
+              "id": "why-manual-hotfix-flaps",
+              "prompt": "Why does a manual `kubectl edit` during an outage often cause symptoms to reappear a minute later in a GitOps cluster?",
+              "options": [
+                {
+                  "id": "reconciler-overwrites",
+                  "label": "The GitOps controller treats the manual edit as drift and re-applies the broken commit still in Git"
+                },
+                {
+                  "id": "pods-expire",
+                  "label": "Kubernetes deletes edited Deployments every 60 seconds"
+                },
+                {
+                  "id": "dns-cached",
+                  "label": "Cluster DNS rejects pods that were edited with `kubectl`"
+                }
+              ],
+              "correctOptionId": "reconciler-overwrites",
+              "explanation": "Unless Git itself is updated or reverted, a self-healing GitOps controller dutifully restores the broken state from Git."
+            },
+            {
+              "id": "clean-gitops-rollback",
+              "prompt": "A recent commit to `inkwell-ops` caused elevated 5xx errors in production. What is the cleanest rollback?",
+              "options": [
+                {
+                  "id": "git-revert",
+                  "label": "Revert the commit in Git so the reconciler rolls the cluster back cleanly and leaves an audit trail"
+                },
+                {
+                  "id": "turn-off-gitops",
+                  "label": "Uninstall the GitOps controller and manage production by hand"
+                },
+                {
+                  "id": "restart-pods",
+                  "label": "Delete all pods repeatedly until the old image comes back"
+                }
+              ],
+              "correctOptionId": "git-revert",
+              "explanation": "`git revert` creates a clean forward commit to the previous known-good state, letting the reconciler restore service without drift."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-3-2",
+            "title": "Roll back a degraded release through Git",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-gitops-billing",
+                "description": "Local kind cluster with self-healing GitOps controller syncing inkwell-ops main to inkwell-prod",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "billing",
+                  "healthyRevision": "v3.3.0",
+                  "selfHeal": "true",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "bad-gitops-commit",
+                "target": "gitops/inkwell-billing",
+                "parameters": {
+                  "badRevision": "v3.3.1",
+                  "brokenEnvVar": "BILLING_TIMEOUT_MS",
+                  "badValue": "1",
+                  "selfHeal": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-3",
         "title": "Module 3.3 outage",
-        "summary": "A manual hotfix is reverted by the next sync"
+        "summary": "A manual hotfix is reverted by the next sync",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-gitops-prod",
+            "description": "Local kind cluster running Inkwell web and checkout managed by a self-healing GitOps controller syncing every 30 seconds",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "service": "checkout",
+              "healthyRevision": "v3.3.4",
+              "selfHeal": "true",
+              "syncIntervalSeconds": "30",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "hotfix-reverted-by-gitops",
+            "target": "gitops/inkwell-checkout",
+            "parameters": {
+              "badGitRevision": "v3.3.5",
+              "manualPatchRemovedAtSeconds": "30",
+              "symptom": "oscillating-5xx-every-sync",
+              "guardrailRequired": "git-revert-and-manual-edit-alert"
+            }
+          }
+        }
       }
     },
     {
@@ -51,12 +688,223 @@
       "title": "Packaging and configuration across environments",
       "runsIn": "cluster",
       "rounds": ["release"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-4-1",
+          "title": "One immutable artifact promoted across environments",
+          "brief": "If your pipeline builds one container image for staging and rebuilds a second image for production, you never actually tested what you shipped to customers. Compiler flags, fetched packages, or timing differences can sneak into the production rebuild and turn a clean staging test into a customer-facing incident.\n\nFollow **build once, promote everywhere**: compile and package a single immutable artifact, record its digest, verify it in staging, and promote that exact digest into production. Only environment-specific runtime configuration — such as replica counts, resource limits, external hostnames and feature flags — should change between staging and production.\n\nKeep the surface area of environment differences as small as possible. Every extra flag that differs between staging and production is a behavior that staging never tests, so preferring simplicity directly reduces release risk.\n\nIn the practice exercise, Inkwell's staging and production namespaces claim to run the same release yet behave differently under live probes. Inspect the deployed workloads and promotion manifests on the cluster, align both environments onto a single immutable digest, and verify consistent behavior.",
+          "quiz": [
+            {
+              "id": "build-once-promote",
+              "prompt": "Why should production deploy the exact same image digest that passed staging rather than rebuilding from the same Git branch?",
+              "options": [
+                {
+                  "id": "tested-bytes",
+                  "label": "So production runs the exact tested bytes without risking drift from a fresh rebuild"
+                },
+                {
+                  "id": "faster-dns",
+                  "label": "Because Kubernetes DNS only resolves images built in staging"
+                },
+                {
+                  "id": "smaller-cluster",
+                  "label": "Because staging clusters cannot run production code"
+                }
+              ],
+              "correctOptionId": "tested-bytes",
+              "explanation": "Rebuilding for production invalidates staging verification; promoting the digest guarantees identical code and dependencies."
+            },
+            {
+              "id": "what-varies-across-envs",
+              "prompt": "Which values legitimately differ between staging and production overlays?",
+              "options": [
+                {
+                  "id": "runtime-scale-endpoints",
+                  "label": "Replica counts, resource sizing, external service endpoints and environment-scoped secrets"
+                },
+                {
+                  "id": "different-binaries",
+                  "label": "Separately compiled application binaries with different dependencies"
+                },
+                {
+                  "id": "skip-probes",
+                  "label": "Removing readiness probes in production to start pods faster"
+                }
+              ],
+              "correctOptionId": "runtime-scale-endpoints",
+              "explanation": "Keep binaries, probes and core topology identical; vary only runtime scale, endpoints and environment-specific credentials."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-4-1",
+            "title": "Promote one immutable artifact from staging to production",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-multi-env",
+                "description": "Local kind cluster with inkwell-staging and inkwell-prod namespaces synced from a shared base and per-environment overlays",
+                "parameters": {
+                  "cluster": "kind",
+                  "stagingNamespace": "inkwell-staging",
+                  "prodNamespace": "inkwell-prod",
+                  "service": "web",
+                  "registry": "registry.inkwell.local",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "rebuilt-mutable-tag-divergence",
+                "target": "overlay/inkwell-prod/web",
+                "parameters": {
+                  "stagingDigest": "sha256-good-v340",
+                  "prodTag": "web:v3.4.0",
+                  "prodDigest": "sha256-stale-rebuild",
+                  "pinByDigest": "false"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-4-2",
+          "title": "Overlays, defaults and validating environment configuration",
+          "brief": "Configuration errors rival code bugs as a leading cause of production outages — and they are notoriously easy to miss during code review. Two extremes create the most pain: copy-pasting entire YAML trees per environment (which guarantees silent drift) and burying values inside deeply nested templates (which makes it impossible for a reviewer to tell what will actually land in production).\n\nA cleaner pattern is a **shared base with thin, explicit overlays**, combined with rendered diffs in pull requests so reviewers inspect the exact final Kubernetes objects. Give every setting a safe default, fail loudly on unknown or misspelled keys instead of silently falling back to zero, and run schema and bounds checks in CI before any manifest merges.\n\nGood configuration hygiene eliminates the toil of hunting down one-line typos after a deploy and turns \"I hope production matches staging\" into a checkable invariant.\n\nIn the practice exercise, Inkwell's `worker` service runs normally in staging while misbehaving in production after a configuration change. Diff the rendered environment manifests and live ConfigMaps on the cluster, repair the discrepancy, and add a CI validation check so invalid configuration cannot merge.",
+          "quiz": [
+            {
+              "id": "why-thin-overlays",
+              "prompt": "Why do thin environment overlays over a shared base beat copy-pasting full manifests for every environment?",
+              "options": [
+                {
+                  "id": "visible-minimal-diffs",
+                  "label": "Common structure stays shared in one place while only intentional environment differences appear in the overlay"
+                },
+                {
+                  "id": "no-ci-needed",
+                  "label": "Overlays cannot contain typos so CI validation is unnecessary"
+                },
+                {
+                  "id": "fewer-pods",
+                  "label": "Overlays reduce the number of pods needed in production"
+                }
+              ],
+              "correctOptionId": "visible-minimal-diffs",
+              "explanation": "A shared base keeps probes, ports and topology aligned across environments while making every override explicit and reviewable."
+            },
+            {
+              "id": "fail-loud-unknown-keys",
+              "prompt": "Why should a service or CI config validator fail loudly on an unrecognized configuration key rather than ignoring it?",
+              "options": [
+                {
+                  "id": "catch-typos-early",
+                  "label": "A misspelled key silently leaves the real setting at a default or zero value, causing hard-to-spot production bugs"
+                },
+                {
+                  "id": "save-memory",
+                  "label": "Unknown keys consume gigabytes of RAM inside ConfigMaps"
+                },
+                {
+                  "id": "faster-restarts",
+                  "label": "Strict parsing makes container images download faster"
+                }
+              ],
+              "correctOptionId": "catch-typos-early",
+              "explanation": "Strict schema validation turns silent typos like `MAX_CONCURRENT` instead of `MAX_CONCURRENCY` into immediate, obvious pre-merge failures."
+            },
+            {
+              "id": "rendered-diff-review",
+              "prompt": "What does reviewing the rendered manifest diff in a pull request catch that reading a template diff alone often misses?",
+              "options": [
+                {
+                  "id": "resolved-prod-values",
+                  "label": "The exact final values, units and overrides that will actually be applied to production"
+                },
+                {
+                  "id": "source-comments",
+                  "label": "Formatting differences in developer comments"
+                },
+                {
+                  "id": "cpu-architecture",
+                  "label": "The CPU model of the reviewer's workstation"
+                }
+              ],
+              "correctOptionId": "resolved-prod-values",
+              "explanation": "Rendered diffs expose unexpected unit mismatches, unintended overrides and omitted keys before they ever touch the cluster."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-4-2",
+            "title": "Audit environment overlays and enforce config validation",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-overlays",
+                "description": "Local kind cluster with inkwell-staging and inkwell-prod namespaces rendered from a shared base and per-environment overlays",
+                "parameters": {
+                  "cluster": "kind",
+                  "stagingNamespace": "inkwell-staging",
+                  "prodNamespace": "inkwell-prod",
+                  "service": "worker",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "invalid-overlay-config-key",
+                "target": "configmap/worker-config",
+                "parameters": {
+                  "namespace": "inkwell-prod",
+                  "expectedKey": "MAX_CONCURRENCY",
+                  "wrongKey": "MAX_CONCURRENT",
+                  "fallbackValue": "0"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-4",
         "title": "Module 3.4 outage",
-        "summary": "One value differs between staging and production"
+        "summary": "One value differs between staging and production",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-env-parity",
+            "description": "Local kind cluster with inkwell-staging and inkwell-prod serving checkout and billing from shared base manifests",
+            "parameters": {
+              "cluster": "kind",
+              "stagingNamespace": "inkwell-staging",
+              "prodNamespace": "inkwell-prod",
+              "service": "checkout",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "env-config-parity-bug",
+            "target": "overlay/inkwell-prod/checkout",
+            "parameters": {
+              "stagingValue": "3000ms",
+              "prodValue": "30ms",
+              "configKey": "UPSTREAM_TIMEOUT",
+              "stagingHealthy": "true",
+              "guardrailRequired": "ci-config-schema-bounds-check"
+            }
+          }
+        }
       }
     },
     {
@@ -65,12 +913,223 @@
       "title": "Progressive delivery: canary, blue-green and automatic rollback",
       "runsIn": "cluster",
       "rounds": ["release"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-5-1",
+          "title": "Canary and blue-green traffic shifting",
+          "brief": "Shipping a new release to 100% of production traffic in one jump bets your entire monthly error budget on a single deploy. **Progressive delivery** shrinks blast radius by exposing changes gradually and keeping a fast path back to the previous revision.\n\nTwo patterns cover most needs. A **canary** sends a small slice of real traffic — say 5% or 10% — to the new revision, holds long enough to gather real telemetry, and promotes in steps (10% -> 50% -> 100%) only while signals stay healthy. **Blue-green** brings up a full parallel copy of the new revision, validates it, and flips traffic cleanly from blue to green while keeping blue warm for an instant cutback — trading temporary double capacity for clean cutover when mixed versions cannot easily coexist.\n\nAlways compare a canary against **live stable pods receiving the same traffic right now**, not against yesterday's baseline. Traffic shape changes by hour of day; a side-by-side comparison separates a release regression from an external traffic surge.\n\nIn the practice exercise, a new revision of `web` is ready for staged rollout on your cluster. Shift an initial traffic slice to the canary revision, compare live canary and stable telemetry, and make the safe promotion or hold decision.",
+          "quiz": [
+            {
+              "id": "canary-blast-radius",
+              "prompt": "How does a 10% canary rollout protect your error budget compared to an all-at-once deploy?",
+              "options": [
+                {
+                  "id": "limits-impact",
+                  "label": "If the new revision is broken, at most a small slice of requests is affected while you detect and abort"
+                },
+                {
+                  "id": "prevents-bugs",
+                  "label": "Canary deployments automatically fix code bugs before requests arrive"
+                },
+                {
+                  "id": "no-monitoring",
+                  "label": "Canary deployments eliminate the need for telemetry"
+                }
+              ],
+              "correctOptionId": "limits-impact",
+              "explanation": "Exposing only a small share of traffic caps user impact and error-budget burn while real production signals validate the change."
+            },
+            {
+              "id": "blue-green-tradeoff",
+              "prompt": "What is the main resource tradeoff of a blue-green deployment compared to a small canary?",
+              "options": [
+                {
+                  "id": "double-capacity",
+                  "label": "Blue-green temporarily requires enough cluster capacity to run two full copies of the service side by side"
+                },
+                {
+                  "id": "cannot-roll-back",
+                  "label": "Blue-green cannot switch traffic back to the older version"
+                },
+                {
+                  "id": "no-load-balancer",
+                  "label": "Blue-green works without any service routing or ingress"
+                }
+              ],
+              "correctOptionId": "double-capacity",
+              "explanation": "Running full blue and green fleets simultaneously gives a clean cutover and fast cutback, at the cost of extra headroom during the release."
+            },
+            {
+              "id": "compare-live-stable",
+              "prompt": "Why should canary error rate and tail latency be compared against live stable pods rather than yesterday's metrics?",
+              "options": [
+                {
+                  "id": "same-traffic-now",
+                  "label": "Live stable pods face the exact same current traffic mix and downstream conditions, isolating what the new revision changed"
+                },
+                {
+                  "id": "metrics-deleted",
+                  "label": "Telemetry systems delete metrics older than one hour"
+                },
+                {
+                  "id": "yesterday-higher",
+                  "label": "Yesterday's latency is always lower than today's"
+                }
+              ],
+              "correctOptionId": "same-traffic-now",
+              "explanation": "Comparing canary against concurrent stable pods filters out traffic spikes and external dependency shifts."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-5-1",
+            "title": "Shift traffic gradually to a canary and compare live signals",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-progressive",
+                "description": "Local kind cluster with ingress traffic splitting, progressive delivery controller, tinyo11y live metrics and web@3.5.0 serving 100% of traffic",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "web",
+                  "stableVersion": "3.5.0",
+                  "trafficSteps": "10,50,100",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "canary-tail-latency-regression",
+                "target": "rollout/web",
+                "parameters": {
+                  "canaryVersion": "3.5.1",
+                  "initialWeightPercent": "10",
+                  "canaryP99Ms": "1850",
+                  "stableP99Ms": "120"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-5-2",
+          "title": "Automated analysis gates and safe rollback thresholds",
+          "brief": "Staring at a dashboard for forty minutes during every deploy is classic operational toil — and people eventually get distracted or rationalize away a subtle regression. **Automated canary analysis** lets the delivery controller query live metrics at every traffic step and automatically halt and roll back when error rate or tail latency crosses a clear threshold.\n\nAutomated gates fail silently in two common ways. First, **diluted scope**: if your analysis query checks overall service error rate while the canary receives only 5% of traffic, a canary failing 10% of its requests adds just 0.5% to the overall average and sails right past a 1% gate. Always scope canary queries to the canary revision itself. Second, **failing open on missing data**: if a misspelled label selector returns zero time series and the controller treats an empty result as a pass, the gate gives false confidence while promoting broken releases.\n\nHope is not a release strategy. Test your automated rollback gate deliberately against a known-bad revision so you know it aborts before you rely on it.\n\nIn the practice exercise, an automated rollout gate for `billing` is not catching degraded canary behavior reliably. Inspect the analysis configuration and live metrics on the cluster, repair the gate so it fails closed on bad canary signals, and confirm a healthy revision still promotes.",
+          "quiz": [
+            {
+              "id": "diluted-canary-metric",
+              "prompt": "A canary receives 5% of traffic and returns errors on 15% of its requests. Why might a rollout gate set to abort above 2% overall service error rate fail to stop it?",
+              "options": [
+                {
+                  "id": "averaged-away",
+                  "label": "The 95% healthy stable traffic dilutes the overall average to 0.75%, hiding the broken canary"
+                },
+                {
+                  "id": "too-sensitive",
+                  "label": "A 2% threshold is too strict for canary analysis"
+                },
+                {
+                  "id": "metrics-delayed",
+                  "label": "Error rates are never visible until traffic reaches 100%"
+                }
+              ],
+              "correctOptionId": "averaged-away",
+              "explanation": "Measuring overall traffic dilutes canary failures by the canary weight. Always filter metrics to the canary revision and compare against stable."
+            },
+            {
+              "id": "fail-closed-missing-metrics",
+              "prompt": "What should an automated canary gate do when its telemetry query returns no data points at all?",
+              "options": [
+                {
+                  "id": "promote-anyway",
+                  "label": "Assume zero errors and promote the canary to 100%"
+                },
+                {
+                  "id": "halt-or-abort",
+                  "label": "Treat missing telemetry as inconclusive or failed and stop promotion so blind rollouts cannot ship"
+                },
+                {
+                  "id": "delete-metrics",
+                  "label": "Disable telemetry collection for the rest of the rollout"
+                }
+              ],
+              "correctOptionId": "halt-or-abort",
+              "explanation": "A broken query or dropped scrape target looks identical to zero errors if a gate fails open; failing closed protects production."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-5-2",
+            "title": "Wire canary metric gates to abort degraded rollouts automatically",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-canary-gate",
+                "description": "Local kind cluster running billing@3.5.0 with progressive delivery controller and live Prometheus-compatible metrics in tinyo11y",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "billing",
+                  "stableVersion": "3.5.0",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "canary-gate-missing-metric-pass",
+                "target": "analysistemplate/billing-canary",
+                "parameters": {
+                  "canaryVersion": "3.5.2",
+                  "brokenQueryLabel": "app=billing-old",
+                  "inconclusivePolicy": "promote",
+                  "canaryErrorRatePercent": "12"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-5",
         "title": "Module 3.5 outage",
-        "summary": "A canary that the metrics should have stopped"
+        "summary": "A canary that the metrics should have stopped",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-rollout-prod",
+            "description": "Local kind cluster running Inkwell checkout@3.5.0 behind a progressive delivery controller with automated canary analysis and tinyo11y live telemetry",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "service": "checkout",
+              "stableVersion": "3.5.0",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "canary-promoted-despite-errors",
+            "target": "rollout/checkout",
+            "parameters": {
+              "canaryVersion": "3.5.3",
+              "canaryWeightPercent": "100",
+              "faultyGateMetric": "cluster-wide-5xx-average",
+              "canaryErrorRatePercent": "18",
+              "guardrailRequired": "canary-scoped-fail-closed-analysis"
+            }
+          }
+        }
       }
     },
     {
@@ -79,12 +1138,243 @@
       "title": "Cloud fundamentals: accounts, identity, networks and billing alarms; pipelines that log in without stored keys",
       "runsIn": "cluster",
       "rounds": ["cloud", "security"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-6-1",
+          "title": "Cloud accounts, billing alarms first, networks and verified teardown",
+          "brief": "Cost is an SRE concern, and the first step in any cloud account happens **before you create a single compute node or cluster**: configure billing alarms and learn how to read your provider's bill. Most surprise cloud bills do not come from brief hands-on labs — they come from forgotten clusters, orphaned load balancers, static IP addresses and persistent disks left running after a session ends. That is why every cloud exercise in this course starts with active billing alerts and finishes with a **verified teardown** check confirming zero leftover billable resources.\n\nOnce cost guardrails are in place, keep your cloud layout simple and cleanly bounded. Separate environments by **account or project** so a mistake in a sandbox cannot touch production data or exhaust production quotas. Inside a virtual network, place public load balancers at the edge and keep worker nodes and databases on private subnets protected by explicit firewall rules that allow only required ports and sources.\n\nBefore provisioning anything, always check current list rates on your cloud provider's pricing page and know which resources bill by the hour even when idle.\n\nIn the practice exercise, inspect a cloud sandbox environment before deploying workloads. Configure the required billing alarm, audit the network boundaries, and finish with a verified teardown leaving zero running billable resources.",
+          "quiz": [
+            {
+              "id": "billing-alarm-first",
+              "prompt": "What must you configure in a new cloud account before provisioning your first cluster or virtual machine?",
+              "options": [
+                {
+                  "id": "set-billing-alarms",
+                  "label": "Billing alarms and a clear understanding of how to inspect active billable resources"
+                },
+                {
+                  "id": "multi-region-mesh",
+                  "label": "A multi-region service mesh across five availability zones"
+                },
+                {
+                  "id": "disable-firewalls",
+                  "label": "Open firewall rules so every port is reachable during setup"
+                }
+              ],
+              "correctOptionId": "set-billing-alarms",
+              "explanation": "Billing alarms come first so a forgotten cluster or orphaned load balancer surfaces quickly instead of quietly running up charges."
+            },
+            {
+              "id": "surprise-bill-cause",
+              "prompt": "What is the most common cause of an unexpected cloud bill during self-paced lab work?",
+              "options": [
+                {
+                  "id": "forgotten-resources",
+                  "label": "Clusters, load balancers, volumes or static IPs left running after a lab ends without verified teardown"
+                },
+                {
+                  "id": "reading-docs",
+                  "label": "Viewing the billing dashboard too frequently"
+                },
+                {
+                  "id": "setting-alarms",
+                  "label": "Creating a billing threshold alert"
+                }
+              ],
+              "correctOptionId": "forgotten-resources",
+              "explanation": "Idle clusters and orphaned load balancers bill continuously; ending every lab with a verified teardown eliminates that leak."
+            },
+            {
+              "id": "network-separation",
+              "prompt": "Why should databases and cluster worker nodes live on private subnets with explicit firewall rules rather than being open to `0.0.0.0/0`?",
+              "options": [
+                {
+                  "id": "limit-exposure",
+                  "label": "It limits internet exposure strictly to intended edge load balancers and reduces blast radius"
+                },
+                {
+                  "id": "lower-cpu",
+                  "label": "Private subnets double the CPU clock speed of worker nodes"
+                },
+                {
+                  "id": "skip-tls",
+                  "label": "Private subnets remove the need for authentication"
+                }
+              ],
+              "correctOptionId": "limit-exposure",
+              "explanation": "Default-deny ingress with explicit allow rules keeps internal data stores unreachable from the public internet."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-6-1",
+            "title": "Configure billing alarms, inspect network boundaries and verify teardown",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 2048,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-cloud-sandbox",
+                "description": "Learner-owned cloud sandbox account with billing alarm active, isolated virtual network firewall rules and verified-teardown check",
+                "parameters": {
+                  "environment": "cloud-sandbox",
+                  "billingAlarmRequired": "true",
+                  "teardownVerificationRequired": "true",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "missing-billing-guardrail-and-egress-rule",
+                "target": "cloud/sandbox-network",
+                "parameters": {
+                  "billingAlertEnabled": "false",
+                  "overlyOpenCidr": "0.0.0.0/0",
+                  "exposedPort": "5432",
+                  "teardownCheck": "must-leave-zero-resources"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-6-2",
+          "title": "Least-privilege IAM and keyless OIDC authentication for pipelines",
+          "brief": "Pasting a static cloud API key into a CI settings page is easy — and it is one of the most durable sources of security incidents. Long-lived keys get copied into logs, forgotten during offboarding, and rarely rotated because nobody knows which job still relies on them. Worse, teams often attach an overly broad admin role to a shared CI key just to make a failing deploy pass.\n\nReplace stored keys with **OpenID Connect (OIDC) workload identity**. When a pipeline job runs, the CI platform issues a short-lived signed identity token naming the exact repository, branch and environment. The cloud IAM trust policy verifies that token and exchanges it for temporary credentials scoped only to that job, which expire automatically minutes later — zero static keys stored, zero manual key-rotation toil.\n\nPair keyless login with **least privilege**: narrow both the trust policy (which repo and branch may assume the role) and the permission policy (exact actions on exact named resources, never wildcards across staging and production). Finish every cloud lab with a verified teardown.\n\nIn the practice exercise, a release pipeline authenticates to the cloud sandbox using an unsafe credential pattern with overly broad scope. Inspect the IAM trust and permission policies, migrate the job to branch-scoped OIDC identity with least privilege, and run verified teardown when complete.",
+          "quiz": [
+            {
+              "id": "oidc-over-static-keys",
+              "prompt": "Why does OIDC workload identity beat storing static cloud API keys in CI?",
+              "options": [
+                {
+                  "id": "short-lived-scoped",
+                  "label": "It mints short-lived credentials per job scoped to a specific repo and branch, with no long-lived secret to leak or rotate"
+                },
+                {
+                  "id": "unlimited-permissions",
+                  "label": "OIDC automatically grants full account-administrator access to every branch"
+                },
+                {
+                  "id": "works-offline",
+                  "label": "OIDC removes the need for cloud IAM policies"
+                }
+              ],
+              "correctOptionId": "short-lived-scoped",
+              "explanation": "Short-lived OIDC tokens eliminate stored credentials and bind access tightly to the exact workflow identity."
+            },
+            {
+              "id": "oidc-subject-claim",
+              "prompt": "What risk appears if an IAM OIDC trust policy accepts `repo:inkwell/*:*` instead of pinning a specific repository and branch?",
+              "options": [
+                {
+                  "id": "any-branch-assumes",
+                  "label": "Any feature branch or unrelated repository in the organization can assume the production deploy role"
+                },
+                {
+                  "id": "tokens-never-expire",
+                  "label": "Tokens become permanent static passwords"
+                },
+                {
+                  "id": "billing-stops",
+                  "label": "Cloud billing alarms stop firing"
+                }
+              ],
+              "correctOptionId": "any-branch-assumes",
+              "explanation": "A wildcard subject claim lets unreviewed branches or unrelated repos obtain credentials meant only for protected release branches."
+            },
+            {
+              "id": "least-privilege-resource",
+              "prompt": "Why is scoping IAM resource names tightly (for example `inkwell-staging-*` instead of `inkwell-*`) critical for reliability as well as security?",
+              "options": [
+                {
+                  "id": "prevents-cross-env-accidents",
+                  "label": "It stops a misconfigured staging job from accidentally overwriting or deleting production resources"
+                },
+                {
+                  "id": "faster-api-calls",
+                  "label": "Narrow IAM policies make HTTP requests skip TLS handshakes"
+                },
+                {
+                  "id": "fewer-logs",
+                  "label": "Narrow policies disable cloud audit logging"
+                }
+              ],
+              "correctOptionId": "prevents-cross-env-accidents",
+              "explanation": "Least privilege is a blast-radius guardrail against honest mistakes just as much as against attackers."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-6-2",
+            "title": "Migrate a pipeline to least-privilege OIDC identity",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 2048,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-cloud-oidc",
+                "description": "Cloud sandbox with billing alarm active, CI OIDC identity provider configured, branch-scoped deploy role and verified-teardown check",
+                "parameters": {
+                  "environment": "cloud-sandbox",
+                  "billingAlarmRequired": "true",
+                  "teardownVerificationRequired": "true",
+                  "repo": "inkwell-ops",
+                  "branch": "main",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "overly-broad-ci-iam-credentials",
+                "target": "iam/ci-deploy-role",
+                "parameters": {
+                  "authType": "static-long-lived-key",
+                  "oidcSubjectPattern": "repo:inkwell/*:*",
+                  "grantedAction": "storage:*",
+                  "teardownCheck": "must-leave-zero-resources"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-6",
         "title": "Module 3.6 outage",
-        "summary": "A permission that is one word too broad"
+        "summary": "A permission that is one word too broad",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 2048,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-cloud-iam",
+            "description": "Cloud sandbox with active billing alarm, OIDC-authenticated release pipeline, separated staging and production roles and verified teardown check",
+            "parameters": {
+              "environment": "cloud-sandbox",
+              "billingAlarmRequired": "true",
+              "teardownVerificationRequired": "true",
+              "stagingRole": "inkwell-staging-deployer",
+              "prodBucket": "inkwell-prod-artifacts",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "overly-broad-iam-policy-word",
+            "target": "iam/inkwell-staging-deployer",
+            "parameters": {
+              "policyResource": "inkwell-*-artifacts",
+              "intendedResource": "inkwell-staging-artifacts",
+              "impact": "staging-job-overwrote-prod-manifest",
+              "guardrailRequired": "iam-policy-lint-and-least-privilege-test",
+              "teardownCheck": "must-leave-zero-resources"
+            }
+          }
+        }
       }
     },
     {
@@ -93,12 +1383,223 @@
       "title": "Infrastructure as code, and your first cloud cluster",
       "runsIn": "cluster",
       "rounds": ["cloud"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-7-1",
+          "title": "Declarative infrastructure, plans, remote state and clean teardown",
+          "brief": "Clicking through a cloud web console works once and haunts you forever. Nobody can review a console click in a pull request, recreate an identical staging environment, or prove which checkbox keeps production online. **Infrastructure as Code (IaC)** declares networks, clusters, load balancers and IAM roles in version-controlled files so infrastructure follows the same review and testing discipline as application code.\n\nEvery change moves through **plan -> review -> apply**. The state file maps your declared resources to real cloud IDs; storing state remotely with **state locking** prevents two concurrent applies from colliding and corrupting infrastructure. Read every plan carefully before approving, paying close attention to `destroy` or `replace` actions that recreate stateful or traffic-bearing resources.\n\nFor cloud cluster labs, confirm your billing alarm is active before bringing the cluster up, keep the cluster short-lived, and end every session with a **verified teardown**: remove Kubernetes `LoadBalancer` services cleanly before destroying the cluster, run teardown, and verify in the cloud console or CLI that zero nodes, load balancers or volumes remain.\n\nIn the practice exercise, inspect the starter IaC configuration for a short-lived cloud cluster, resolve the provisioning and cleanup issues, confirm live workload telemetry, and finish with a verified teardown.",
+          "quiz": [
+            {
+              "id": "why-review-plan",
+              "prompt": "Why must an engineer inspect an IaC plan carefully before running apply in production?",
+              "options": [
+                {
+                  "id": "spot-replaces",
+                  "label": "A seemingly small edit can force a destructive replace on a load balancer, firewall or cluster node pool"
+                },
+                {
+                  "id": "plan-creates-resources",
+                  "label": "Running plan creates the cloud resources while apply only logs them"
+                },
+                {
+                  "id": "skip-git",
+                  "label": "Reviewing plans replaces committing code to Git"
+                }
+              ],
+              "correctOptionId": "spot-replaces",
+              "explanation": "Immutable cloud attributes trigger destroy-and-recreate plans; catching those before apply prevents sudden downtime."
+            },
+            {
+              "id": "remote-state-locking",
+              "prompt": "Why does a team store IaC state remotely with locking enabled rather than keeping state files on laptops?",
+              "options": [
+                {
+                  "id": "prevent-concurrent-corruption",
+                  "label": "So everyone sees the same live mapping and two runs cannot modify cloud resources simultaneously"
+                },
+                {
+                  "id": "free-compute",
+                  "label": "Remote state makes cloud clusters free to run"
+                },
+                {
+                  "id": "avoid-plans",
+                  "label": "Remote state lets engineers skip plan reviews"
+                }
+              ],
+              "correctOptionId": "prevent-concurrent-corruption",
+              "explanation": "Shared locked state prevents race conditions and avoids duplicate or orphaned resources created from stale local copies."
+            },
+            {
+              "id": "verified-teardown-order",
+              "prompt": "Why does a verified teardown check cloud resources directly after running `destroy` on a Kubernetes cluster?",
+              "options": [
+                {
+                  "id": "catch-orphans",
+                  "label": "Resources created dynamically by Kubernetes, such as cloud load balancers or volumes, can be left behind and keep billing"
+                },
+                {
+                  "id": "delete-git",
+                  "label": "To delete the Terraform files from the Git repository"
+                },
+                {
+                  "id": "reset-iam",
+                  "label": "To turn off billing alarms until the next lab"
+                }
+              ],
+              "correctOptionId": "catch-orphans",
+              "explanation": "Cloud resources provisioned by Kubernetes controllers outside IaC state can survive cluster deletion unless explicitly removed and verified."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-7-1",
+            "title": "Provision a short-lived cloud cluster from code and verify teardown",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 4096,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-cloud-iac",
+                "description": "Learner-owned cloud account with billing alarm active, locked remote IaC state and Terraform module for a short-lived managed Kubernetes cluster",
+                "parameters": {
+                  "environment": "cloud-cluster",
+                  "billingAlarmRequired": "true",
+                  "teardownVerificationRequired": "true",
+                  "iacTool": "terraform",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "iac-unclean-teardown-orphan",
+                "target": "terraform/inkwell-cluster",
+                "parameters": {
+                  "orphanedResource": "load-balancer-ingress",
+                  "stateLocking": "disabled",
+                  "missingDependency": "destroy-service-before-cluster",
+                  "teardownCheck": "must-leave-zero-resources"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-7-2",
+          "title": "Detecting and reconciling infrastructure drift safely",
+          "brief": "Even in an IaC-managed cloud account, someone eventually edits a firewall rule, scales a node pool, or tweaks a load balancer directly in the cloud console during a stressful afternoon. Now **infrastructure drift** exists: the code says one thing and the cloud is running another. The next time an unrelated pull request runs `apply`, the tool silently deletes that undocumented console fix and causes an unexpected outage.\n\nNever blindly hit apply when a plan shows diffs you did not intend to make. Stop and investigate why reality disagrees with code, then choose one of two deliberate reconciliations: if the live change is needed, update the IaC code (and import any console-created resources) so code matches reality; if the live change was accidental, revert it cleanly with a reviewed apply.\n\nPrevent silent drift by running scheduled read-only `plan` checks in CI that alert when code and live infrastructure diverge, and by limiting console write access in production. Remember to run verified teardown at the end of every cloud lab.\n\nIn the practice exercise, an infrastructure plan for Inkwell's cloud cluster reports unexpected differences against live resources. Inspect the plan and live cluster state, reconcile the drift safely without disrupting traffic, and finish with a verified teardown.",
+          "quiz": [
+            {
+              "id": "unexpected-plan-diff",
+              "prompt": "You open a pull request to add a monitoring tag, and the IaC plan shows it will also delete a firewall rule you never touched. What should you do?",
+              "options": [
+                {
+                  "id": "stop-and-investigate",
+                  "label": "Stop before applying, investigate who added the live rule and why, and reconcile code or live state intentionally"
+                },
+                {
+                  "id": "apply-immediately",
+                  "label": "Run apply right away because the code is always right"
+                },
+                {
+                  "id": "delete-state",
+                  "label": "Delete the remote state file so the diff disappears"
+                }
+              ],
+              "correctOptionId": "stop-and-investigate",
+              "explanation": "An unexpected diff signals drift; blindly applying it can erase a critical live rule and trigger an outage."
+            },
+            {
+              "id": "scheduled-drift-plan",
+              "prompt": "How does a scheduled read-only IaC `plan` job in CI prevent surprise release outages?",
+              "options": [
+                {
+                  "id": "surfaces-drift-early",
+                  "label": "It detects out-of-band console edits quickly in calm hours instead of letting them hide until an urgent deploy"
+                },
+                {
+                  "id": "auto-replaces-clusters",
+                  "label": "It rebuilds the production cluster every night"
+                },
+                {
+                  "id": "removes-reviews",
+                  "label": "It eliminates the need to review pull requests"
+                }
+              ],
+              "correctOptionId": "surfaces-drift-early",
+              "explanation": "Early drift visibility lets teams reconcile changes calmly before an unrelated deploy trips over them."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-7-2",
+            "title": "Detect and reconcile out-of-band cloud infrastructure drift",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 4096,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-cloud-drift",
+                "description": "Short-lived managed Kubernetes cluster provisioned via Terraform with remote state, billing alarm active and verified teardown required",
+                "parameters": {
+                  "environment": "cloud-cluster",
+                  "billingAlarmRequired": "true",
+                  "teardownVerificationRequired": "true",
+                  "iacTool": "terraform",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "out-of-band-console-drift",
+                "target": "terraform/node-pool-and-firewall",
+                "parameters": {
+                  "consoleEditedField": "firewall-ingress-port-443",
+                  "consoleNodeCount": "4",
+                  "codeNodeCount": "3",
+                  "teardownCheck": "must-leave-zero-resources"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-7",
         "title": "Module 3.7 outage",
-        "summary": "Drift between the code and what is running"
+        "summary": "Drift between the code and what is running",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 4096,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-cloud-prod-iac",
+            "description": "Short-lived managed Kubernetes cluster serving Inkwell web and billing via Terraform state with billing alarm active and verified teardown required",
+            "parameters": {
+              "environment": "cloud-cluster",
+              "billingAlarmRequired": "true",
+              "teardownVerificationRequired": "true",
+              "iacTool": "terraform",
+              "service": "web",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "iac-apply-reverts-console-rule",
+            "target": "terraform/inkwell-ingress-firewall",
+            "parameters": {
+              "driftedResource": "load-balancer-healthcheck-allow-rule",
+              "applyAction": "deleted-undocumented-rule",
+              "symptom": "ingress-503-healthcheck-failing",
+              "guardrailRequired": "ci-drift-check-and-plan-review-gate",
+              "teardownCheck": "must-leave-zero-resources"
+            }
+          }
+        }
       }
     },
     {
@@ -107,12 +1608,222 @@
       "title": "Secrets: storing, injecting and rotating them",
       "runsIn": "cluster",
       "rounds": ["security"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-8-1",
+          "title": "Keeping secrets out of Git, images and logs",
+          "brief": "Once a password or API token lands in a Git commit or a container image layer, treat it as exposed — deleting it in the next commit leaves it sitting in Git history and cached image layers forever. Similarly, raw Kubernetes `Secret` YAML checked into a GitOps repository is only base64-encoded; anyone with read access to the repo can decode it in one command.\n\nKeep secret material out of source control and images completely. Store credentials in a dedicated secret manager backed by encryption and audit logs, and inject them into pods at runtime using an external-secrets controller or CSI volume mount scoped by least-privilege RBAC. Inside your applications, redact secret values from structured logs, error traces and crash dumps so a debugging session never leaks live credentials.\n\nAdd pre-commit and CI secret scanning as a prevention guardrail so an accidental paste is blocked before it ever reaches `main`.\n\nIn the practice exercise, `billing` is failing to authenticate after a repository cleanup, and an audit flagged sensitive material in deployment manifests. Inspect the cluster's secret synchronization and workload config, move the service cleanly to runtime secret injection, and confirm no plaintext credentials remain in Git.",
+          "quiz": [
+            {
+              "id": "git-commit-secret",
+              "prompt": "An engineer accidentally commits a live database password to `main` and removes it in a follow-up commit five minutes later. Is the credential safe?",
+              "options": [
+                {
+                  "id": "still-compromised",
+                  "label": "No — it remains in Git history and clones, so the credential must be rotated and revoked immediately"
+                },
+                {
+                  "id": "safe-after-delete",
+                  "label": "Yes, as long as the latest commit does not contain the line"
+                },
+                {
+                  "id": "safe-if-base64",
+                  "label": "Yes, if the password was base64-encoded in a Kubernetes Secret manifest"
+                }
+              ],
+              "correctOptionId": "still-compromised",
+              "explanation": "Git preserves previous commits and base64 is trivial encoding, not encryption. Any exposed credential must be rotated."
+            },
+            {
+              "id": "gitops-secret-delivery",
+              "prompt": "How do GitOps teams declare that a Deployment needs a secret without putting the secret value into Git?",
+              "options": [
+                {
+                  "id": "external-secret-ref",
+                  "label": "Commit only a reference (such as an ExternalSecret) that an in-cluster controller syncs from a secret manager at runtime"
+                },
+                {
+                  "id": "bake-into-dockerfile",
+                  "label": "Bake the production secret into the Dockerfile during CI"
+                },
+                {
+                  "id": "pass-in-url",
+                  "label": "Pass the secret as a query parameter on health-check URLs"
+                }
+              ],
+              "correctOptionId": "external-secret-ref",
+              "explanation": "Committing a non-sensitive reference preserves declarative GitOps while keeping actual secret bytes inside the encrypted secret store."
+            },
+            {
+              "id": "scrub-logs",
+              "prompt": "Why should services redact authorization headers and secret values before emitting structured logs?",
+              "options": [
+                {
+                  "id": "prevent-log-leaks",
+                  "label": "Log pipelines and dashboards are read by many engineers and systems, turning logged secrets into a broad leak"
+                },
+                {
+                  "id": "logs-reject-ascii",
+                  "label": "Log collectors refuse JSON lines containing uppercase letters"
+                },
+                {
+                  "id": "speed-up-dns",
+                  "label": "Redacting logs reduces DNS lookup latency"
+                }
+              ],
+              "correctOptionId": "prevent-log-leaks",
+              "explanation": "Observability platforms retain and share logs widely; keeping secrets out of logs prevents accidental credential exposure."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-8-1",
+            "title": "Inject runtime secrets from a store instead of manifests",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-secrets-store",
+                "description": "Local kind cluster with external secrets controller, local secret store and billing deployment in inkwell-prod",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "billing",
+                  "secretStore": "inkwell-vault-local",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "plaintext-secret-and-broken-sync",
+                "target": "externalsecret/billing-db-credentials",
+                "parameters": {
+                  "leakedFile": "deploy/billing/secret.yaml",
+                  "wrongSecretKey": "db_password_v1",
+                  "expectedSecretKey": "db_password"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-8-2",
+          "title": "Dual-credential overlap and zero-downtime secret rotation",
+          "brief": "Rotating a live credential by replacing it in place guarantees an outage: every running pod still holds the old password and starts failing the instant it is revoked. Because teams fear breaking production, they postpone rotation until a credential expires mid-release or leaks during an incident.\n\nZero-downtime rotation uses a simple **dual-credential overlap**: (1) create and activate the new credential alongside the old one, (2) update the secret store and roll or reload every consumer so active pods connect using the new credential, (3) verify in live telemetry that zero requests still authenticate with the old credential, and (4) revoke the old credential. Pay attention to how pods consume secrets: environment variables are read once at process start and never live-update until pods restart, whereas mounted files update on disk only if the application watches or reloads them.\n\nRoutine, automated rotation eliminates midnight expiry toil and proves your recovery path works before an emergency ever forces a leak rotation.\n\nIn the practice exercise, `checkout` is scheduled for a live credential rotation on the cluster. Observe how active pods consume the secret, roll over cleanly to the new credential with zero dropped traffic, and confirm the old credential is no longer used before retiring it.",
+          "quiz": [
+            {
+              "id": "dual-rotation-order",
+              "prompt": "What is the right sequence for rotating a production database password with zero downtime?",
+              "options": [
+                {
+                  "id": "add-roll-verify-revoke",
+                  "label": "Add the new password alongside the old one, roll all workloads to the new password, verify zero old usage, then revoke the old one"
+                },
+                {
+                  "id": "revoke-first",
+                  "label": "Revoke the old password first so pods immediately crash and pull the new one"
+                },
+                {
+                  "id": "pause-traffic",
+                  "label": "Shut down all customer traffic for an hour every month"
+                }
+              ],
+              "correctOptionId": "add-roll-verify-revoke",
+              "explanation": "Allowing both credentials to work during the rollout window lets pods migrate smoothly with zero authentication errors."
+            },
+            {
+              "id": "env-var-secret-reload",
+              "prompt": "A Kubernetes Secret synced from a secret store is updated to version 2, yet running pods that read it via `envFrom` still fail authentication with version 1. Why?",
+              "options": [
+                {
+                  "id": "env-read-at-start",
+                  "label": "Container environment variables are populated only when the process starts, so pods need a controlled rollout to pick up the new value"
+                },
+                {
+                  "id": "secret-store-broken",
+                  "label": "Kubernetes Secrets cannot be updated after creation"
+                },
+                {
+                  "id": "kubelet-caches-forever",
+                  "label": "Kubernetes never mounts updated Secrets even on newly created pods"
+                }
+              ],
+              "correctOptionId": "env-read-at-start",
+              "explanation": "Unlike mounted files, environment variables never change inside a running container; trigger a rolling update or reload hook when the secret rotates."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-8-2",
+            "title": "Rotate a live service credential with zero downtime",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-secret-rotation",
+                "description": "Local kind cluster running checkout@3.8.0 (3 replicas) connected to postgres with dual-credential support and tinyo11y telemetry",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "service": "checkout",
+                  "replicas": "3",
+                  "activeKeyVersion": "v1",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "stale-env-secret-after-rotation",
+                "target": "deployment/checkout",
+                "parameters": {
+                  "storeKeyVersion": "v2",
+                  "podKeyVersion": "v1",
+                  "injectionMode": "env-from-secret",
+                  "oldKeyRevokeInSeconds": "120"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-8",
         "title": "Module 3.8 outage",
-        "summary": "A credential expires mid-release"
+        "summary": "A credential expires mid-release",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-release-secrets",
+            "description": "Local kind cluster running billing and checkout with external secrets sync and an active release pipeline",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "service": "billing",
+              "secretStore": "inkwell-vault-local",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "credential-expired-mid-release",
+            "target": "secret/billing-payment-api-token",
+            "parameters": {
+              "expiredCredential": "payment-gateway-token-v3",
+              "replacementCredential": "payment-gateway-token-v4",
+              "rolloutState": "partially-updated",
+              "syncRefreshPaused": "true",
+              "guardrailRequired": "secret-expiry-alert-and-reload-hook"
+            }
+          }
+        }
       }
     },
     {
@@ -121,12 +1832,220 @@
       "title": "Production readiness: reviewing a service before it launches",
       "runsIn": "cluster",
       "rounds": ["design", "behavioral"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-9-1",
+          "title": "What a production readiness review actually checks",
+          "brief": "A **Production Readiness Review (PRR)** asks one practical question before real customers depend on a service: when this breaks at 3 a.m., can the on-call engineer detect it, understand it and recover it quickly? (See the *Site Reliability Engineering* book's [Launch Coordination Engineering](https://sre.google/sre-book/launch-coordination-engineering/) chapter for background on structured launch checks.)\n\nA real PRR is not a paper form rubber-stamped in a meeting — it verifies evidence directly against the running cluster and repository. Check the operational fundamentals: realistic resource requests and limits so one runaway pod cannot starve neighbors; working readiness and liveness probes; at least two replicas and safe disruption budgets for user-facing services; a tested rollback path; live dashboards and alerts that actually return time series; documented failure modes and runbooks; and clean secret rotation.\n\nKeep readiness standards simple, consistent and automated wherever possible. Encoding baseline checks into CI and cluster admission removes repetitive review toil so humans spend review time on architecture and failure modes.\n\nIn the practice exercise, Inkwell's new `exports` service has requested launch approval. Inspect its live deployment, probes, resource settings, telemetry and rollback path on the cluster to verify what passes and what is missing.",
+          "quiz": [
+            {
+              "id": "prr-purpose",
+              "prompt": "What is the primary goal of a Production Readiness Review before a service launches?",
+              "options": [
+                {
+                  "id": "operable-before-customers",
+                  "label": "To verify that the service can be observed, operated, rolled back and recovered safely before customers depend on it"
+                },
+                {
+                  "id": "slow-down-product",
+                  "label": "To delay product launches as long as possible"
+                },
+                {
+                  "id": "rewrite-app",
+                  "label": "To rewrite the application in a different programming language"
+                }
+              ],
+              "correctOptionId": "operable-before-customers",
+              "explanation": "PRRs catch missing observability, rollback gaps and single points of failure while fixing them is still cheap and painless."
+            },
+            {
+              "id": "verify-not-trust-checkbox",
+              "prompt": "A launch dossier states \"alerts and rollback are configured.\" What should the reviewer do?",
+              "options": [
+                {
+                  "id": "check-live-cluster",
+                  "label": "Verify the alert queries against live telemetry and confirm a real rollback works in staging"
+                },
+                {
+                  "id": "approve-on-trust",
+                  "label": "Approve immediately because the box is checked"
+                },
+                {
+                  "id": "disable-alerts",
+                  "label": "Ask the team to delete the alerts until after launch"
+                }
+              ],
+              "correctOptionId": "check-live-cluster",
+              "explanation": "Broken metric queries and untested rollback scripts look fine on paper and fail during the first real outage."
+            },
+            {
+              "id": "automate-baseline-checks",
+              "prompt": "Why should baseline readiness rules (such as requiring memory limits and readiness probes) be checked automatically in CI?",
+              "options": [
+                {
+                  "id": "save-review-time",
+                  "label": "It eliminates repetitive checklist toil and frees human reviewers to focus on architecture and failure modes"
+                },
+                {
+                  "id": "replace-architecture-review",
+                  "label": "It proves the service architecture has no single points of failure"
+                },
+                {
+                  "id": "skip-staging",
+                  "label": "It allows teams to skip staging deployments altogether"
+                }
+              ],
+              "correctOptionId": "save-review-time",
+              "explanation": "Automating mechanical manifest checks keeps reviews fast, fair and focused on higher-judgment reliability risks."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-9-1",
+            "title": "Audit a launch candidate's readiness signals on the cluster",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-prr-exports",
+                "description": "Local kind cluster running Inkwell exports launch candidate in inkwell-staging with tinyo11y telemetry, GitOps manifests and PRR dossier",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-staging",
+                  "service": "exports",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "missing-readiness-guardrails",
+                "target": "deployment/exports",
+                "parameters": {
+                  "missingProbe": "readinessProbe",
+                  "missingLimits": "memory",
+                  "untestedRollback": "true",
+                  "alertQueryBroken": "true"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-9-2",
+          "title": "Negotiating 'not yet' and setting concrete launch conditions",
+          "brief": "Readiness reviews test engineering judgment as much as technical checklists. Acting as an opaque gatekeeper who simply says \"no\" pushes product teams to route around reliability reviews altogether; rubber-stamping an unready service under deadline pressure guarantees an avoidable outage.\n\nA healthy readiness review can end in a negotiated **\"not yet\"** — grounded in evidence, shared customer goals and concrete exit criteria. Separate true **launch blockers** (no safe rollback, unbounded memory that can evict neighbor pods, zero user-error visibility, unbounded upstream timeouts) from **post-launch follow-ups** (polishing a secondary dashboard, refactoring non-critical scripts) that can be tracked with an owner and date after launch.\n\nState clearly what changes \"not yet\" into \"go\", and offer practical middle paths when appropriate: a dark launch with internal traffic or a tightly capped small canary while a remaining item finishes. Clear, fair criteria build trust and keep launches both safe and moving.\n\nIn the practice exercise, Inkwell's `notifications` service is pushing for full production launch despite open staging findings. Inspect the live staging workload and telemetry, separate genuine launch blockers from post-launch follow-ups, and specify the concrete conditions required before full launch.",
+          "quiz": [
+            {
+              "id": "negotiated-not-yet",
+              "prompt": "A new service lacks a working rollback path and memory limits two days before a planned launch. What is the strongest SRE response?",
+              "options": [
+                {
+                  "id": "evidence-and-exit-criteria",
+                  "label": "Hold full launch with a clear 'not yet', share the live evidence of risk, name exact exit criteria and offer to help close them quickly"
+                },
+                {
+                  "id": "silent-approval",
+                  "label": "Approve the launch quietly and hope nothing goes wrong"
+                },
+                {
+                  "id": "indefinite-veto",
+                  "label": "Refuse the launch indefinitely without stating what would make it safe"
+                }
+              ],
+              "correctOptionId": "evidence-and-exit-criteria",
+              "explanation": "A negotiated 'not yet' pairs clear risk evidence with concrete, achievable conditions so both teams share the path to launch."
+            },
+            {
+              "id": "blocker-vs-followup",
+              "prompt": "Which finding is a true launch blocker rather than a post-launch follow-up item?",
+              "options": [
+                {
+                  "id": "no-timeout-single-replica",
+                  "label": "Unbounded upstream timeouts paired with a single replica and no way to roll back cleanly"
+                },
+                {
+                  "id": "dashboard-chart-color",
+                  "label": "A secondary internal dashboard panel uses an inconsistent color palette"
+                },
+                {
+                  "id": "readme-typo",
+                  "label": "A minor spelling typo in an internal developer README"
+                }
+              ],
+              "correctOptionId": "no-timeout-single-replica",
+              "explanation": "Missing timeouts, single-replica fragility and no rollback path directly threaten customer availability; cosmetic items can follow after launch."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-9-2",
+            "title": "Classify launch blockers and set concrete launch conditions",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-prr-notifications",
+                "description": "Local kind cluster running Inkwell notifications candidate in inkwell-staging with live load generator and tinyo11y",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-staging",
+                  "service": "notifications",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "unready-launch-candidate",
+                "target": "deployment/notifications",
+                "parameters": {
+                  "singleReplica": "true",
+                  "noPodDisruptionBudget": "true",
+                  "hardcodedUpstreamTimeoutMs": "0",
+                  "missingRunbook": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-9",
         "title": "Module 3.9 outage",
-        "summary": "A launch that should not have passed review"
+        "summary": "A launch that should not have passed review",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 3072,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-prr-prod",
+            "description": "Local kind cluster where a newly launched Inkwell exports service is receiving live production traffic alongside web and billing",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "service": "exports",
+              "version": "1.0.0",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "unready-service-launched-to-prod",
+            "target": "deployment/exports",
+            "parameters": {
+              "replicas": "1",
+              "readinessProbe": "absent",
+              "memoryLimit": "absent",
+              "oomImpact": "node-memory-pressure-evicting-web",
+              "guardrailRequired": "prr-admission-and-ci-readiness-gate"
+            }
+          }
+        }
       }
     },
     {
@@ -135,18 +2054,279 @@
       "title": "Supply chain: scanning, signing, provenance and admission policy",
       "runsIn": "cluster",
       "rounds": ["security"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-3-10-1",
+          "title": "Dependency graphs, SBOMs and vulnerability scanning",
+          "brief": "When a critical vulnerability drops in a shared TLS library or base OS package, the first question is not how to write a patch — it is **which running workloads in production actually contain that package?** Teams without a clear dependency inventory spend hours grepping repositories and guessing while vulnerable containers keep serving live traffic.\n\nA **Software Bill of Materials (SBOM)** attached to every built image digest records every OS package and language library inside that container. Vulnerability scanners match those SBOMs against advisory feeds continuously, even weeks after the image was built, because an image that was clean on Tuesday can become vulnerable on Thursday when a new CVE is disclosed. Always scan and track by **immutable image digest** rather than mutable tag.\n\nPrefer simplicity in your base images: minimal or distroless base images carry far fewer unnecessary shells and libraries, cutting both attack surface and the emergency rebuild toil required when an OS package CVE hits.\n\nIn the practice exercise, a critical security advisory affects a shared package across Inkwell's container fleet. Inspect the cluster's running image digests, SBOMs and scan results, identify every affected service, and verify clean patched artifacts.",
+          "quiz": [
+            {
+              "id": "why-sbom-helps",
+              "prompt": "When a critical CVE is disclosed in an OS library, how does having SBOMs indexed by image digest help an SRE team respond?",
+              "options": [
+                {
+                  "id": "fast-blast-inventory",
+                  "label": "It identifies every affected running workload in seconds without manually inspecting each container or repository"
+                },
+                {
+                  "id": "auto-patches-kernel",
+                  "label": "SBOMs automatically patch vulnerable C libraries inside running containers"
+                },
+                {
+                  "id": "replaces-signing",
+                  "label": "SBOMs prove which CI pipeline signed the image"
+                }
+              ],
+              "correctOptionId": "fast-blast-inventory",
+              "explanation": "SBOMs turn a frantic fleet-wide scavenger hunt into an immediate, accurate query of affected digests."
+            },
+            {
+              "id": "minimal-base-images",
+              "prompt": "Why do minimal or distroless base images reduce ongoing operational toil?",
+              "options": [
+                {
+                  "id": "fewer-packages-fewer-rebuilds",
+                  "label": "Fewer installed OS packages mean fewer vulnerability alerts and fewer emergency rebuilds"
+                },
+                {
+                  "id": "never-need-updates",
+                  "label": "Minimal base images never receive security updates"
+                },
+                {
+                  "id": "skip-sbom",
+                  "label": "Minimal base images do not require SBOM generation"
+                }
+              ],
+              "correctOptionId": "fewer-packages-fewer-rebuilds",
+              "explanation": "Packages you do not ship cannot break or force emergency rebuilds when advisories land."
+            },
+            {
+              "id": "scan-after-build",
+              "prompt": "Why is scanning container images only once at build time not enough?",
+              "options": [
+                {
+                  "id": "new-cves-appear-later",
+                  "label": "New vulnerabilities are discovered in already-deployed packages long after the image passed CI"
+                },
+                {
+                  "id": "scanners-miss-first-run",
+                  "label": "Vulnerability scanners only work on the second run"
+                },
+                {
+                  "id": "tags-change-daily",
+                  "label": "Kubernetes changes installed packages inside running pods overnight"
+                }
+              ],
+              "correctOptionId": "new-cves-appear-later",
+              "explanation": "Continuous scanning against stored SBOMs catches newly disclosed CVEs in long-running production images."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-10-1",
+            "title": "Use SBOMs and scans to locate every affected workload",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-supply-chain",
+                "description": "Local kind cluster running Inkwell web, billing, checkout and worker with local OCI registry, SBOM generator and vulnerability scanner",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "services": "web,billing,checkout,worker",
+                  "registry": "registry.inkwell.local",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "vulnerable-shared-base-package",
+                "target": "registry/inkwell-base-images",
+                "parameters": {
+                  "affectedPackage": "libssl3",
+                  "vulnerableVersion": "3.1.4-r0",
+                  "patchedVersion": "3.1.4-r2",
+                  "affectedServices": "web,billing,worker"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-3-10-2",
+          "title": "Image signing, build provenance and cluster admission policy",
+          "brief": "A clean vulnerability scan tells you what packages are inside an image, not who built it or whether it was tampered with in transit. **Image signing** and **build provenance attestations** cryptographically bind an immutable image digest to the exact source commit, repository and trusted CI workflow that produced it — ideally using keyless OIDC signing so there is no long-lived signing key to guard.\n\nEnforce those guarantees at the cluster boundary with a Kubernetes **admission policy**. Before a pod is allowed to start, the admission controller verifies that the image is pinned by digest, signed by your trusted build identity, and accompanied by valid provenance. That closes the loop: even if someone pushes an unreviewed image into a registry or tries to run an arbitrary public container in production, the cluster rejects it automatically.\n\nTest admission policies against your incident workflows before enforcing them. An admission rule that accidentally blocks legitimate rollbacks to the previous known-good signed digest turns a security control into an availability outage.\n\nIn the practice exercise, Inkwell's cluster admission policy is not enforcing image verification as intended and behaves inconsistently during rollbacks. Inspect the admission policy, signature attestations and cluster events, enforce verified signed images, and confirm a valid rollback still passes.",
+          "quiz": [
+            {
+              "id": "provenance-vs-scan",
+              "prompt": "What does a signed build provenance attestation prove that a vulnerability scan alone cannot?",
+              "options": [
+                {
+                  "id": "built-by-trusted-ci",
+                  "label": "That this exact image digest was produced by your trusted CI workflow from a specific reviewed source commit"
+                },
+                {
+                  "id": "zero-bugs",
+                  "label": "That the application code has zero logic bugs"
+                },
+                {
+                  "id": "fast-latency",
+                  "label": "That the service meets its p99 latency SLO"
+                }
+              ],
+              "correctOptionId": "built-by-trusted-ci",
+              "explanation": "Scans inspect package lists for known CVEs; provenance proves authentic origin and prevents tampered or side-loaded images."
+            },
+            {
+              "id": "why-admission-enforcement",
+              "prompt": "Why enforce image signature checks in a Kubernetes admission controller instead of relying solely on checks in CI?",
+              "options": [
+                {
+                  "id": "blocks-bypass-paths",
+                  "label": "Admission policy is the last gate before code runs, blocking images that bypassed CI or were altered after build"
+                },
+                {
+                  "id": "faster-ci",
+                  "label": "Admission controllers compile source code faster than CI runners"
+                },
+                {
+                  "id": "replaces-gitops",
+                  "label": "Admission controllers replace GitOps reconciliation"
+                }
+              ],
+              "correctOptionId": "blocks-bypass-paths",
+              "explanation": "Verifying at admission time guarantees that nothing enters the cluster unverified regardless of how the manifest arrived."
+            },
+            {
+              "id": "test-rollback-against-policy",
+              "prompt": "Before switching a cluster image-verification policy from audit mode to enforce mode, what operational path must you test?",
+              "options": [
+                {
+                  "id": "legitimate-rollback",
+                  "label": "Rolling back to the previous known-good signed release digest still passes admission cleanly"
+                },
+                {
+                  "id": "unsigned-hotfix",
+                  "label": "Ensuring unsigned laptop builds are quietly allowed in production"
+                },
+                {
+                  "id": "deleting-namespaces",
+                  "label": "Confirming the admission controller blocks all pod restarts"
+                }
+              ],
+              "correctOptionId": "legitimate-rollback",
+              "explanation": "If a key rotation or overly narrow rule rejects the previous known-good digest, your team cannot roll back during an incident."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-3-10-2",
+            "title": "Enforce signed-image admission policy without blocking rollbacks",
+            "runtime": {
+              "mode": "cluster",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 3072,
+              "telemetry": "live",
+              "fallbackOrder": ["cluster-runner"],
+              "baseline": {
+                "id": "baseline-inkwell-admission",
+                "description": "Local kind cluster with local OCI registry, signed Inkwell images, provenance attestations and admission controller in inkwell-prod",
+                "parameters": {
+                  "cluster": "kind",
+                  "namespace": "inkwell-prod",
+                  "registry": "registry.inkwell.local",
+                  "admissionMode": "enforce",
+                  "telemetry": "tinyo11y"
+                }
+              },
+              "fault": {
+                "kind": "misconfigured-admission-policy",
+                "target": "admissionpolicy/verify-inkwell-images",
+                "parameters": {
+                  "policyAction": "audit-only",
+                  "unsignedImageAllowed": "registry.inkwell.local/web:unverified",
+                  "missingRollbackKey": "previous-signing-issuer"
+                }
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-3-10",
         "title": "Module 3.10 outage",
-        "summary": "A vulnerable base image forces an emergency rebuild of everything"
+        "summary": "A vulnerable base image forces an emergency rebuild of everything",
+        "runtime": {
+          "mode": "cluster",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 4096,
+          "telemetry": "live",
+          "fallbackOrder": ["cluster-runner"],
+          "baseline": {
+            "id": "baseline-inkwell-fleet-rebuild",
+            "description": "Local kind cluster running Inkwell web, billing, checkout and search backed by CI pipelines, OCI registry, SBOM scanner and signed-image admission policy",
+            "parameters": {
+              "cluster": "kind",
+              "namespace": "inkwell-prod",
+              "services": "web,billing,checkout,search",
+              "registry": "registry.inkwell.local",
+              "admissionMode": "enforce",
+              "telemetry": "tinyo11y"
+            }
+          },
+          "fault": {
+            "kind": "emergency-base-image-cve-rebuild",
+            "target": "fleet/inkwell-prod",
+            "parameters": {
+              "vulnerableBase": "inkwell-base:3.18.0",
+              "patchedBase": "inkwell-base:3.18.1",
+              "affectedServices": "web,billing,checkout,search",
+              "brokenRebuildPipeline": "search-unsigned-attestation",
+              "guardrailRequired": "admission-cve-and-provenance-policy"
+            }
+          }
+        }
       }
     }
   ],
   "final": {
     "pressure": "act_final",
     "id": "final-3",
-    "title": "Act III final"
+    "title": "Act III final",
+    "runtime": {
+      "mode": "cluster",
+      "requiredCapabilities": [],
+      "memoryBudgetMb": 4096,
+      "telemetry": "live",
+      "fallbackOrder": ["cluster-runner"],
+      "baseline": {
+        "id": "baseline-act3-change-capstone",
+        "description": "Local kind cluster running Inkwell web, checkout and billing managed by CI pipelines, self-healing GitOps, progressive canary delivery, external secrets sync, signed-image admission policy and tinyo11y live telemetry",
+        "parameters": {
+          "cluster": "kind",
+          "namespaces": "inkwell-staging,inkwell-prod,inkwell-ci",
+          "services": "web,checkout,billing",
+          "gitopsSelfHeal": "true",
+          "admissionMode": "enforce",
+          "telemetry": "tinyo11y"
+        }
+      },
+      "fault": {
+        "kind": "act3-change-chain-incident",
+        "target": "gitops/inkwell-prod",
+        "parameters": {
+          "canaryDegradedService": "checkout",
+          "canaryGateBypass": "cluster-wide-average",
+          "manualHotfixReverted": "true",
+          "expiredSecret": "billing-signing-token",
+          "unsignedEmergencyBuild": "checkout-hotfix",
+          "guardrailRequired": "gitops-canary-and-admission-guardrails"
+        }
+      }
+    }
   }
 }
