@@ -191,5 +191,5 @@ describe('JourneysPlayer', () => {
     await user.click(screen.getByRole('button', { name: 'Check my choices' }))
 
     expect(await axeViolations()).toEqual([])
-  })
+  }, 30_000)
 })

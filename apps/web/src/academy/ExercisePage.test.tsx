@@ -129,6 +129,7 @@ const TEST_EXERCISES: readonly MemoryExercise[] = [
 type RenderOptions = {
   readonly exerciseId: string
   readonly api?: ApiClient
+  readonly signInUrl?: string
   readonly outline?: ExercisePageProps['outline']
   readonly now?: () => number
   readonly initialState?: AppState
@@ -143,6 +144,7 @@ type RenderOptions = {
 function renderExercise({
   exerciseId,
   api = createMemoryApiClient({ exercises: TEST_EXERCISES }),
+  signInUrl,
   outline = ok(TEST_COURSE),
   now,
   initialState,
@@ -154,7 +156,7 @@ function renderExercise({
   externalK8sProvider,
 }: RenderOptions) {
   return render(
-    <ApiProvider client={api}>
+    <ApiProvider client={api} signInUrl={signInUrl}>
       <AppStateProvider initialState={initialState} storage={storage}>
         <MemoryRouter initialEntries={[`/exercise/${exerciseId}`]}>
           <Routes>
@@ -572,7 +574,7 @@ describe('ExercisePage', () => {
     expect(notes).toHaveValue('Found billing service file in /etc/inkwell/services/billing')
   })
 
-  it('mounts the cluster runner handoff with short-lived token commands, no credential prompts, and fresh tokens on Restart', async () => {
+  it('tells the learner before and after starting that the cluster lab runner is not available yet when no API is configured, shows no lab commands, and disables submitting', async () => {
     const user = userEvent.setup()
     let clock = 1_700_000_000_000
     const api = createMemoryApiClient({
@@ -584,6 +586,78 @@ describe('ExercisePage', () => {
     })
 
     renderExercise({ exerciseId: CLUSTER_OUTAGE_ID, api, now: () => clock })
+
+    const notice = screen.getByRole('region', { name: 'Lab runner not available yet' })
+    expect(notice).toBeVisible()
+    expect(
+      within(notice).getByText(/needs the lab runner on your own Kubernetes cluster/i)
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('heading', { name: 'Cluster runner handoff' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/lab start --exercise/)).not.toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+
+    expect(screen.getByRole('region', { name: 'Lab runner not available yet' })).toBeVisible()
+    expect(
+      screen.queryByRole('heading', { name: 'Cluster runner handoff' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/lab start --exercise/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/lab verify --attempt/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/lab reset --attempt/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Submit attempt' })).toBeDisabled()
+    expect(screen.getByText(/cannot submit.*cluster lab runner.*not available yet/i)).toBeVisible()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('shows the same unavailable notice when a runsIn: both exercise falls back to the cluster runner without an API', async () => {
+    const user = userEvent.setup()
+    renderExercise({
+      exerciseId: BOTH_OUTAGE_ID,
+      runtimeCapabilities: ['telemetry'],
+    })
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Lab runner not available yet' })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('heading', { name: 'Cluster runner handoff' })
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Start exercise' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Running')
+    })
+
+    expect(screen.getByRole('button', { name: 'Submit attempt' })).toBeDisabled()
+    expect(screen.queryByText(/lab start --exercise/)).not.toBeInTheDocument()
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('mounts the cluster runner handoff with short-lived token commands, no credential prompts, fresh tokens on Restart, and requires a runner report to pass when an API is configured', async () => {
+    const user = userEvent.setup()
+    let clock = 1_700_000_000_000
+    const api = createMemoryApiClient({
+      exercises: TEST_EXERCISES.map((exercise) =>
+        exercise.id === CLUSTER_OUTAGE_ID ? { ...exercise, runnerReport: 'required' } : exercise
+      ),
+      now: () => {
+        clock += 1_000
+        return clock
+      },
+    })
+
+    renderExercise({
+      exerciseId: CLUSTER_OUTAGE_ID,
+      api,
+      signInUrl: 'https://api.example.test/auth/github',
+      now: () => clock,
+    })
 
     expect(readDefinition('Runtime')).toBe('Cluster lab runner')
     expect(readDefinition('Execution mode')).toBe('Cluster')
@@ -620,7 +694,27 @@ describe('ExercisePage', () => {
       expect(screen.getAllByText(/runner-token-2/)).toHaveLength(3)
     })
     expect(notes).toHaveValue('Waiting on cluster runner verify output')
-  })
+
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Failed')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Start new attempt' }))
+    await waitFor(() => {
+      expect(screen.getAllByText(/runner-token-3/)).toHaveLength(3)
+    })
+    must(
+      await api.reportRunner('runner-token-3', {
+        observedAt: clock,
+        symptoms: [{ id: 'deployment-stalled', state: 'absent' }],
+      })
+    )
+    await user.click(screen.getByRole('button', { name: 'Submit attempt' }))
+    await waitFor(() => {
+      expect(readDefinition('Status')).toBe('Passed')
+    })
+  }, 30_000)
 
   it('shows clean fallback messaging for unsupported browser-k8s and mounts a supported external provider when injected', async () => {
     const user = userEvent.setup()
@@ -1234,7 +1328,14 @@ describe('ExercisePage', () => {
       },
     }
     const open = (exerciseId: ExerciseId) =>
-      renderExercise({ exerciseId, api, storage, outline: ok(course), now: () => clock })
+      renderExercise({
+        exerciseId,
+        api,
+        signInUrl: 'https://api.example.test/auth/github',
+        storage,
+        outline: ok(course),
+        now: () => clock,
+      })
     const debriefPanel = () => {
       const section = screen
         .getByRole('heading', { level: 2, name: 'After the outage' })

@@ -219,3 +219,102 @@ describe('Act II shift alert grading in the in-memory client', () => {
     }
   )
 })
+
+describe('Cluster exercise grading in the in-memory client', () => {
+  const mustOk = <T>(
+    result:
+      { readonly kind: 'ok'; readonly value: T } | { readonly kind: 'err'; readonly error: unknown }
+  ): T => {
+    if (result.kind === 'err') throw new Error(`Unexpected err: ${JSON.stringify(result.error)}`)
+    return result.value
+  }
+
+  it.each(['practice-3-1-1', 'outage-3-1', 'final-3', 'outage-4-1', 'final-4'])(
+    '%s fails without a runner report or with unresolved symptoms, and passes only after a cleared runner report',
+    async (rawId) => {
+      const exerciseId = mustOk(parseExerciseId(rawId))
+
+      const noReportApi = createMemoryApiClient()
+      const noReportAttempt = mustOk(await noReportApi.startAttempt(exerciseId))
+      const noReportGraded = mustOk(await noReportApi.submitAttempt(noReportAttempt.id))
+      expect(noReportGraded.state.status === 'graded' && noReportGraded.state.outcome).toBe(
+        'failed'
+      )
+
+      const emptyReportApi = createMemoryApiClient()
+      const emptyAttempt = mustOk(await emptyReportApi.startAttempt(exerciseId))
+      const emptyToken = mustOk(await emptyReportApi.issueRunnerToken(emptyAttempt.id))
+      mustOk(await emptyReportApi.reportRunner(emptyToken.token, { observedAt: 1, symptoms: [] }))
+      const emptyGraded = mustOk(await emptyReportApi.submitAttempt(emptyAttempt.id))
+      expect(emptyGraded.state.status === 'graded' && emptyGraded.state.outcome).toBe('failed')
+
+      const activeApi = createMemoryApiClient()
+      const activeAttempt = mustOk(await activeApi.startAttempt(exerciseId))
+      const activeToken = mustOk(await activeApi.issueRunnerToken(activeAttempt.id))
+      mustOk(
+        await activeApi.reportRunner(activeToken.token, {
+          observedAt: 1,
+          symptoms: [
+            { id: 'build-reproducible', state: 'absent' },
+            { id: 'artifact-pinned', state: 'present' },
+          ],
+        })
+      )
+      const activeGraded = mustOk(await activeApi.submitAttempt(activeAttempt.id))
+      expect(activeGraded.state.status === 'graded' && activeGraded.state.outcome).toBe('failed')
+
+      const pendingApi = createMemoryApiClient()
+      const pendingAttempt = mustOk(await pendingApi.startAttempt(exerciseId))
+      const pendingToken = mustOk(await pendingApi.issueRunnerToken(pendingAttempt.id))
+      mustOk(
+        await pendingApi.reportRunner(pendingToken.token, {
+          observedAt: 1,
+          symptoms: [{ id: 'runner-report', state: 'unknown' }],
+        })
+      )
+      const pendingGraded = mustOk(await pendingApi.submitAttempt(pendingAttempt.id))
+      expect(pendingGraded.state.status === 'graded' && pendingGraded.state.outcome).toBe('failed')
+
+      const clearedApi = createMemoryApiClient()
+      const clearedAttempt = mustOk(await clearedApi.startAttempt(exerciseId))
+      const clearedToken = mustOk(await clearedApi.issueRunnerToken(clearedAttempt.id))
+      mustOk(
+        await clearedApi.reportRunner(clearedToken.token, {
+          observedAt: 1,
+          symptoms: [{ id: 'build-reproducible', state: 'absent' }],
+        })
+      )
+      const clearedGraded = mustOk(await clearedApi.submitAttempt(clearedAttempt.id))
+      expect(clearedGraded.state.status === 'graded' && clearedGraded.state.outcome).toBe('passed')
+    }
+  )
+
+  it('requires a cleared runner report when a runsIn: both exercise falls back to the cluster runner', async () => {
+    const exerciseId = mustOk(parseExerciseId('outage-e-1'))
+
+    const browserApi = createMemoryApiClient()
+    const browserAttempt = mustOk(await browserApi.startAttempt(exerciseId))
+    const browserGraded = mustOk(await browserApi.submitAttempt(browserAttempt.id))
+    expect(browserGraded.state.status === 'graded' && browserGraded.state.outcome).toBe('passed')
+
+    const clusterApi = createMemoryApiClient()
+    const clusterAttempt = mustOk(await clusterApi.startAttempt(exerciseId))
+    const token = mustOk(await clusterApi.issueRunnerToken(clusterAttempt.id))
+    const withoutReport = mustOk(await clusterApi.submitAttempt(clusterAttempt.id))
+    expect(withoutReport.state.status === 'graded' && withoutReport.state.outcome).toBe('failed')
+
+    const secondAttempt = mustOk(await clusterApi.startAttempt(exerciseId))
+    const secondToken = mustOk(await clusterApi.issueRunnerToken(secondAttempt.id))
+    expect(secondToken.token).not.toBe(token.token)
+    mustOk(
+      await clusterApi.reportRunner(secondToken.token, {
+        observedAt: 2,
+        symptoms: [{ id: 'cluster-healthy', state: 'absent' }],
+      })
+    )
+    const withClearedReport = mustOk(await clusterApi.submitAttempt(secondAttempt.id))
+    expect(withClearedReport.state.status === 'graded' && withClearedReport.state.outcome).toBe(
+      'passed'
+    )
+  })
+})

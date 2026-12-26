@@ -441,6 +441,8 @@ describe('createExternalBrowserK8sAdapter and registry', () => {
     expect(detectBrowserCapabilities({ externalK8sProvider: unsupportedProvider })).not.toContain(
       'browser-k8s'
     )
+    expect(detectBrowserCapabilities()).not.toContain('cluster-runner')
+    expect(detectBrowserCapabilities({ includeClusterRunner: true })).toContain('cluster-runner')
   })
 
   it('delegates cleanly to a supported external browser-k8s provider', async () => {

@@ -1,4 +1,5 @@
 import { loadOutline } from '@sra/content/outline'
+import type { Act, Exercise } from '@sra/content/schema'
 import {
   notStarted,
   replacement,
@@ -100,7 +101,7 @@ import {
   type VideoManifestEntry,
   type VideoManifestResponse,
 } from '@sra/domain/contract'
-import { standing, type LectureQuizQuestion } from '@sra/domain/course'
+import { standing, type LectureQuizQuestion, type RunsIn } from '@sra/domain/course'
 import { canAccess } from '@sra/domain/entitlements'
 import { assertNever } from '@sra/domain/exhaustive'
 import { parseAlertId, parseAttemptId, parseLearnerId, parseMessageId } from '@sra/domain/ids'
@@ -112,12 +113,15 @@ import type { ApiClient } from './client'
 
 export type MemoryScriptedAlert = Omit<AlertDetails, 'source'>
 
+export type RunnerReportPolicy = 'not_required' | 'if_runner_issued' | 'required'
+
 export type MemoryExercise = {
   readonly id: ExerciseId
   readonly policy: RestartPolicy
   readonly variants: NonEmpty<string>
   readonly scriptedAlerts?: readonly MemoryScriptedAlert[]
   readonly actId?: ActId
+  readonly runnerReport?: RunnerReportPolicy
 }
 
 export type MemoryLectureQuiz = {
@@ -347,7 +351,18 @@ const SCRIPTED_SHIFT_ALERTS: Readonly<Record<string, ShiftAlertConfig>> = {
 const scriptedAlertsFor = (exerciseId: ExerciseId): readonly MemoryScriptedAlert[] | undefined =>
   SCRIPTED_SHIFT_ALERTS[exerciseId]?.alerts
 
-const defaultGradeAttempt = (attempt: Attempt): Outcome => {
+const hasClearedRunnerReport = (report: RunnerReportRequest | undefined): boolean =>
+  report !== undefined &&
+  report.symptoms.length > 0 &&
+  report.symptoms.every((symptom) => symptom.state === 'absent')
+
+const defaultGradeAttempt = (
+  attempt: Attempt,
+  _request: SubmitAttemptRequest,
+  report: RunnerReportRequest | undefined,
+  requiresRunnerReport = false
+): Outcome => {
+  if (requiresRunnerReport && !hasClearedRunnerReport(report)) return 'failed'
   const config = SCRIPTED_SHIFT_ALERTS[attempt.state.exerciseId]
   if (config === undefined || config.noiseIds.length === 0) return 'passed'
   const alerts = alertsOf(attempt)
@@ -363,6 +378,37 @@ const defaultGradeAttempt = (attempt: Attempt): Outcome => {
     .filter((alert) => noiseSet.has(alert.id))
     .every((alert) => alert.status === 'silenced' && alert.acknowledgedAt === undefined)
   return actionableHandled && noiseSilencedWithoutAnswering ? 'passed' : 'failed'
+}
+
+const actRunsIn = (act: Act): RunsIn => {
+  const hasBrowser = act.modules.some(
+    (module) => module.runsIn === 'browser' || module.runsIn === 'both'
+  )
+  const hasCluster = act.modules.some(
+    (module) => module.runsIn === 'cluster' || module.runsIn === 'both'
+  )
+  if (hasBrowser && hasCluster) return 'both'
+  if (hasCluster) return 'cluster'
+  return 'browser'
+}
+
+const runnerReportPolicyFor = (exercise: Exercise, runsIn: RunsIn): RunnerReportPolicy => {
+  if (exercise.runtime !== undefined) {
+    const hasCluster = exercise.runtime.fallbackOrder.includes('cluster-runner')
+    const hasBrowser = exercise.runtime.fallbackOrder.some((kind) => kind !== 'cluster-runner')
+    if (exercise.runtime.mode === 'cluster' || (hasCluster && !hasBrowser)) return 'required'
+    return hasCluster && hasBrowser ? 'if_runner_issued' : 'not_required'
+  }
+  switch (runsIn) {
+    case 'cluster':
+      return 'required'
+    case 'both':
+      return 'if_runner_issued'
+    case 'browser':
+      return 'not_required'
+    default:
+      return assertNever(runsIn)
+  }
 }
 
 const defaultLearner = (): Learner => ({
@@ -390,6 +436,7 @@ const defaultExercises = (): readonly MemoryExercise[] =>
           variants: DEFAULT_VARIANTS,
           ...(scriptedAlerts === undefined ? {} : { scriptedAlerts }),
           actId: act.id,
+          runnerReport: runnerReportPolicyFor(lecture.exercise, module.runsIn),
         }
       }),
       (() => {
@@ -400,6 +447,7 @@ const defaultExercises = (): readonly MemoryExercise[] =>
           variants: DEFAULT_VARIANTS,
           ...(scriptedAlerts === undefined ? {} : { scriptedAlerts }),
           actId: act.id,
+          runnerReport: runnerReportPolicyFor(module.outage, module.runsIn),
         }
       })(),
     ]),
@@ -411,6 +459,7 @@ const defaultExercises = (): readonly MemoryExercise[] =>
         variants: DEFAULT_VARIANTS,
         ...(scriptedAlerts === undefined ? {} : { scriptedAlerts }),
         actId: act.id,
+        runnerReport: runnerReportPolicyFor(act.final, actRunsIn(act)),
       }
     })(),
   ])
@@ -662,7 +711,7 @@ const withoutMapEntry = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V
 export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): ApiClient => {
   const learner = options.learner ?? defaultLearner()
   const clock = options.now ?? createDeterministicClock()
-  const gradeAttempt = options.gradeAttempt ?? defaultGradeAttempt
+  const customGradeAttempt = options.gradeAttempt
   const exercises = new Map(
     (options.exercises ?? defaultExercises()).map((exercise) => [exercise.id, exercise] as const)
   )
@@ -909,6 +958,20 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     return validated
   }
 
+  const needsRunnerReport = (exerciseId: ExerciseId, attemptId: AttemptId): boolean => {
+    const policy = exercises.get(exerciseId)?.runnerReport ?? 'not_required'
+    switch (policy) {
+      case 'required':
+        return true
+      case 'if_runner_issued':
+        return [...state.runnerGrants.values()].some((grant) => grant.attemptId === attemptId)
+      case 'not_required':
+        return false
+      default:
+        return assertNever(policy)
+    }
+  }
+
   const submitAttempt = async (
     attemptId: AttemptId,
     request: SubmitAttemptRequest = DEFAULT_SUBMIT_REQUEST
@@ -927,7 +990,16 @@ export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): Api
     const submitted = applyEvents(attemptId, [...note, { type: 'submitted', at }])
     if (submitted.kind === 'err') return submitted
 
-    const outcome = gradeAttempt(submitted.value, request, state.reports.get(attemptId))
+    const report = state.reports.get(attemptId)
+    const outcome =
+      customGradeAttempt !== undefined
+        ? customGradeAttempt(submitted.value, request, report)
+        : defaultGradeAttempt(
+            submitted.value,
+            request,
+            report,
+            needsRunnerReport(submitted.value.state.exerciseId, attemptId)
+          )
     const gradedAt = clock()
     const graded = applyEvents(attemptId, [{ type: 'graded', at: gradedAt, outcome }])
     if (graded.kind === 'err') return graded

@@ -14,6 +14,7 @@ import {
   formatRuntimeError,
   formatRuntimeLabel,
   formatSelectionError,
+  isClusterRunnerUnavailable,
   MODE_LABELS,
   TELEMETRY_LABELS,
   type LabSymptomReport,
@@ -501,11 +502,26 @@ export function LabWorkspace({ controller, paused = false }: LabWorkspaceProps) 
           )}
         </div>
 
-        {state.phase === 'unsupported' && (
-          <p className={styles.errorText} role="alert">
-            {formatSelectionError(state.selectionError)}
-          </p>
-        )}
+        {state.phase === 'unsupported' &&
+          (isClusterRunnerUnavailable(state.selectionError) ? (
+            <div className={styles.subsection}>
+              <div className={styles.subsectionHeader}>
+                <Heading level={3} size="sm">
+                  Cluster lab runner unavailable
+                </Heading>
+                <Badge tone="neutral">Not available yet</Badge>
+              </div>
+              <p className={styles.hint}>
+                This exercise needs the lab runner on your own Kubernetes cluster, and the runner is
+                not available yet. Once it ships, this workspace will connect to your cluster and
+                verify your fix before you submit.
+              </p>
+            </div>
+          ) : (
+            <p className={styles.errorText} role="alert">
+              {formatSelectionError(state.selectionError)}
+            </p>
+          ))}
 
         {state.phase === 'idle' && (
           <>
