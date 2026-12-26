@@ -171,6 +171,7 @@ describe('Act II in the outline', () => {
 describe.each([
   { act: 'Act III', index: 2, moduleCount: 10, exerciseCount: 31 },
   { act: 'Act IV', index: 3, moduleCount: 9, exerciseCount: 28 },
+  { act: 'Act V', index: 4, moduleCount: 13, exerciseCount: 40 },
 ])('$act in the outline', ({ index, moduleCount, exerciseCount }) => {
   const outline = loadOutline()
   const clusterAct = outline.kind === 'ok' ? outline.value.acts[index] : undefined
