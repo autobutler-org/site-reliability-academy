@@ -61,27 +61,6 @@ export function detectBrowserCapabilities(
   return options.externalK8sProvider?.isSupported() ? [...base, 'browser-k8s'] : base
 }
 
-const OUTLINE_PROFILES: Readonly<Record<string, ExerciseRuntimeProfile>> = {
-  'outage-2-6': {
-    spec: {
-      requiredCapabilities: [],
-      memoryBudgetMb: 256,
-      telemetry: 'none',
-      fallbackOrder: ['linux-shell'],
-    },
-    baseline: {
-      id: 'baseline-log-triage',
-      description: 'Inkwell log directory with recent error logs',
-    },
-    fault: {
-      kind: 'log-triage',
-      target: '/var/log/inkwell',
-      parameters: {},
-    },
-    terminalMissionId: 'log-what-broke',
-  },
-}
-
 const profileOf = (runtime: ExerciseRuntime): ExerciseRuntimeProfile => ({
   spec: {
     requiredCapabilities: runtime.requiredCapabilities,
@@ -117,8 +96,7 @@ const outlineProfiles = (): ReadonlyMap<string, ExerciseRuntimeProfile> => {
 const OUTLINE_RUNTIME_PROFILES = outlineProfiles()
 
 export function resolveExerciseRuntimeProfile(entry: ExerciseEntry): ExerciseRuntimeProfile {
-  const known =
-    OUTLINE_RUNTIME_PROFILES.get(entry.exercise.id) ?? OUTLINE_PROFILES[entry.exercise.id]
+  const known = OUTLINE_RUNTIME_PROFILES.get(entry.exercise.id)
   if (known) return known
 
   const requirements =

@@ -679,15 +679,17 @@ describe('the labs Act I maps in the outline', () => {
   )
 })
 
-describe('the labs Act II (modules 2.1–2.4) maps in the outline', () => {
+describe('the labs Act II maps in the outline', () => {
   const outline = must(loadOutline())
   const act2 = outline.acts[1]
   if (!act2) throw new Error('Expected Act II in the outline')
-  const playableModules = act2.modules.slice(0, 4)
-  const exerciseIds = playableModules.flatMap((module) => [
-    ...module.lectures.map((lecture) => lecture.exercise.id),
-    module.outage.id,
-  ])
+  const exerciseIds = [
+    ...act2.modules.flatMap((module) => [
+      ...module.lectures.map((lecture) => lecture.exercise.id),
+      module.outage.id,
+    ]),
+    act2.final.id,
+  ]
 
   const activeSymptomsFor = async (exerciseId: ExerciseId): Promise<readonly string[]> => {
     const entry = findExerciseInCourse(outline, exerciseId)
@@ -751,5 +753,14 @@ describe('the labs Act II (modules 2.1–2.4) maps in the outline', () => {
     expect(symptoms24.length).toBeGreaterThan(0)
     expect(symptoms24).not.toEqual(symptoms22)
     expect(symptoms24.some((symptom) => symptoms22.includes(symptom))).toBe(false)
+  })
+
+  it('resolves outage-2-6 directly from act-2.json with simulated telemetry', () => {
+    const entry = findExerciseInCourse(outline, must(parseExerciseId('outage-2-6')))
+    if (!entry) throw new Error('Expected outage-2-6 in the outline')
+    const profile = resolveExerciseRuntimeProfile(entry)
+    expect(profile.spec.telemetry).toBe('simulated')
+    expect(profile.spec.fallbackOrder).toEqual(['linux-shell'])
+    expect(profile.terminalMissionId).toBe('log-what-broke')
   })
 })

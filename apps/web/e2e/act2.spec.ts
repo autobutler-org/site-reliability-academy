@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import act1 from '../../../packages/content/outline/act-1.json' with { type: 'json' }
 import act2 from '../../../packages/content/outline/act-2.json' with { type: 'json' }
+import act3 from '../../../packages/content/outline/act-3.json' with { type: 'json' }
 
 type Lab = {
   readonly fallbackOrder: readonly string[]
@@ -17,6 +18,8 @@ const PLACEMENTS: Readonly<Record<string, { readonly hop: string; readonly faile
   'old-price': { hop: 'edge', failed: 'The edge is serving an old copy from its cache' },
   'search-unavailable': { hop: 'search', failed: 'It is refusing connections' },
   'team-plan-errors': { hop: 'web', failed: 'A bug in the app is returning errors' },
+  'cert-wrong-name': { hop: 'tls', failed: 'The certificate is for a different name' },
+  'cert-missing-intermediate': { hop: 'tls', failed: 'The certificate chain is missing a link' },
 }
 
 const ROOM_OPENED =
@@ -39,6 +42,8 @@ function need<T>(value: T | undefined | null, what: string): T {
 
 const actOne = (page: Page) => page.getByRole('region', { name: 'Act 1: Foundations' })
 const actTwo = (page: Page) => page.getByRole('region', { name: 'Act 2: On call' })
+const actThree = (page: Page) => page.getByRole('region', { name: 'Act 3: Change' })
+const alertsInbox = (page: Page) => page.getByRole('region', { name: 'Alerts inbox' })
 const room = (page: Page) => page.getByRole('region', { name: 'Incident room' })
 const lab = (page: Page) => page.getByRole('region', { name: 'Lab environment' })
 const debrief = (page: Page) => page.getByRole('region', { name: 'After the outage' })
@@ -86,6 +91,80 @@ async function solveMission(page: Page, missionId: string) {
         'the service that logged the error'
       )
       await run(page, `echo "${requestId} ${service}" >> ${notes}`)
+      return
+    }
+    case 'log-what-broke': {
+      const prompt = (await lab(page).textContent()) ?? ''
+      const notes = need(
+        /\/srv\/incidents\/INC-\d+\/notes\.txt/.exec(prompt)?.[0],
+        'the incident notes path in the prompt'
+      )
+      const errors = await run(
+        page,
+        "(zcat /var/log/billing/billing.log.2.gz; cat /var/log/billing/billing.log.1) | grep 'ERROR billing'"
+      )
+      const code = need(/code=(BIL-\d+)/.exec(errors)?.[1], 'the real billing error code')
+      await run(page, `echo "${code}" >> ${notes}`)
+      return
+    }
+    case 'runbook-verify': {
+      const service = await run(page, 'cat /etc/inkwell/services/worker')
+      const runbook = await run(page, 'cat /srv/runbooks/worker.md')
+      const live = need(/config = (\S+)/.exec(service)?.[1], 'the live worker config path')
+      const healthUrl = need(/health_url = (\S+)/.exec(service)?.[1], 'the worker health URL')
+      const stale = need(/Config: (\S+)/.exec(runbook)?.[1], 'the stale config path')
+      await run(
+        page,
+        `sed -i "s|${stale}|${live}|; s|Verify: TBD|Verify: curl -sf ${healthUrl}|" /srv/runbooks/worker.md`
+      )
+      return
+    }
+    case 'nightly-restart-runbook': {
+      const log = await run(page, 'cat /var/log/worker/worker.log')
+      const service = await run(page, 'cat /etc/inkwell/services/worker')
+      const lockPath = need(/lockfile (\S+)/.exec(log)?.[1], 'the stale lockfile path')
+      const verifyUrl = need(/verify_url = (\S+)/.exec(service)?.[1], 'the verify URL')
+      await run(
+        page,
+        `rm ${lockPath} && printf 'Remove stale lockfile: %s\\nVerify: %s\\n' '${lockPath}' '${verifyUrl}' > /srv/runbooks/worker-nightly.md`
+      )
+      return
+    }
+    case 'runaway-remediator': {
+      const prompt = (await lab(page).textContent()) ?? ''
+      const notes = need(
+        /\/srv\/incidents\/INC-\d+\/notes\.txt/.exec(prompt)?.[0],
+        'the incident notes path in the prompt'
+      )
+      const remLog = await run(page, 'cat /var/log/automation/remediator.log')
+      const trigger = need(/ERROR remediator (\S+)/.exec(remLog)?.[1], 'the trigger metric name')
+      const settingKey = need(/rewriting (\S+) to 0/.exec(remLog)?.[1], 'the rewritten setting key')
+      const backup = await run(page, 'cat /srv/backup/web.conf')
+      const goodLine = need(
+        backup.split('\n').find((line) => line.startsWith(`${settingKey} = `)),
+        'the backup setting line'
+      )
+      await run(
+        page,
+        `sed -i 's/^enabled = .*/enabled = false/' /etc/inkwell/remediator.conf && sed -i 's/^${settingKey} = .*/${goodLine}/' /etc/inkwell/web.conf && echo "${trigger}" >> ${notes}`
+      )
+      return
+    }
+    case 'act2-oncall-capstone': {
+      const prompt = (await lab(page).textContent()) ?? ''
+      const notes = need(
+        /\/srv\/incidents\/INC-\d+\/notes\.txt/.exec(prompt)?.[0],
+        'the incident notes path in the prompt'
+      )
+      const errors = await run(
+        page,
+        "(zcat /var/log/checkout/checkout.log.1.gz; cat /var/log/checkout/checkout.log) | grep 'ERROR checkout'"
+      )
+      const code = need(/code=(CHK-\d+)/.exec(errors)?.[1], 'the 03:00 checkout error code')
+      await run(
+        page,
+        `sed -i 's/^enabled = .*/enabled = false/' /etc/inkwell/auto-rotate.conf && cat /srv/tls/issued/leaf-current.pem /srv/tls/issued/intermediate.pem > /etc/inkwell/tls/fullchain.pem && echo "${code}" >> ${notes}`
+      )
       return
     }
     default:
@@ -395,4 +474,148 @@ test('Act II modules 2.2–2.4: rollback triage, incident room status updates, a
   await expect(actTwo(page).getByText('4 of 9 modules passed')).toBeVisible()
   await expect(moduleCard(page, module24).getByText('Passed', { exact: true })).toBeVisible()
   await expect(moduleCard(page, module25).getByText('Unlocked', { exact: true })).toBeVisible()
+})
+
+test('Act II modules 2.5–2.9 and Act II final: full module 2.5 loop, shift alert noise rejection in 2.8, missing intermediate in 2.9, and unlocking Act III', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+
+  const module25 = need(act2.modules[4], 'module 2.5')
+  const module26 = need(act2.modules[5], 'module 2.6')
+  const module27 = need(act2.modules[6], 'module 2.7')
+  const module28 = need(act2.modules[7], 'module 2.8')
+  const module29 = need(act2.modules[8], 'module 2.9')
+  const module31 = need(act3.modules[0], 'module 3.1')
+
+  await unlockActTwo(page)
+
+  for (const earlier of act2.modules.slice(0, 4)) {
+    await actTwo(page).getByRole('link', { name: earlier.outage.title, exact: true }).click()
+    await playExercise(
+      page,
+      earlier.outage.title,
+      need(earlier.outage.runtime, `${earlier.outage.id} runtime`)
+    )
+    await backToCourseMap(page)
+  }
+
+  await expect(moduleCard(page, module25).getByText('Unlocked', { exact: true })).toBeVisible()
+  await expect(moduleCard(page, module26).getByText('Locked', { exact: true })).toBeVisible()
+
+  for (const lecture of module25.lectures) {
+    const practiceRuntime = need(lecture.exercise.runtime, `${lecture.exercise.id} runtime`)
+    const quiz = need(lecture.quiz, `${lecture.id} quiz`)
+
+    await actTwo(page).getByRole('link', { name: lecture.title, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: lecture.title })).toBeVisible()
+    await expect(page.getByText('Written brief')).toBeVisible()
+
+    for (const question of quiz) {
+      const correct = need(
+        question.options.find((option) => option.id === question.correctOptionId),
+        `correct option for ${question.id}`
+      )
+      await page.getByRole('radio', { name: correct.label, exact: true }).check()
+    }
+    await page.getByRole('button', { name: 'Check answers' }).click()
+    await expect(page.getByText('Quiz passed')).toBeVisible()
+
+    await page.getByRole('link', { name: `Start practice: ${lecture.exercise.title}` }).click()
+    await playExercise(page, lecture.exercise.title, practiceRuntime)
+    await backToCourseMap(page)
+  }
+
+  await actTwo(page).getByRole('link', { name: module25.outage.title, exact: true }).click()
+  await playExercise(
+    page,
+    module25.outage.title,
+    need(module25.outage.runtime, 'module 2.5 outage runtime'),
+    { axe: 'module 2.5: outage solved' }
+  )
+  await backToCourseMap(page)
+  await expect(moduleCard(page, module25).getByText('Passed', { exact: true })).toBeVisible()
+  await expect(moduleCard(page, module26).getByText('Unlocked', { exact: true })).toBeVisible()
+
+  for (const mid of [module26, module27]) {
+    await actTwo(page).getByRole('link', { name: mid.outage.title, exact: true }).click()
+    await playExercise(page, mid.outage.title, need(mid.outage.runtime, `${mid.outage.id} runtime`))
+    await backToCourseMap(page)
+  }
+  await expect(moduleCard(page, module28).getByText('Unlocked', { exact: true })).toBeVisible()
+
+  await actTwo(page).getByRole('link', { name: module28.outage.title, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: module28.outage.title })).toBeVisible()
+  await page.getByRole('button', { name: 'Start exercise' }).click()
+  const inbox28 = alertsInbox(page)
+  await expect(inbox28.getByText('3 firing')).toBeVisible()
+
+  await inbox28.getByRole('button', { name: 'Acknowledge BillingCheckoutErrorsHigh' }).click()
+  await inbox28.getByRole('button', { name: 'Acknowledge SearchReplicaUnavailable' }).click()
+  await inbox28.getByRole('button', { name: 'Acknowledge BackupHostCpuHigh' }).click()
+  await expect(inbox28.getByRole('tab', { name: 'Acknowledged (3)' })).toBeVisible()
+  await solveLab(page, need(module28.outage.runtime, 'module 2.8 outage runtime'))
+  await page.getByRole('button', { name: 'Submit attempt' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Attempt failed' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Start new attempt' }).click()
+  await expect(inbox28.getByText('3 firing')).toBeVisible()
+  await inbox28.getByRole('button', { name: 'Acknowledge BillingCheckoutErrorsHigh' }).click()
+  await inbox28.getByRole('button', { name: 'Acknowledge SearchReplicaUnavailable' }).click()
+  await inbox28.getByRole('button', { name: 'Silence BackupHostCpuHigh' }).click()
+  const silenceDialog = page.getByRole('dialog', { name: 'Silence BackupHostCpuHigh' })
+  await silenceDialog
+    .getByRole('textbox', { name: 'Reason' })
+    .fill('Routine nightly snapshot on isolated backup host; no customer traffic.')
+  await silenceDialog.getByRole('button', { name: 'Create silence' }).click()
+  await expect(inbox28.getByRole('tab', { name: 'Acknowledged (2)' })).toBeVisible()
+  await expect(inbox28.getByRole('tab', { name: 'Silenced (1)' })).toBeVisible()
+  await solveLab(page, need(module28.outage.runtime, 'module 2.8 outage runtime'))
+  await noAxeViolations(page, 'module 2.8: shift alerts triaged and cluster mitigated')
+  await page.getByRole('button', { name: 'Submit attempt' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Attempt passed' })).toBeVisible()
+  await backToCourseMap(page)
+  await expect(moduleCard(page, module28).getByText('Passed', { exact: true })).toBeVisible()
+  await expect(moduleCard(page, module29).getByText('Unlocked', { exact: true })).toBeVisible()
+
+  await actTwo(page).getByRole('link', { name: module29.outage.title, exact: true }).click()
+  await playExercise(
+    page,
+    module29.outage.title,
+    need(module29.outage.runtime, 'module 2.9 outage runtime'),
+    { axe: 'module 2.9: missing intermediate solved' }
+  )
+  await backToCourseMap(page)
+  await expect(actTwo(page).getByText('9 of 9 modules passed')).toBeVisible()
+
+  await actTwo(page).getByRole('link', { name: act2.final.title, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: act2.final.title })).toBeVisible()
+  await page.getByRole('button', { name: 'Start exercise' }).click()
+  const inboxFinal = alertsInbox(page)
+  await expect(inboxFinal.getByText('3 firing')).toBeVisible()
+  await inboxFinal.getByRole('button', { name: 'Acknowledge CheckoutAvailabilityBurn' }).click()
+  await inboxFinal.getByRole('button', { name: 'Acknowledge EdgeTlsVerifyFailure' }).click()
+  await inboxFinal.getByRole('button', { name: 'Silence NightlySnapshotCpuHigh' }).click()
+  const finalSilence = page.getByRole('dialog', { name: 'Silence NightlySnapshotCpuHigh' })
+  await finalSilence
+    .getByRole('textbox', { name: 'Reason' })
+    .fill('Routine nightly snapshot job with no user impact.')
+  await finalSilence.getByRole('button', { name: 'Create silence' }).click()
+  await solveLab(page, need(act2.final.runtime, 'Act II final runtime'))
+  await noAxeViolations(page, 'Act II final: alerts triaged and capstone solved')
+  await page.getByRole('button', { name: 'Submit attempt' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Attempt passed' })).toBeVisible()
+  await backToCourseMap(page)
+
+  await expect(
+    actThree(page)
+      .getByRole('listitem')
+      .filter({
+        has: page.getByRole('heading', {
+          level: 3,
+          name: `Module ${module31.number} ${module31.title}`,
+        }),
+      })
+      .getByText('Unlocked', { exact: true })
+  ).toBeVisible()
 })

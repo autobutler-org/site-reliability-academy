@@ -24,7 +24,7 @@ import {
   type PathAction,
   type PathScenario,
 } from '.'
-import { findPathSet, FOLLOW_THE_PACKET } from './scenarios'
+import { ACT_TWO_NETPATH, findPathScenario, findPathSet, FOLLOW_THE_PACKET } from './scenarios'
 
 const MODEL = INKWELL_PATH
 const SCENARIOS = FOLLOW_THE_PACKET.scenarios
@@ -593,6 +593,49 @@ describe('the set', () => {
       ])
     }
     expect(isSetSolved(FOLLOW_THE_PACKET, state)).toBe(true)
+  })
+
+  it('includes the Act II certificate scenarios and resolves them by scenario id', () => {
+    expect(findPathSet('act-2-certificates')).toBe(ACT_TWO_NETPATH)
+    expect(ACT_TWO_NETPATH.scenarios.map((s) => s.id)).toEqual([
+      'cert-wrong-name',
+      'cert-missing-intermediate',
+    ])
+    for (const s of ACT_TWO_NETPATH.scenarios) {
+      expect(findPathScenario(s.id)).toBe(s)
+      expect(faultSpace(MODEL, s.fault.hop, s.fault.startMinute)).toContainEqual(s.fault)
+      expect(consistentHops(MODEL, s, s.available)).toEqual([s.fault.hop])
+      const placed = act(MODEL, s, startCase(s), { type: 'place', hop: s.fault.hop })
+      expect(placed.stage).toBe('naming')
+      const solved = act(MODEL, s, placed, { type: 'name', kind: s.fault.kind })
+      expect(solved.stage).toBe('solved')
+      for (const hop of wrongHops(s)) {
+        const wrong = act(MODEL, s, startCase(s), { type: 'place', hop })
+        expect(wrong.stage).toBe('looking')
+        expect(wrong.placements[0].feedback.length).toBeGreaterThan(20)
+      }
+      const kinds = MODEL.hops.find((hop) => hop.id === s.fault.hop)!.faults
+      for (const kind of kinds.filter((k) => k !== s.fault.kind)) {
+        expect(s.kindReplies[kind], `${s.id} ${kind}`).toBeDefined()
+      }
+      const shown = replay(MODEL, s, s.seed, [
+        { type: 'hint' },
+        { type: 'hint' },
+        { type: 'hint' },
+        { type: 'showMe' },
+      ])
+      expect(shown.stage).toBe('solved')
+      expect(consistentHops(MODEL, s, shown.opened)).toEqual([s.fault.hop])
+    }
+
+    const missing = findPathScenario('cert-missing-intermediate')!
+    expect(consistentHops(MODEL, missing, missing.given)).toEqual(['client', 'tls'])
+    expect(
+      consistentHops(MODEL, missing, [
+        ...missing.given,
+        { type: 'command', command: 'openssl', target: 'inkwell.example', from: 'probe-eu' },
+      ])
+    ).toEqual(['tls'])
   })
 
   it('keeps earlier attempts when a scenario is played again, with the same seed or new luck', () => {

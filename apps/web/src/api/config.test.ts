@@ -1,8 +1,9 @@
-import { parseExerciseId, parseLectureId } from '@sra/domain/ids'
+import { parseAlertId, parseExerciseId, parseLectureId } from '@sra/domain/ids'
 import { describe, expect, it } from 'vitest'
 
 import { createApiConnection, parseApiConfig } from './config'
 import type { FetchLike } from './http'
+import { createMemoryApiClient } from './memory'
 
 const NOW = 1_000_000
 
@@ -163,4 +164,58 @@ describe('createApiConnection', () => {
       'GET https://api.example.test/session include',
     ])
   })
+})
+
+describe('Act II shift alert grading in the in-memory client', () => {
+  const mustOk = <T>(
+    result:
+      { readonly kind: 'ok'; readonly value: T } | { readonly kind: 'err'; readonly error: unknown }
+  ): T => {
+    if (result.kind === 'err') throw new Error(`Unexpected err: ${JSON.stringify(result.error)}`)
+    return result.value
+  }
+
+  it.each([
+    {
+      exerciseId: 'outage-2-8',
+      actionable: ['alert-2-8-billing-5xx', 'alert-2-8-search-latency'],
+      noise: 'alert-2-8-backup-cpu',
+    },
+    {
+      exerciseId: 'final-2',
+      actionable: ['alert-final-2-checkout-burn', 'alert-final-2-tls-verify'],
+      noise: 'alert-final-2-snapshot-cpu',
+    },
+  ])(
+    '$exerciseId fires three pages (one noise), fails if the noise page is answered, and passes when actionable pages are acked and noise is silenced',
+    async ({ exerciseId: rawId, actionable, noise }) => {
+      const exerciseId = mustOk(parseExerciseId(rawId))
+      const noiseId = mustOk(parseAlertId(noise))
+      const actionableIds = actionable.map((id) => mustOk(parseAlertId(id)))
+
+      const apiFailAllAck = createMemoryApiClient()
+      const first = mustOk(await apiFailAllAck.startAttempt(exerciseId))
+      const listed = mustOk(await apiFailAllAck.listAlerts(first.id))
+      expect(listed.alerts).toHaveLength(3)
+      for (const alert of listed.alerts) {
+        mustOk(await apiFailAllAck.acknowledgeAlert(first.id, alert.id))
+      }
+      const answeredAll = mustOk(await apiFailAllAck.submitAttempt(first.id))
+      expect(answeredAll.state.status === 'graded' && answeredAll.state.outcome).toBe('failed')
+
+      const apiPass = createMemoryApiClient()
+      const second = mustOk(await apiPass.startAttempt(exerciseId))
+      for (const id of actionableIds) {
+        mustOk(await apiPass.acknowledgeAlert(second.id, id))
+      }
+      mustOk(
+        await apiPass.silenceAlert(second.id, noiseId, {
+          durationMs: 30 * 60_000,
+          reason: 'Scheduled nightly snapshot with no customer traffic.',
+        })
+      )
+      const triaged = mustOk(await apiPass.submitAttempt(second.id))
+      expect(triaged.state.status === 'graded' && triaged.state.outcome).toBe('passed')
+    }
+  )
 })

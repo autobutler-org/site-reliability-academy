@@ -10,7 +10,7 @@ import {
   type PathModel,
   type PathScenario,
 } from '@sra/engine/netpath'
-import { FOLLOW_THE_PACKET } from '@sra/engine/netpath/scenarios'
+import { findPathScenario } from '@sra/engine/netpath/scenarios'
 
 import {
   createDeterministicClock,
@@ -39,8 +39,7 @@ const SYMPTOM_IDS = { located: 'failure-located', named: 'failure-named' } as co
 
 export function createNetpathAdapter(options: NetpathAdapterOptions = {}): NetpathAdapter {
   const model = INKWELL_PATH
-  const scenario =
-    FOLLOW_THE_PACKET.scenarios.find((candidate) => candidate.id === options.scenarioId) ?? null
+  const scenario = options.scenarioId ? (findPathScenario(options.scenarioId) ?? null) : null
   const readNow = options.now ?? createDeterministicClock()
 
   let seed: number | null = null

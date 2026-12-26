@@ -103,7 +103,7 @@ import {
 import { standing, type LectureQuizQuestion } from '@sra/domain/course'
 import { canAccess } from '@sra/domain/entitlements'
 import { assertNever } from '@sra/domain/exhaustive'
-import { parseAttemptId, parseLearnerId, parseMessageId } from '@sra/domain/ids'
+import { parseAlertId, parseAttemptId, parseLearnerId, parseMessageId } from '@sra/domain/ids'
 import { parseWith, type ParseIssue } from '@sra/domain/parse'
 import { seedFromKey, variantFor, type NonEmpty } from '@sra/domain/random'
 import { err, ok, type Result } from '@sra/domain/result'
@@ -198,6 +198,173 @@ const requireValid = <T>(parsed: Result<T, readonly ParseIssue[]>, label: string
   throw new Error(`Invalid built-in ${label}: ${JSON.stringify(parsed.error)}`)
 }
 
+const alertId = (raw: string): AlertId => requireValid(parseAlertId(raw), 'alert id')
+
+type ShiftAlertConfig = {
+  readonly alerts: readonly MemoryScriptedAlert[]
+  readonly noiseIds: readonly AlertId[]
+}
+
+const SCRIPTED_SHIFT_ALERTS: Readonly<Record<string, ShiftAlertConfig>> = {
+  'practice-2-8-1': {
+    alerts: [
+      {
+        id: alertId('alert-2-8-practice-billing'),
+        name: 'BillingCheckoutErrorsHigh',
+        labels: { alertname: 'BillingCheckoutErrorsHigh', service: 'billing', env: 'prod' },
+        annotations: {
+          summary: 'Checkout 5xx rate above 5% for 5m',
+          description: 'Customers see failed charges on /checkout; inspect billing health.',
+        },
+        severity: 'critical',
+      },
+      {
+        id: alertId('alert-2-8-practice-staging-cpu'),
+        name: 'StagingBatchCpuHigh',
+        labels: {
+          alertname: 'StagingBatchCpuHigh',
+          host: 'staging-batch-1',
+          env: 'staging',
+          job: 'nightly-index',
+        },
+        annotations: {
+          summary: 'staging-batch-1 CPU above 80% during nightly rebuild',
+          description:
+            'Non-production staging host running its scheduled 02:00 UTC rebuild; zero customer traffic.',
+        },
+        severity: 'info',
+      },
+    ],
+    noiseIds: [alertId('alert-2-8-practice-staging-cpu')],
+  },
+  'outage-2-8': {
+    alerts: [
+      {
+        id: alertId('alert-2-8-billing-5xx'),
+        name: 'BillingCheckoutErrorsHigh',
+        labels: {
+          alertname: 'BillingCheckoutErrorsHigh',
+          service: 'billing',
+          env: 'prod',
+          slo: 'checkout-availability',
+        },
+        annotations: {
+          summary: 'Checkout 5xx rate above 5% for 5m',
+          description: 'Customers are seeing failed charges on /checkout since 02:10 UTC.',
+        },
+        severity: 'critical',
+      },
+      {
+        id: alertId('alert-2-8-search-latency'),
+        name: 'SearchReplicaUnavailable',
+        labels: {
+          alertname: 'SearchReplicaUnavailable',
+          service: 'search',
+          env: 'prod',
+          team: 'search-platform',
+        },
+        annotations: {
+          summary: 'Search p99 latency above 2s after index compaction',
+          description:
+            'Owned by search-platform; document search is degraded for customers. Coordinate or escalate to search-platform on-call.',
+        },
+        severity: 'warning',
+      },
+      {
+        id: alertId('alert-2-8-backup-cpu'),
+        name: 'BackupHostCpuHigh',
+        labels: {
+          alertname: 'BackupHostCpuHigh',
+          host: 'backup-worker-1',
+          env: 'prod',
+          job: 'nightly-snapshot',
+        },
+        annotations: {
+          summary: 'backup-worker-1 CPU above 80% for 10m',
+          description:
+            'Matches the scheduled nightly 02:00 UTC snapshot window. No customer-facing traffic uses backup-worker-1.',
+        },
+        severity: 'info',
+      },
+    ],
+    noiseIds: [alertId('alert-2-8-backup-cpu')],
+  },
+  'final-2': {
+    alerts: [
+      {
+        id: alertId('alert-final-2-checkout-burn'),
+        name: 'CheckoutAvailabilityBurn',
+        labels: {
+          alertname: 'CheckoutAvailabilityBurn',
+          service: 'checkout',
+          env: 'prod',
+          slo: 'checkout-availability',
+        },
+        annotations: {
+          summary: 'Checkout error budget burn rate above 14x since 03:00 UTC',
+          description:
+            'Customers and partner webhooks are seeing elevated checkout failures since 03:00 UTC.',
+        },
+        severity: 'critical',
+      },
+      {
+        id: alertId('alert-final-2-tls-verify'),
+        name: 'EdgeTlsVerifyFailure',
+        labels: {
+          alertname: 'EdgeTlsVerifyFailure',
+          service: 'edge',
+          env: 'prod',
+          probe: 'strict-tls',
+        },
+        annotations: {
+          summary: 'Strict TLS probes fail handshake verification on inkwell.example',
+          description:
+            'External TLS probes return verify code 21 while current desktop browsers continue to load.',
+        },
+        severity: 'critical',
+      },
+      {
+        id: alertId('alert-final-2-snapshot-cpu'),
+        name: 'NightlySnapshotCpuHigh',
+        labels: {
+          alertname: 'NightlySnapshotCpuHigh',
+          host: 'backup-worker-1',
+          env: 'prod',
+          job: 'nightly-snapshot',
+        },
+        annotations: {
+          summary: 'backup-worker-1 CPU above 80% during nightly snapshot',
+          description:
+            'Routine 03:00 UTC snapshot job on an isolated backup host with no customer traffic.',
+        },
+        severity: 'info',
+      },
+    ],
+    noiseIds: [alertId('alert-final-2-snapshot-cpu')],
+  },
+}
+
+const scriptedAlertsFor = (exerciseId: ExerciseId): readonly MemoryScriptedAlert[] | undefined =>
+  SCRIPTED_SHIFT_ALERTS[exerciseId]?.alerts
+
+const defaultGradeAttempt = (attempt: Attempt): Outcome => {
+  const config = SCRIPTED_SHIFT_ALERTS[attempt.state.exerciseId]
+  if (config === undefined || config.noiseIds.length === 0) return 'passed'
+  const alerts = alertsOf(attempt)
+  const noiseSet = new Set(config.noiseIds)
+  const actionableHandled = alerts
+    .filter((alert) => !noiseSet.has(alert.id))
+    .every(
+      (alert) =>
+        alert.status === 'acknowledged' ||
+        (alert.status === 'resolved' && alert.acknowledgedAt !== undefined)
+    )
+  const noiseSilencedWithoutAnswering = alerts
+    .filter((alert) => noiseSet.has(alert.id))
+    .every((alert) => alert.status === 'silenced' && alert.acknowledgedAt === undefined)
+  return actionableHandled && noiseSilencedWithoutAnswering ? 'passed' : 'failed'
+}
+
 const defaultLearner = (): Learner => ({
   id: requireValid(parseLearnerId('learner-local'), 'learner id'),
   displayName: 'Local Learner',
@@ -215,25 +382,37 @@ const outlineActs = () => {
 const defaultExercises = (): readonly MemoryExercise[] =>
   outlineActs().flatMap((act): readonly MemoryExercise[] => [
     ...act.modules.flatMap((module): readonly MemoryExercise[] => [
-      ...module.lectures.map((lecture): MemoryExercise => ({
-        id: lecture.exercise.id,
-        policy: { pressure: 'practice' },
-        variants: DEFAULT_VARIANTS,
-        actId: act.id,
-      })),
-      {
-        id: module.outage.id,
-        policy: { pressure: 'module_final' },
-        variants: DEFAULT_VARIANTS,
-        actId: act.id,
-      },
+      ...module.lectures.map((lecture): MemoryExercise => {
+        const scriptedAlerts = scriptedAlertsFor(lecture.exercise.id)
+        return {
+          id: lecture.exercise.id,
+          policy: { pressure: 'practice' },
+          variants: DEFAULT_VARIANTS,
+          ...(scriptedAlerts === undefined ? {} : { scriptedAlerts }),
+          actId: act.id,
+        }
+      }),
+      (() => {
+        const scriptedAlerts = scriptedAlertsFor(module.outage.id)
+        return {
+          id: module.outage.id,
+          policy: { pressure: 'module_final' },
+          variants: DEFAULT_VARIANTS,
+          ...(scriptedAlerts === undefined ? {} : { scriptedAlerts }),
+          actId: act.id,
+        }
+      })(),
     ]),
-    {
-      id: act.final.id,
-      policy: { pressure: 'act_final', restartLimit: DEFAULT_ACT_FINAL_RESTART_LIMIT },
-      variants: DEFAULT_VARIANTS,
-      actId: act.id,
-    },
+    (() => {
+      const scriptedAlerts = scriptedAlertsFor(act.final.id)
+      return {
+        id: act.final.id,
+        policy: { pressure: 'act_final', restartLimit: DEFAULT_ACT_FINAL_RESTART_LIMIT },
+        variants: DEFAULT_VARIANTS,
+        ...(scriptedAlerts === undefined ? {} : { scriptedAlerts }),
+        actId: act.id,
+      }
+    })(),
   ])
 
 const defaultVideos = (): readonly VideoManifestEntry[] =>
@@ -483,7 +662,7 @@ const withoutMapEntry = <K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V
 export const createMemoryApiClient = (options: MemoryApiClientOptions = {}): ApiClient => {
   const learner = options.learner ?? defaultLearner()
   const clock = options.now ?? createDeterministicClock()
-  const gradeAttempt = options.gradeAttempt ?? ((): Outcome => 'passed')
+  const gradeAttempt = options.gradeAttempt ?? defaultGradeAttempt
   const exercises = new Map(
     (options.exercises ?? defaultExercises()).map((exercise) => [exercise.id, exercise] as const)
   )
