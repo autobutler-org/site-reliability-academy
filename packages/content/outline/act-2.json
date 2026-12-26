@@ -769,12 +769,192 @@
       "title": "Runbooks and toil",
       "runsIn": "both",
       "rounds": ["reliability"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-5-1",
+          "title": "Toil, tribal knowledge and runbooks people can trust",
+          "brief": "Not all operational work is engineering. **Toil** is work tied to running a production service that is manual, repetitive, automatable, tactical, devoid of enduring value and scales linearly as the service grows. Running the same restart command every night or copying files by hand after every deploy keeps the lights on today and leaves the system no better tomorrow.\n\nUnwritten tribal knowledge makes toil even more fragile. When only one engineer remembers which host holds the live config or which flag clears a stuck queue, every shift change turns a five-minute check into an hour of guesswork and encourages unsustainable heroics. A **runbook** turns private memory into shared, reviewable operational knowledge — kept in version control, linked directly from the alert that needs it, and updated whenever reality drifts.\n\nA trustworthy runbook is short and verifiable. It states what symptom brings you there, how to check live state before changing anything, the safest reversible step, how to confirm recovery, and when to escalate instead of improvising. A stale runbook that points at last year's paths or unverified commands is worse than none at all, because it steals confidence right when time is short.\n\nIn the practice exercise, a team's runbook sent the last responder to the wrong file and left out any recovery check. Verify what the service actually loads on disk, update the runbook cleanly, and preserve its rollback instructions.",
+          "quiz": [
+            {
+              "id": "what-is-toil",
+              "prompt": "Which of these is the clearest example of operational toil?",
+              "options": [
+                {
+                  "id": "nightly-manual-step",
+                  "label": "Manually clearing the same stuck job every night so it stops paging, without changing the service"
+                },
+                {
+                  "id": "write-postmortem",
+                  "label": "Writing a blameless postmortem that produces a regression test"
+                },
+                {
+                  "id": "design-slo",
+                  "label": "Defining an SLO and error budget policy with product"
+                }
+              ],
+              "correctOptionId": "nightly-manual-step",
+              "explanation": "Toil is manual, repetitive, tactical work with no enduring value that grows with the service rather than making it more reliable."
+            },
+            {
+              "id": "good-runbook",
+              "prompt": "What belongs in an effective on-call runbook?",
+              "options": [
+                {
+                  "id": "verify-and-rollback",
+                  "label": "How to verify live state, a safe reversible step, a check confirming recovery and when to escalate"
+                },
+                {
+                  "id": "blind-delete",
+                  "label": "A single destructive command to run immediately without checking logs"
+                },
+                {
+                  "id": "full-history",
+                  "label": "Every architecture diagram from the past three years"
+                }
+              ],
+              "correctOptionId": "verify-and-rollback",
+              "explanation": "Responders under pressure need concise verification steps, reversible actions, a clear recovery check and an escalation boundary."
+            },
+            {
+              "id": "stale-runbook",
+              "prompt": "You open a runbook during a quiet shift and discover its file paths no longer match the service definition. What should you do?",
+              "options": [
+                {
+                  "id": "memorize-fix",
+                  "label": "Keep the real path in your personal notes so you remember it next time"
+                },
+                {
+                  "id": "update-shared-runbook",
+                  "label": "Verify the live path on the system and update the shared runbook so the next responder is not misled"
+                },
+                {
+                  "id": "delete-runbook",
+                  "label": "Delete the runbook and remove its rollback instructions"
+                }
+              ],
+              "correctOptionId": "update-shared-runbook",
+              "explanation": "Updating the shared runbook eliminates tribal knowledge and keeps every responder on the rotation working from verified facts."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-5-1",
+            "title": "Audit a stale runbook against live config",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-worker-runbook",
+                "description": "An Inkwell worker host with its service definition and shared runbook"
+              },
+              "fault": {
+                "kind": "stale-runbook-drift",
+                "target": "/srv/runbooks/worker.md",
+                "parameters": {}
+              },
+              "missionId": "runbook-verify"
+            }
+          }
+        },
+        {
+          "id": "lecture-2-5-2",
+          "title": "Measuring toil and graduating from runbooks to elimination",
+          "brief": "A good runbook is a bridge, not the final destination. Documenting a manual fix stops the bleeding and makes shifts fair across the team, but running the same runbook every week still burns engineering time and quietly drains morale. Teams track toil — often aiming to keep operational toil well below half of engineering time — so recurring manual work stays visible when planning quarters.\n\nBefore you automate a runbook step, ask a sharper question: **can we eliminate the need for the step altogether?** Fixing a service so it cleans up its own state on startup, or letting a declarative cluster controller replace a failed copy automatically, removes the failure mode instead of wrapping it in a script. Automation is the second choice after elimination; manual runbooks are the third.\n\nNever trust unverified scratch notes left in a shared folder. Check logs and live state first so a guess from two years ago does not turn a small hiccup into data loss. When a step crosses into another team's data store or feels risky, escalate rather than playing the lone hero.\n\nIn the practice exercise, a `billing` copy has disappeared from the simulated cluster. Observe what the controller needs to return the service to its desired state rather than applying ad-hoc patches.",
+          "quiz": [
+            {
+              "id": "eliminate-before-automate",
+              "prompt": "A service needs the same manual cleanup every night after a crash. What is the strongest long-term engineering goal?",
+              "options": [
+                {
+                  "id": "fix-underlying-cause",
+                  "label": "Document the safe workaround now, then eliminate the bug that leaves bad state behind"
+                },
+                {
+                  "id": "keep-waking-oncall",
+                  "label": "Keep paging the overnight responder because the manual step only takes five minutes"
+                },
+                {
+                  "id": "hide-the-alert",
+                  "label": "Turn off monitoring for the queue so nobody sees it stall"
+                }
+              ],
+              "correctOptionId": "fix-underlying-cause",
+              "explanation": "A runbook makes mitigation safe today; eliminating the root bug removes the toil permanently."
+            },
+            {
+              "id": "verify-old-notes",
+              "prompt": "You find an old undated scratch note suggesting a destructive `rm -rf` command during an outage. What is the right move?",
+              "options": [
+                {
+                  "id": "run-immediately",
+                  "label": "Run it right away because someone wrote it down once"
+                },
+                {
+                  "id": "check-evidence-first",
+                  "label": "Verify what is actually failing in logs and service definitions before touching live state"
+                },
+                {
+                  "id": "copy-into-runbook",
+                  "label": "Copy it straight into the official runbook without testing it"
+                }
+              ],
+              "correctOptionId": "check-evidence-first",
+              "explanation": "Curiosity over procedure: unverified scratch notes can wipe live data when the real fix is targeted and safe."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-5-2",
+            "title": "Restore desired state through reconciliation",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-billing-v2",
+                "description": "billing@2.0.0 running 2 healthy copies",
+                "parameters": {
+                  "app": "billing",
+                  "version": "2.0.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "pod-killed",
+                "target": "deployment/billing",
+                "parameters": {}
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-5",
         "title": "Module 2.5 outage",
-        "summary": "A nightly manual restart that nobody wrote down"
+        "summary": "A nightly manual restart that nobody wrote down",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["linux-shell"],
+          "baseline": {
+            "id": "baseline-worker-nightly",
+            "description": "An Inkwell worker host with logs, queue state and service definitions"
+          },
+          "fault": {
+            "kind": "undocumented-nightly-block",
+            "target": "/srv/runbooks/worker-nightly.md",
+            "parameters": {}
+          },
+          "missionId": "nightly-restart-runbook"
+        }
       }
     },
     {
@@ -783,12 +963,168 @@
       "title": "Scripting for operations: parse, aggregate, call an API",
       "runsIn": "both",
       "rounds": ["coding"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-6-1",
+          "title": "Parsing and aggregating logs you cannot read by eye",
+          "brief": "Scrolling through ten thousand log lines by eye feels busy and almost always misleads you. The human eye locks onto the first scary line it sees or the loudest recurring warning, even when the real outage sits in a twenty-minute burst buried in a rotated archive. Operational scripting turns raw text into counts, groupings and timelines in seconds.\n\nA small shell pipeline solves most first-pass log questions: **stream** both rotated and compressed files (`zcat`, `cat`), **filter** to the time window or status class that matches the customer symptom (`grep`), **extract** the field you want to group by (`awk`, `cut`), and **aggregate** (`sort | uniq -c | sort -nr`). Because every stage is composable, you can inspect the intermediate output at each pipe before drawing a conclusion.\n\nFilter with intent before counting. Counting every non-200 status mixes harmless 404 client typos with 5xx server failures; counting across an entire day lets a noisy low-severity warning outnumber a brief critical spike. Always check what your filter included and what it left out.\n\nIn the practice exercise, gateway 5xx responses climbed over the last hour in a high-volume log. Aggregate the log to find which endpoint produced the most 5xx errors and its exact count, without letting noisy 404s skew your answer.",
+          "quiz": [
+            {
+              "id": "filter-before-count",
+              "prompt": "Why can running `grep -v status=200 | sort | uniq -c` mislead you during a 5xx outage?",
+              "options": [
+                {
+                  "id": "mixes-404s",
+                  "label": "High-volume 4xx responses such as 404 misses can outnumber the 5xx server errors you are investigating"
+                },
+                {
+                  "id": "misses-timestamps",
+                  "label": "`uniq -c` only works on compressed `.gz` files"
+                },
+                {
+                  "id": "too-slow",
+                  "label": "`sort` refuses to sort lines containing numbers"
+                }
+              ],
+              "correctOptionId": "mixes-404s",
+              "explanation": "Filtering specifically to the error class and window of the outage keeps noisy 4xx traffic or all-day warnings from burying the real signal."
+            },
+            {
+              "id": "rotated-logs-pipeline",
+              "prompt": "An outage window spans a plain log file and an older `.gz` rotated file. How do you aggregate both in one pass?",
+              "options": [
+                {
+                  "id": "read-only-latest",
+                  "label": "Only search the newest plain file and extrapolate the rest"
+                },
+                {
+                  "id": "stream-both",
+                  "label": "Combine `zcat` on the compressed archive and `cat` on the plain file, then pipe both into your filter and count"
+                },
+                {
+                  "id": "open-in-editor",
+                  "label": "Scroll through both files manually until you spot an error"
+                }
+              ],
+              "correctOptionId": "stream-both",
+              "explanation": "Streaming compressed and uncompressed files together gives exact counts across the full time window without mutating the logs on disk."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-6-1",
+            "title": "Aggregate a high-volume gateway log",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-gateway-log",
+                "description": "An Inkwell gateway host with an hour of mixed status access logs"
+              },
+              "fault": {
+                "kind": "gateway-5xx-aggregation",
+                "target": "/var/log/gateway/access.log",
+                "parameters": {}
+              },
+              "missionId": "log-aggregate-top"
+            }
+          }
+        },
+        {
+          "id": "lecture-2-6-2",
+          "title": "Calling APIs and writing defensive operational scripts",
+          "brief": "Modern operations scripts rarely stop at text files: they query health endpoints, read JSON payloads from status APIs, check thresholds against policy and report or act on the result. The difference between a helpful one-liner and a dangerous script is how it handles **surprises** — missing fields, non-200 HTTP responses, timeouts, empty output and services in planned maintenance.\n\nWrite operational scripts defensively from the first line. Set strict error handling (`set -euo pipefail` in bash, explicit status checks in Python or Go), put timeouts on every HTTP call so a hung endpoint cannot freeze a cron job, quote variables so empty values do not shift arguments, and parse structured formats (JSON, JSON-lines, CSV) by field rather than fragile column positions.\n\nAlways read the rules before acting on API output. A service reporting errors while marked `maintenance: true`, or sitting below the team's threshold, should not trigger an emergency rollback or a midnight page. Check policy files and flags first, and keep read-only reporting separate from state-changing actions.\n\nIn the practice exercise, inspect a JSON-lines snapshot from Inkwell's internal status API against the triage policy on disk, and report only the services that genuinely breach policy.",
+          "quiz": [
+            {
+              "id": "defensive-http-call",
+              "prompt": "Why should an operational script calling an internal status API always set an explicit timeout and check the HTTP exit status?",
+              "options": [
+                {
+                  "id": "avoid-hang-and-empty",
+                  "label": "So a hung endpoint cannot stall the script forever and a failed call is not silently parsed as empty or zero data"
+                },
+                {
+                  "id": "faster-dns",
+                  "label": "Because HTTP APIs reject requests that do not send a timeout header"
+                },
+                {
+                  "id": "skip-tls",
+                  "label": "So the script can bypass TLS certificate verification"
+                }
+              ],
+              "correctOptionId": "avoid-hang-and-empty",
+              "explanation": "Unchecked API failures frequently turn into empty strings or zeroes that downstream logic misinterprets as healthy or empty state."
+            },
+            {
+              "id": "maintenance-flag",
+              "prompt": "Your triage script reads a status API where one service has `state: degraded` and `maintenance: true`. What should the script do when policy excludes maintenance?",
+              "options": [
+                {
+                  "id": "page-anyway",
+                  "label": "Include it in the emergency page list to be safe"
+                },
+                {
+                  "id": "respect-policy",
+                  "label": "Exclude it from the breaching list according to policy while keeping the raw snapshot inspectable"
+                },
+                {
+                  "id": "delete-entry",
+                  "label": "Modify the API payload file to change its state to healthy"
+                }
+              ],
+              "correctOptionId": "respect-policy",
+              "explanation": "Respecting maintenance flags prevents false pages and avoids interfering with planned work already underway."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-6-2",
+            "title": "Filter status API payloads against policy",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-status-api-snapshot",
+                "description": "An Inkwell host with status API JSON-lines output and triage policy"
+              },
+              "fault": {
+                "kind": "api-payload-filtering",
+                "target": "/srv/api/status.jsonl",
+                "parameters": {}
+              },
+              "missionId": "api-payload-triage"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-6",
         "title": "Module 2.6 outage",
-        "summary": "A log too large to read by eye"
+        "summary": "A log too large to read by eye",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["linux-shell"],
+          "baseline": {
+            "id": "baseline-log-triage",
+            "description": "Inkwell log directory with rotated and compressed billing logs"
+          },
+          "fault": {
+            "kind": "log-triage",
+            "target": "/var/log/billing",
+            "parameters": {}
+          },
+          "missionId": "log-what-broke"
+        }
       }
     },
     {
@@ -797,12 +1133,192 @@
       "title": "Automating the response, safely",
       "runsIn": "both",
       "rounds": ["coding"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-7-1",
+          "title": "Dry runs, blast-radius caps and kill switches",
+          "brief": "Automation is a force multiplier: it runs a good fix ten times faster than a person, and it runs a bad assumption across your entire fleet in the same ten seconds. Safe operational automation is designed assuming its inputs will eventually be stale, empty or wrong.\n\nFour guardrails belong in every state-changing script before it ever touches production. **Dry-run mode** logs every change it would make without mutating anything, so you can verify decisions against real traffic first. **Blast-radius caps** refuse to act on more than a small share of targets at once — if a script suddenly wants to drain 100% of your fleet, the bug is almost certainly in the check, not the fleet. **Idempotency** ensures running the script twice leaves the same state as running it once. And a **kill switch** — a single config flag or toggle checked at startup — lets any responder halt the automation in seconds without waiting for a code deploy.\n\nKeep audit logs of every automated decision alongside the input that triggered it. When an operator wakes up at 4 a.m. to a changed config file nobody deployed, the audit log is what separates a five-minute stop from an hour of confusion.\n\nIn the practice exercise, inspect an auto-drain script, its policy document and its live configuration file. Put the required dry-run and blast-radius guardrails in place without disabling dry-run validation or altering its target service.",
+          "quiz": [
+            {
+              "id": "blast-radius-cap",
+              "prompt": "Why does a node-draining script cap the percentage of hosts it is allowed to drain in one run?",
+              "options": [
+                {
+                  "id": "limit-bad-signal",
+                  "label": "So a broken health probe or empty metric cannot make the script drain the entire fleet at once"
+                },
+                {
+                  "id": "save-cpu",
+                  "label": "Only to keep shell scripts from using too much memory"
+                },
+                {
+                  "id": "skip-logging",
+                  "label": "So the script does not need to write audit logs"
+                }
+              ],
+              "correctOptionId": "limit-bad-signal",
+              "explanation": "A blast-radius cap assumes inputs can lie and turns a potential full-fleet outage into a bounded, recoverable event."
+            },
+            {
+              "id": "dry-run-vs-kill-switch",
+              "prompt": "When rolling out a new automated remediation script in staging, how does `dry_run = true` differ from tripping `kill_switch = true`?",
+              "options": [
+                {
+                  "id": "dry-run-exercises-logic",
+                  "label": "`dry_run = true` runs the checks and logs what it would change without mutating state, whereas `kill_switch = true` aborts immediately"
+                },
+                {
+                  "id": "identical",
+                  "label": "They do the exact same thing"
+                },
+                {
+                  "id": "dry-run-mutates",
+                  "label": "`dry_run = true` applies changes faster by skipping checks"
+                }
+              ],
+              "correctOptionId": "dry-run-exercises-logic",
+              "explanation": "Dry-run mode validates decision logic safely against live data; the kill switch is the emergency brake that halts the script altogether."
+            },
+            {
+              "id": "idempotency",
+              "prompt": "What does it mean for an automated response script to be idempotent?",
+              "options": [
+                {
+                  "id": "safe-to-rerun",
+                  "label": "Running it multiple times with the same inputs produces the same end state without compounding damage"
+                },
+                {
+                  "id": "runs-once-ever",
+                  "label": "It deletes itself after its first execution"
+                },
+                {
+                  "id": "needs-no-config",
+                  "label": "It hard-codes all hostnames inside the binary"
+                }
+              ],
+              "correctOptionId": "safe-to-rerun",
+              "explanation": "Cron retries and overlapping triggers happen in production; idempotent actions remain safe even when triggered twice."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-7-1",
+            "title": "Configure blast-radius and dry-run guardrails",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-auto-drain-conf",
+                "description": "An Inkwell host with auto-drain script, safety policy and config"
+              },
+              "fault": {
+                "kind": "missing-automation-guardrail",
+                "target": "/etc/inkwell/auto-drain.conf",
+                "parameters": {}
+              },
+              "missionId": "automation-guardrail"
+            }
+          }
+        },
+        {
+          "id": "lecture-2-7-2",
+          "title": "Stopping runaway automation before fixing symptoms",
+          "brief": "One of the most disorienting outages on call is fixing a broken setting and watching it break again five minutes later. When nobody deployed and state keeps snapping back to a bad value — or replicas keep scaling past every box's capacity — an automated loop is actively fighting your mitigation.\n\nThe triage order when automation misbehaves is strict: **stop the loop first, then restore service, then diagnose the trigger.** Flip the kill switch or pause the controller so your manual recovery stays put. Only after the loop is quiet do you roll back the damaged config or scale targets back inside cluster capacity.\n\nKeep the postmortem blameless. Engineers build remediation scripts to eliminate painful toil, and an empty metric parsed as zero or a missing upper bound is a missing guardrail in the system, not a moral failure. Ask what validation, circuit breaker or dry-run check would have caught the bad decision before it mutated production.\n\nIn the practice exercise, `billing` has been scaled past what the cluster's boxes can hold, leaving pods unable to schedule. Inspect the symptom state and roll `billing` back to its healthy baseline.",
+          "quiz": [
+            {
+              "id": "stop-loop-first",
+              "prompt": "A config file keeps reverting to a broken value every five minutes while an outage is active. What must you do first?",
+              "options": [
+                {
+                  "id": "disable-loop-then-fix",
+                  "label": "Locate and trip the kill switch on the automation rewriting the file, then restore the config"
+                },
+                {
+                  "id": "edit-faster",
+                  "label": "Keep editing the config file every four minutes until morning"
+                },
+                {
+                  "id": "reboot-all",
+                  "label": "Restart unrelated services in the hope the edits stop"
+                }
+              ],
+              "correctOptionId": "disable-loop-then-fix",
+              "explanation": "Fixing state while a runaway loop is still enabled guarantees the outage returns on the very next cycle."
+            },
+            {
+              "id": "blameless-automation-review",
+              "prompt": "An engineer's auto-remediator parsed an empty metric as `0` and broke production. What is the right postmortem focus?",
+              "options": [
+                {
+                  "id": "ban-all-scripts",
+                  "label": "Forbid engineers from writing scripts and return to manual night shifts"
+                },
+                {
+                  "id": "add-circuit-breakers",
+                  "label": "Add input validation, blast-radius bounds, dry-run tests and a documented kill switch so bad inputs fail closed"
+                },
+                {
+                  "id": "name-author",
+                  "label": "Record the author's name as the root cause"
+                }
+              ],
+              "correctOptionId": "add-circuit-breakers",
+              "explanation": "Blameless engineering addresses the missing input checks and circuit breakers so automation stays safe to use."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-7-2",
+            "title": "Recover from an over-scaled deployment",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-billing-v2",
+                "description": "billing@2.0.0 running 2 healthy copies",
+                "parameters": {
+                  "app": "billing",
+                  "version": "2.0.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "pending-pods",
+                "target": "deployment/billing",
+                "parameters": {}
+              }
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-7",
         "title": "Module 2.7 outage",
-        "summary": "The automation itself causes the outage"
+        "summary": "The automation itself causes the outage",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["linux-shell"],
+          "baseline": {
+            "id": "baseline-remediator-host",
+            "description": "An Inkwell host with web config, backup, automation config and logs"
+          },
+          "fault": {
+            "kind": "runaway-config-remediator",
+            "target": "/etc/inkwell/remediator.conf",
+            "parameters": {}
+          },
+          "missionId": "runaway-remediator"
+        }
       }
     },
     {
@@ -811,12 +1327,200 @@
       "title": "Being on call, and designing a rotation people can live with",
       "runsIn": "both",
       "rounds": ["behavioral"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-8-1",
+          "title": "Taking a shift: actionable pages versus noise",
+          "brief": "Being on call should be calm, predictable and sustainable — never an endurance test. Every time a pager wakes someone up, it spends human attention and sleep. Because attention is finite, a paging alert has to pass three tests: it must be **urgent**, **actionable** by a human right now, and tied to **user impact** (or imminent user impact).\n\nWhen multiple alerts fire during a shift, triage before diving in. Real customer-impacting pages get acknowledged immediately: mitigate what your team owns, and **escalate early** to the owning team when a page crosses a team boundary. Escalating cleanly with observations is stronger than solo heroics.\n\nEqually important is recognizing **noise** — alerts for routine nightly batch jobs, non-production hosts or CPU thresholds with zero user impact. Do not reward a broken alert by answering and working it as a real page every night. Silence noisy alerts with a clear reason, leave a follow-up item to remove or demote them to a ticket, and protect your attention for what actually hurts users.\n\nIn the practice exercise, two alerts fire in your alerts inbox when you start: inspect each alert's labels and summary, acknowledge only the real user-facing page, silence the non-actionable noise with a reason, and restore the degraded service in the cluster.",
+          "quiz": [
+            {
+              "id": "when-to-page",
+              "prompt": "Which alert actually deserves to wake an on-call engineer at 2 a.m.?",
+              "options": [
+                {
+                  "id": "user-impact-actionable",
+                  "label": "Checkout 5xx error rate breaching the burn threshold with customers failing to pay"
+                },
+                {
+                  "id": "nightly-backup-cpu",
+                  "label": "An isolated backup host hitting 80% CPU during its scheduled nightly snapshot with no customer traffic"
+                },
+                {
+                  "id": "staging-disk",
+                  "label": "A staging worker disk reaching 75% before its automated cleanup runs"
+                }
+              ],
+              "correctOptionId": "user-impact-actionable",
+              "explanation": "Pages are reserved for urgent, actionable customer impact; routine background load and non-production checks belong on dashboards or tickets, not pagers."
+            },
+            {
+              "id": "handle-noise-page",
+              "prompt": "A non-actionable alert for a routine background job fires alongside a real customer outage. What is the strongest response?",
+              "options": [
+                {
+                  "id": "answer-everything",
+                  "label": "Acknowledge every page in the inbox equally so nothing looks unacknowledged"
+                },
+                {
+                  "id": "ack-real-silence-noise",
+                  "label": "Acknowledge the real user-facing page, silence the noise with a clear reason, and track removing it from paging"
+                },
+                {
+                  "id": "silence-all",
+                  "label": "Silence every firing alert so the inbox is empty"
+                }
+              ],
+              "correctOptionId": "ack-real-silence-noise",
+              "explanation": "Answering noisy pages normalizes alert fatigue; silencing noise with a documented reason and fixing the alert rule protects on-call health."
+            },
+            {
+              "id": "escalate-boundary",
+              "prompt": "A second real page fires during your shift for a service owned by another team. What should you do?",
+              "options": [
+                {
+                  "id": "escalate-with-context",
+                  "label": "Acknowledge it so it is not dropped and escalate promptly to the owning team with your observations"
+                },
+                {
+                  "id": "solo-debug-both",
+                  "label": "Try to debug and fix both outages alone to prove you can handle it"
+                },
+                {
+                  "id": "ignore-other-team",
+                  "label": "Leave it firing without telling anyone until shift handoff"
+                }
+              ],
+              "correctOptionId": "escalate-with-context",
+              "explanation": "Escalating across team boundaries protects customers and keeps single responders from burning out under concurrent incidents."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-8-1",
+            "title": "Separate a real page from shift noise",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["feauxbernetes"],
+              "baseline": {
+                "id": "baseline-billing-v2",
+                "description": "billing@2.0.0 running 2 healthy copies",
+                "parameters": {
+                  "app": "billing",
+                  "version": "2.0.0",
+                  "copies": "2"
+                }
+              },
+              "fault": {
+                "kind": "service-degraded",
+                "target": "deployment/billing",
+                "parameters": {
+                  "version": "2.1.2"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "lecture-2-8-2",
+          "title": "Designing an on-call rotation people can live with",
+          "brief": "Heroics are not a staffing model. A rotation that pages someone ten times a night or leaves two engineers alternating weeks until they quit is a design defect in the organization, not a personal shortcoming. Sustainable rotations are engineered with explicit guardrails, just like production services.\n\nStart with the math. A common benchmark (see the *Site Reliability Engineering* book's [Being On-Call](https://sre.google/sre-book/being-on-call/) chapter) caps on-call duty at **no more than 25% of an engineer's time** — which means a 24/7 primary-and-secondary rotation needs at least six to eight engineers, or follow-the-sun handoffs across time zones so nobody carries overnight shifts alone. Pair that with a **page load budget**: roughly two actionable incidents per 12-hour shift gives responders time to investigate, write postmortems and fix root causes instead of drowning in tickets.\n\nEvery healthy rotation also includes **shadowing** for new engineers before they go solo, **explicit shift handoffs** that pass open context cleanly, **compensation or recovery time** after rough overnight pages, and regular **page-review meetings** that delete noisy alerts. If an alert repeatedly wakes people up with no action required, deleting or demoting it is the highest-leverage reliability work of the week.\n\nIn the practice exercise, audit a month of page history and the team's on-call policy on disk to identify the noisiest non-actionable alert to remove from paging and the minimum sustainable headcount.",
+          "quiz": [
+            {
+              "id": "rotation-headcount",
+              "prompt": "Why does a sustainable 24/7 primary-and-secondary rotation require a minimum headcount (such as 6–8 engineers)?",
+              "options": [
+                {
+                  "id": "cap-time-on-call",
+                  "label": "So no engineer spends too large a share of their year on call and everyone keeps time for project work and recovery"
+                },
+                {
+                  "id": "more-people-per-page",
+                  "label": "So all eight engineers can wake up for every single alert together"
+                },
+                {
+                  "id": "avoid-runbooks",
+                  "label": "Because larger rotations do not need runbooks or handoffs"
+                }
+              ],
+              "correctOptionId": "cap-time-on-call",
+              "explanation": "Limiting on-call time to roughly 25% or less prevents burnout and leaves capacity to engineer away recurring failures."
+            },
+            {
+              "id": "noisy-alert-review",
+              "prompt": "During a weekly page review, one alert fired 28 times overnight with zero customer impact and zero action taken. What should the team do?",
+              "options": [
+                {
+                  "id": "keep-for-awareness",
+                  "label": "Keep paging on it so the on-call engineer stays aware of background jobs"
+                },
+                {
+                  "id": "remove-from-paging",
+                  "label": "Remove it from paging (demote to a dashboard or ticket, or delete it) so pagers stay meaningful"
+                },
+                {
+                  "id": "add-second-pager",
+                  "label": "Page both primary and secondary so someone answers faster"
+                }
+              ],
+              "correctOptionId": "remove-from-paging",
+              "explanation": "Non-actionable pages train responders to ignore the pager; pruning them is essential to keeping on-call humane and effective."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-8-2",
+            "title": "Audit page noise and rotation sustainability",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-oncall-audit",
+                "description": "An Inkwell host with monthly page history CSV and on-call policy"
+              },
+              "fault": {
+                "kind": "noisy-oncall-rotation",
+                "target": "/srv/oncall/handoff-audit.txt",
+                "parameters": {}
+              },
+              "missionId": "oncall-rotation-audit"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-8",
         "title": "Module 2.8 outage",
-        "summary": "A shift: three pages, one of them noise"
+        "summary": "A shift: three pages, one of them noise",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["feauxbernetes"],
+          "baseline": {
+            "id": "baseline-billing-v2",
+            "description": "billing@2.0.0 running 2 healthy copies across Box A and Box B",
+            "parameters": {
+              "app": "billing",
+              "version": "2.0.0",
+              "copies": "2"
+            }
+          },
+          "fault": {
+            "kind": "release-degraded",
+            "target": "deployment/billing",
+            "parameters": {
+              "version": "2.2.0"
+            }
+          }
+        }
       }
     },
     {
@@ -825,18 +1529,211 @@
       "title": "Certificates in practice: chains, names, expiry, issuing and rotating",
       "runsIn": "both",
       "rounds": ["security"],
-      "lectures": [],
+      "lectures": [
+        {
+          "id": "lecture-2-9-1",
+          "title": "Chains of trust, Subject Alternative Names and partial failures",
+          "brief": "In Act I you saw what happens when a TLS certificate expires: every client rejects the handshake at once. Real certificate outages are often subtler, because TLS verification checks three independent things — **validity dates**, **hostname matching** and the **certificate chain** — and each failure looks different to different clients.\n\nModern clients verify hostnames against the **Subject Alternative Name (SAN)** extension, not just the legacy Common Name, and wildcards (`*.inkwell.example`) cover only one subdomain level — never the apex `inkwell.example` and never two levels deep. Binding the wrong certificate to a listener produces a hostname mismatch even when the dates and chain are completely valid.\n\nTrust flows through a chain: the server's **leaf certificate** is signed by an **intermediate CA**, which is signed by a **root CA** stored in the client's trust store. Servers are responsible for sending both the leaf and its intermediate(s) in order (`fullchain.pem`), never the leaf alone. If an operator installs only the leaf certificate, modern desktop browsers often hide the bug by reusing cached intermediates or fetching them on the fly, while older devices, `curl`, Go/Python services and partner webhooks fail with `unable to verify the first certificate` (`Verify return code: 21`). `openssl s_client` shows the exact chain on the wire.\n\nIn the practice exercise, customers across all regions suddenly see a certificate warning after an edge change while the status page still loads. Use `openssl s_client` and `curl -v` to determine exactly which TLS check failed.",
+          "quiz": [
+            {
+              "id": "missing-intermediate-symptom",
+              "prompt": "After a certificate swap, modern desktop browsers load the site normally, while `curl`, webhook clients and older tablets fail with verify return code 21. What is the most likely cause?",
+              "options": [
+                {
+                  "id": "incomplete-chain",
+                  "label": "The server is sending only the leaf certificate without its intermediate CA certificate"
+                },
+                {
+                  "id": "expired-leaf",
+                  "label": "The new leaf certificate already expired"
+                },
+                {
+                  "id": "dns-nxdomain",
+                  "label": "The DNS A record was deleted"
+                }
+              ],
+              "correctOptionId": "incomplete-chain",
+              "explanation": "Desktop browsers often mask a missing intermediate through cached intermediates or AIA fetching, while strict CLI tools and older devices reject the incomplete chain."
+            },
+            {
+              "id": "wildcard-san",
+              "prompt": "Which hostnames does a certificate with SAN `DNS:*.inkwell.example` match?",
+              "options": [
+                {
+                  "id": "one-level-only",
+                  "label": "`status.inkwell.example`, but neither `inkwell.example` nor `api.v2.inkwell.example`"
+                },
+                {
+                  "id": "everything",
+                  "label": "The apex `inkwell.example` and every depth of subdomain beneath it"
+                },
+                {
+                  "id": "any-ip",
+                  "label": "Any IP address that answers on port 443"
+                }
+              ],
+              "correctOptionId": "one-level-only",
+              "explanation": "A wildcard SAN matches exactly one label to the left of the domain; covering the apex requires listing `inkwell.example` explicitly."
+            },
+            {
+              "id": "openssl-check",
+              "prompt": "In `openssl s_client` output, what distinguishes a hostname mismatch from an expired certificate?",
+              "options": [
+                {
+                  "id": "subject-vs-expiry",
+                  "label": "The dates (`NotBefore`/`NotAfter`) are still valid, while `subject` / SAN names belong to a different host"
+                },
+                {
+                  "id": "port-number",
+                  "label": "Hostname mismatches happen on port 80 instead of port 443"
+                },
+                {
+                  "id": "no-tcp",
+                  "label": "Hostname mismatches prevent TCP from connecting at all"
+                }
+              ],
+              "correctOptionId": "subject-vs-expiry",
+              "explanation": "Checking both validity dates and subject/SAN names in `openssl s_client` immediately separates expiry from wrong-certificate bindings."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-9-1",
+            "title": "Diagnose a certificate hostname mismatch",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["netpath"],
+              "baseline": {
+                "id": "baseline-inkwell-path",
+                "description": "Inkwell's request path serving valid TLS certificates for inkwell.example"
+              },
+              "fault": {
+                "kind": "certificate-name-mismatch",
+                "target": "hop/tls",
+                "parameters": {}
+              },
+              "scenarioId": "cert-wrong-name"
+            }
+          }
+        },
+        {
+          "id": "lecture-2-9-2",
+          "title": "Automated issuing, chain order and zero-downtime rotation",
+          "brief": "Certificates expire on purpose: short lifetimes limit how long a leaked private key remains useful. That makes expiry outages a process problem, not a surprise. Relying on a calendar reminder or a single engineer to renew certificates by hand guarantees an eventual midnight outage.\n\nReliable teams automate issuance and renewal — typically through **ACME** (using HTTP-01 or DNS-01 domain validation) with renewals triggered well before expiry (for example at two-thirds of a 90-day lifetime, leaving 30 days of runway). Pair automated renewal with **expiry alerting** at tiered lead times (such as 30 days as a ticket and 14 days as a page) so a broken renewal job is caught weeks before customers ever notice.\n\n**Rotation** is where many outages happen even after a new certificate is issued. Before reloading a proxy or edge listener, validate four things: the leaf matches the intended SANs, `NotAfter` is in the future, the bundle puts the **leaf certificate first and its matching issuing intermediate second** (`fullchain.pem`), and the private key matches the leaf. Reload gracefully so active connections drain cleanly, then immediately verify the live handshake from outside with `openssl s_client`.\n\nIn the practice exercise, an automated renewal stopped halfway through. Inspect the issued certificate files on disk, assemble a valid `fullchain.pem` in the right order without picking the expired or wrong-domain candidates, and wire it into the edge configuration.",
+          "quiz": [
+            {
+              "id": "bundle-order",
+              "prompt": "When building `fullchain.pem` for an edge server, what order should the certificates appear in?",
+              "options": [
+                {
+                  "id": "leaf-then-intermediate",
+                  "label": "The server's leaf certificate first, followed by its issuing intermediate CA certificate"
+                },
+                {
+                  "id": "root-only",
+                  "label": "Only the root CA certificate"
+                },
+                {
+                  "id": "alphabetical",
+                  "label": "Alphabetical order by filename"
+                }
+              ],
+              "correctOptionId": "leaf-then-intermediate",
+              "explanation": "TLS servers present the leaf certificate at depth 0 followed by the intermediate(s) needed to chain up to a trusted root."
+            },
+            {
+              "id": "why-alert-early",
+              "prompt": "If certificate renewal is automated to run 30 days before expiry, why still alert when a live certificate has fewer than 14 days left?",
+              "options": [
+                {
+                  "id": "catch-broken-automation",
+                  "label": "To catch a broken renewal job or failed reload with two weeks of margin before customers hit expiry"
+                },
+                {
+                  "id": "manual-override",
+                  "label": "Because automated renewals never work without manual approval"
+                },
+                {
+                  "id": "shorten-ttl",
+                  "label": "Because DNS TTLs require two weeks to rotate a certificate"
+                }
+              ],
+              "correctOptionId": "catch-broken-automation",
+              "explanation": "Monitoring the live served certificate detects both failed ACME issuance and forgotten reloads long before midnight expiry."
+            }
+          ],
+          "exercise": {
+            "pressure": "practice",
+            "id": "practice-2-9-2",
+            "title": "Assemble a full certificate chain and wire rotation",
+            "runtime": {
+              "mode": "browser",
+              "requiredCapabilities": [],
+              "memoryBudgetMb": 256,
+              "telemetry": "simulated",
+              "fallbackOrder": ["linux-shell"],
+              "baseline": {
+                "id": "baseline-edge-tls",
+                "description": "An Inkwell edge host with issued certificate candidates and edge.conf"
+              },
+              "fault": {
+                "kind": "incomplete-tls-bundle",
+                "target": "/etc/inkwell/tls/fullchain.pem",
+                "parameters": {}
+              },
+              "missionId": "cert-bundle-rotate"
+            }
+          }
+        }
+      ],
       "outage": {
         "pressure": "module_final",
         "id": "outage-2-9",
         "title": "Module 2.9 outage",
-        "summary": "A certificate expires; then one with a missing intermediate"
+        "summary": "A certificate expires; then one with a missing intermediate",
+        "runtime": {
+          "mode": "browser",
+          "requiredCapabilities": [],
+          "memoryBudgetMb": 256,
+          "telemetry": "simulated",
+          "fallbackOrder": ["netpath"],
+          "baseline": {
+            "id": "baseline-inkwell-path",
+            "description": "Inkwell's request path serving a valid leaf and intermediate chain"
+          },
+          "fault": {
+            "kind": "certificate-missing-intermediate",
+            "target": "hop/tls",
+            "parameters": {}
+          },
+          "scenarioId": "cert-missing-intermediate"
+        }
       }
     }
   ],
   "final": {
     "pressure": "act_final",
     "id": "final-2",
-    "title": "Act II final"
+    "title": "Act II final",
+    "runtime": {
+      "mode": "browser",
+      "requiredCapabilities": [],
+      "memoryBudgetMb": 512,
+      "telemetry": "simulated",
+      "fallbackOrder": ["linux-shell"],
+      "baseline": {
+        "id": "baseline-act2-oncall-shift",
+        "description": "An Inkwell edge and checkout host with rotated logs, TLS bundles and automation config"
+      },
+      "fault": {
+        "kind": "oncall-multi-signal-shift",
+        "target": "/etc/inkwell/tls/fullchain.pem",
+        "parameters": {}
+      },
+      "missionId": "act2-oncall-capstone"
+    }
   }
 }

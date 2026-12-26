@@ -101,27 +101,26 @@ describe('Act I in the outline', () => {
   })
 })
 
-describe('Act II (modules 2.1–2.4) in the outline', () => {
+describe('Act II in the outline', () => {
   const outline = loadOutline()
-  const actTwoModules = outline.kind === 'ok' ? (outline.value.acts[1]?.modules ?? []) : []
-  const playable = actTwoModules.slice(0, 4)
-  const remaining = actTwoModules.slice(4)
+  const actTwo = outline.kind === 'ok' ? outline.value.acts[1] : undefined
+  const modules = actTwo?.modules ?? []
 
-  it('gives modules 2.1–2.4 lectures, each with a written brief, a quiz and a paired practice exercise', () => {
-    expect(playable.map((module) => module.lectures.length)).toEqual([2, 2, 2, 2])
+  it('gives every Act II module lectures, each with a written brief, a quiz and a paired practice exercise', () => {
+    expect(modules.map((module) => module.lectures.length)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2])
     expect(
-      playable
+      modules
         .flatMap((module) => module.lectures)
         .filter((lecture) => lecture.brief === undefined || lecture.quiz === undefined)
         .map((lecture) => lecture.id)
     ).toEqual([])
-    expect(remaining.map((module) => module.lectures.length)).toEqual([0, 0, 0, 0, 0])
   })
 
-  it('declares a simulated-telemetry browser runtime on every 2.1–2.4 exercise, and never v86-linux', () => {
-    const exercises = playable.flatMap(exercisesOf)
+  it('declares a simulated-telemetry browser runtime on every Act II exercise and final, and never v86-linux', () => {
+    const final = actTwo?.final
+    const exercises = [...modules.flatMap(exercisesOf), ...(final ? [final] : [])]
 
-    expect(exercises).toHaveLength(12)
+    expect(exercises).toHaveLength(28)
     expect(
       exercises
         .filter(
@@ -135,9 +134,9 @@ describe('Act II (modules 2.1–2.4) in the outline', () => {
     ).toEqual([])
   })
 
-  it('binds modules 2.1–2.4 to existing browser labs and makes 2.4 a real rematch of 2.2', () => {
+  it('binds every Act II module to browser labs, makes 2.4 a real rematch of 2.2, and pushes 2.9 past Act I expiry', () => {
     expect(
-      playable.map((module) => [
+      modules.map((module) => [
         ...new Set(exercisesOf(module).map((exercise) => exercise.runtime?.fallbackOrder.at(-1))),
       ])
     ).toEqual([
@@ -145,14 +144,26 @@ describe('Act II (modules 2.1–2.4) in the outline', () => {
       ['feauxbernetes', 'netpath'],
       ['feauxbernetes', 'netpath'],
       ['linux-shell', 'netpath'],
+      ['linux-shell', 'feauxbernetes'],
+      ['linux-shell'],
+      ['linux-shell', 'feauxbernetes'],
+      ['feauxbernetes', 'linux-shell'],
+      ['netpath', 'linux-shell'],
     ])
 
-    const outage22 = playable[1]?.outage.runtime
-    const outage24 = playable[3]?.outage.runtime
+    const outage22 = modules[1]?.outage.runtime
+    const outage24 = modules[3]?.outage.runtime
     expect(outage22).toBeDefined()
     expect(outage24).toBeDefined()
     expect(outage24?.fallbackOrder).not.toEqual(outage22?.fallbackOrder)
     expect(outage24?.fault.kind).not.toEqual(outage22?.fault.kind)
+
+    const actOne = outline.kind === 'ok' ? outline.value.acts[0] : undefined
+    const actOneCertScenario = actOne?.modules[2]?.lectures[1]?.exercise.runtime?.scenarioId
+    const outage29Scenario = modules[8]?.outage.runtime?.scenarioId
+    expect(outage29Scenario).toBe('cert-missing-intermediate')
+    expect(outage29Scenario).not.toEqual(actOneCertScenario)
+    expect(actTwo?.final.runtime?.missionId).toBe('act2-oncall-capstone')
   })
 })
 

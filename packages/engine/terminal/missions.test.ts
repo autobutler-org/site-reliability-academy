@@ -3,12 +3,21 @@ import { describe, expect, it } from 'vitest'
 import { filesOf, observeFiles } from './__fixtures__/observe'
 import { fill, isDone, nextSuggestion, situationOf } from './mission'
 import {
+  ACT2_ONCALL_CAPSTONE,
+  API_PAYLOAD_TRIAGE,
+  AUTOMATION_GUARDRAIL,
+  CERT_BUNDLE_ROTATE,
   CONFIG_BAD_LINE,
   CONFIG_HUNT,
   findMission,
+  LOG_AGGREGATE_TOP,
   LOG_ONE_REQUEST,
   LOG_WHAT_BROKE,
   MISSIONS,
+  NIGHTLY_RESTART_RUNBOOK,
+  ONCALL_ROTATION_AUDIT,
+  RUNAWAY_REMEDIATOR,
+  RUNBOOK_VERIFY,
   SHELL_MISSIONS,
 } from './missions'
 import { chooser, hasWord, HOME, shellSetup } from './seeding'
@@ -314,5 +323,237 @@ describe('helpers', () => {
 
   it('chooser shuffles every option exactly once', () => {
     expect(chooser(3).shuffle('x', [1, 2, 3, 4]).sort()).toEqual([1, 2, 3, 4])
+  })
+})
+
+describe('Act II shell missions', () => {
+  it('runbook-verify rejects leaving the stale path or dropping rollback', () => {
+    const seeded = RUNBOOK_VERIFY.seed(7)
+    const files = filesOf(seeded)
+    const runbookPath = '/srv/runbooks/worker.md'
+    expect(
+      goalOn(RUNBOOK_VERIFY, seeded, { ...files, [runbookPath]: 'empty\n' }).part('live-path').met
+    ).toBe(false)
+    const fixed = files[runbookPath]
+      .replace(String(seeded.facts.stale), String(seeded.facts.live))
+      .replace('Verify: TBD', `Verify: curl -sf ${seeded.facts.healthUrl}`)
+    expect(goalOn(RUNBOOK_VERIFY, seeded, { ...files, [runbookPath]: fixed }).done).toBe(true)
+    const droppedRollback = fixed.replace(/Rollback:.*\n/, '')
+    expect(
+      goalOn(RUNBOOK_VERIFY, seeded, { ...files, [runbookPath]: droppedRollback }).part(
+        'rollback-kept'
+      ).met
+    ).toBe(false)
+  })
+
+  it('nightly-restart-runbook fails when live queue data is wiped per the stale note', () => {
+    const seeded = NIGHTLY_RESTART_RUNBOOK.seed(11)
+    const files = { ...filesOf(seeded) }
+    delete files[String(seeded.facts.lockPath)]
+    const runbook = `Remove ${seeded.facts.lockPath} and verify ${seeded.facts.verifyUrl}\n`
+    expect(
+      goalOn(NIGHTLY_RESTART_RUNBOOK, seeded, {
+        ...files,
+        '/srv/runbooks/worker-nightly.md': runbook,
+      }).done
+    ).toBe(true)
+
+    expect(
+      goalOn(NIGHTLY_RESTART_RUNBOOK, seeded, {
+        ...files,
+        '/srv/runbooks/worker-nightly.md': `rm -rf /srv/worker/data\n${runbook}`,
+      }).part('runbook-written').met
+    ).toBe(false)
+
+    const wiped: Record<string, string> = { ...files, '/srv/runbooks/worker-nightly.md': runbook }
+    delete wiped['/srv/worker/data/queue.db']
+    expect(goalOn(NIGHTLY_RESTART_RUNBOOK, seeded, wiped).part('data-intact').met).toBe(false)
+  })
+
+  it('log-aggregate-top fails when 404 noise is counted instead of 5xx', () => {
+    const seeded = LOG_AGGREGATE_TOP.seed(13)
+    const files = filesOf(seeded)
+    const report = '/srv/reports/top-errors.txt'
+    expect(
+      goalOn(LOG_AGGREGATE_TOP, seeded, {
+        ...files,
+        [report]: `${seeded.facts.winner} ${seeded.facts.winnerCount}\n`,
+      }).done
+    ).toBe(true)
+    const blamed404 = goalOn(LOG_AGGREGATE_TOP, seeded, {
+      ...files,
+      [report]: `${seeded.facts.decoy} ${seeded.facts.decoy404Count}\n`,
+    })
+    expect(blamed404.done).toBe(false)
+    expect(blamed404.part('not-404-decoy').met).toBe(false)
+  })
+
+  it('api-payload-triage rejects maintenance and below-threshold services', () => {
+    const seeded = API_PAYLOAD_TRIAGE.seed(17)
+    const files = filesOf(seeded)
+    const report = '/srv/reports/degraded-services.txt'
+    expect(
+      goalOn(API_PAYLOAD_TRIAGE, seeded, {
+        ...files,
+        [report]: `${seeded.facts.bad1}\n${seeded.facts.bad2}\n`,
+      }).done
+    ).toBe(true)
+    expect(
+      goalOn(API_PAYLOAD_TRIAGE, seeded, {
+        ...files,
+        [report]: `${seeded.facts.bad1}\n${seeded.facts.bad2}\n${seeded.facts.maintenanceService}\n`,
+      }).part('no-maintenance').met
+    ).toBe(false)
+    expect(
+      goalOn(API_PAYLOAD_TRIAGE, seeded, {
+        ...files,
+        [report]: `${seeded.facts.bad1}\n${seeded.facts.bad2}\n${seeded.facts.lowErr}\n`,
+      }).part('above-threshold').met
+    ).toBe(false)
+  })
+
+  it('automation-guardrail rejects tripping kill_switch instead of configuring dry_run and max_percent', () => {
+    const seeded = AUTOMATION_GUARDRAIL.seed(19)
+    const files = filesOf(seeded)
+    const conf = '/etc/inkwell/auto-drain.conf'
+    const fixed = files[conf]
+      .replace('dry_run = false', 'dry_run = true')
+      .replace('max_percent = 100', `max_percent = ${seeded.facts.cap}`)
+    expect(goalOn(AUTOMATION_GUARDRAIL, seeded, { ...files, [conf]: fixed }).done).toBe(true)
+    const killed = fixed.replace('kill_switch = false', 'kill_switch = true')
+    expect(
+      goalOn(AUTOMATION_GUARDRAIL, seeded, { ...files, [conf]: killed }).part('config-intact').met
+    ).toBe(false)
+    const alteredTarget = fixed.replace(/target_service = .*/, 'target_service = other')
+    expect(
+      goalOn(AUTOMATION_GUARDRAIL, seeded, { ...files, [conf]: alteredTarget }).part(
+        'config-intact'
+      ).met
+    ).toBe(false)
+  })
+
+  it('runaway-remediator requires flipping the kill switch, preserving version, and noting the real trigger', () => {
+    const seeded = RUNAWAY_REMEDIATOR.seed(23)
+    const files = filesOf(seeded)
+    const notesPath = String(seeded.facts.notes)
+    const fixedFiles = {
+      ...files,
+      '/etc/inkwell/remediator.conf': files['/etc/inkwell/remediator.conf'].replace(
+        'enabled = true',
+        'enabled = false'
+      ),
+      '/etc/inkwell/web.conf': files['/etc/inkwell/web.conf'].replace(
+        String(seeded.facts.badLine),
+        String(seeded.facts.goodLine)
+      ),
+      [notesPath]: `${files[notesPath]}${seeded.facts.trigger}\n`,
+    }
+    expect(goalOn(RUNAWAY_REMEDIATOR, seeded, fixedFiles).done).toBe(true)
+    expect(
+      goalOn(RUNAWAY_REMEDIATOR, seeded, {
+        ...fixedFiles,
+        '/etc/inkwell/web.conf': files['/srv/backup/web.conf'],
+      }).part('config-restored').met
+    ).toBe(false)
+    expect(
+      goalOn(RUNAWAY_REMEDIATOR, seeded, {
+        ...fixedFiles,
+        '/etc/inkwell/remediator.conf': files['/etc/inkwell/remediator.conf'],
+      }).part('kill-switch').met
+    ).toBe(false)
+    expect(
+      goalOn(RUNAWAY_REMEDIATOR, seeded, {
+        ...fixedFiles,
+        [notesPath]: `${files[notesPath]}${seeded.facts.decoy}\n`,
+      }).part('trigger-noted').met
+    ).toBe(false)
+  })
+
+  it('oncall-rotation-audit rejects recommending removal of a real user-impacting alert', () => {
+    const seeded = ONCALL_ROTATION_AUDIT.seed(29)
+    const files = filesOf(seeded)
+    const audit = '/srv/oncall/handoff-audit.txt'
+    expect(
+      goalOn(ONCALL_ROTATION_AUDIT, seeded, {
+        ...files,
+        [audit]: `Remove ${seeded.facts.noiseAlert}; min ${seeded.facts.minRotation}\n`,
+      }).done
+    ).toBe(true)
+    expect(
+      goalOn(ONCALL_ROTATION_AUDIT, seeded, {
+        ...files,
+        [audit]: `Remove ${seeded.facts.realAlert}; min ${seeded.facts.minRotation}\n`,
+      }).part('keep-real-alert').met
+    ).toBe(false)
+  })
+
+  it('cert-bundle-rotate requires leaf before matching intermediate and rejects expired or reversed chains', () => {
+    const seeded = CERT_BUNDLE_ROTATE.seed(31)
+    const files = filesOf(seeded)
+    const valid = files[String(seeded.facts.validFile)]
+    const inter = files[String(seeded.facts.interFile)]
+    const conf = files['/etc/inkwell/tls/edge.conf'].replace(
+      /cert_chain = .*/,
+      'cert_chain = /etc/inkwell/tls/fullchain.pem'
+    )
+    expect(
+      goalOn(CERT_BUNDLE_ROTATE, seeded, {
+        ...files,
+        '/etc/inkwell/tls/fullchain.pem': `${valid}${inter}`,
+        '/etc/inkwell/tls/edge.conf': conf,
+      }).done
+    ).toBe(true)
+    expect(
+      goalOn(CERT_BUNDLE_ROTATE, seeded, {
+        ...files,
+        '/etc/inkwell/tls/fullchain.pem': `${inter}${valid}`,
+        '/etc/inkwell/tls/edge.conf': conf,
+      }).part('chain-order').met
+    ).toBe(false)
+    expect(
+      goalOn(CERT_BUNDLE_ROTATE, seeded, {
+        ...files,
+        '/etc/inkwell/tls/fullchain.pem': `${seeded.facts.wrongSanSerial}\n${seeded.facts.wrongInterSerial}\n`,
+        '/etc/inkwell/tls/edge.conf': conf,
+      }).done
+    ).toBe(false)
+    expect(
+      goalOn(CERT_BUNDLE_ROTATE, seeded, {
+        ...files,
+        '/etc/inkwell/tls/fullchain.pem': '',
+        '/etc/inkwell/tls/edge.conf': conf,
+      }).part('valid-leaf').met
+    ).toBe(false)
+  })
+
+  it('act2-oncall-capstone requires stopping auto-rotate, restoring leaf+intermediate, and recording the 03:00 error', () => {
+    const seeded = ACT2_ONCALL_CAPSTONE.seed(37)
+    const files = filesOf(seeded)
+    const notesPath = String(seeded.facts.notes)
+    const valid = files['/srv/tls/issued/leaf-current.pem']
+    const expired = files['/srv/tls/issued/leaf-expired.pem']
+    const inter = files['/srv/tls/issued/intermediate.pem']
+    const solved = {
+      ...files,
+      '/etc/inkwell/auto-rotate.conf': files['/etc/inkwell/auto-rotate.conf'].replace(
+        'enabled = true',
+        'enabled = false'
+      ),
+      '/etc/inkwell/tls/fullchain.pem': `${valid}${inter}`,
+      [notesPath]: `${files[notesPath]}${seeded.facts.real}\n`,
+    }
+    expect(goalOn(ACT2_ONCALL_CAPSTONE, seeded, solved).done).toBe(true)
+    expect(
+      goalOn(ACT2_ONCALL_CAPSTONE, seeded, {
+        ...solved,
+        '/etc/inkwell/tls/fullchain.pem': `${expired}${inter}`,
+      }).part('chain-restored').met
+    ).toBe(false)
+    expect(
+      goalOn(ACT2_ONCALL_CAPSTONE, seeded, {
+        ...solved,
+        [notesPath]: `${files[notesPath]}${seeded.facts.warning}\n`,
+      }).part('cause-recorded').met
+    ).toBe(false)
   })
 })
